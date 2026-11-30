@@ -1,0 +1,57 @@
+﻿@model Wafer.Models.ViewModels.VerifyOtpViewModel
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = Model.Purpose == "Register" ? "OTP - Sign Up" : "OTP - Log In";
+}
+
+<div class="wafer-otp-screen">
+    <div>
+        <div class="wafer-eyebrow">SMS VERIFICATION</div>
+        <h1 class="wafer-heading mb-2">We just sent an SMS</h1>
+        <p class="wafer-subtitle mb-0">
+            Please check your messages for the OTP verification!
+        </p>
+
+        @if (TempData["StatusMessage"] != null)
+        {
+            <div class="alert alert-success py-2 px-3 small mt-3 mb-0">
+                @TempData["StatusMessage"]
+            </div>
+        }
+
+        <form asp-controller="Account" asp-action="VerifyOtp" method="post" id="otpForm">
+            <input type="hidden" asp-for="Purpose" />
+            <input type="hidden" asp-for="ReturnUrl" />
+            <input type="hidden" asp-for="OtpCode" id="otpHiddenInput" />
+
+            <div class="wafer-otp-card">
+                <label class="wafer-label mb-1" style="color: var(--wafer-brown);">Verification code</label>
+
+                <div class="wafer-otp-grid" id="otpGrid">
+                    <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="wafer-otp-box" autocomplete="one-time-code" autofocus />
+                    <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="wafer-otp-box" />
+                    <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="wafer-otp-box" />
+                    <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="wafer-otp-box" />
+                    <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="wafer-otp-box" />
+                    <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="wafer-otp-box" />
+                </div>
+
+                <div asp-validation-summary="ModelOnly" class="text-danger small mt-2"></div>
+                <span asp-validation-for="OtpCode" class="text-danger small d-block mt-2"></span>
+            </div>
+
+            <button type="submit" class="wafer-btn-brown">Submit</button>
+        </form>
+
+        <form asp-controller="Account" asp-action="ResendOtp" method="post" class="text-center small mt-3">
+            <input type="hidden" name="purpose" value="@Model.Purpose" />
+            <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+            <span style="color: #3D2312;">Didn't receive it yet?</span>
+            <button type="submit" class="wafer-resend-btn">Re-send</button>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

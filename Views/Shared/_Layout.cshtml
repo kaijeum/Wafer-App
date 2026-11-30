@@ -2,50 +2,483 @@
 <html lang="en">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - Wafer</title>
-    <script type="importmap"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#521908" />
+    <title>@ViewData["Title"] - WaFer</title>
+    <link rel="manifest" href="~/manifest.json" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/Wafer.styles.css" asp-append-version="true" />
 </head>
 <body>
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
-            <div class="container-fluid">
-                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">Wafer</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-                        </li>
-                    </ul>
-                    <partial name="_LoginPartial" />
+    @{
+        var isAuthenticated = User.Identity != null && User.Identity.IsAuthenticated;
+        var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+        var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
+
+        var isFullBleedHeroPage =
+        (!isAuthenticated && currentController == "Home" && currentAction == "Index") ||
+        (currentController == "Account" && (
+        currentAction == "Login" ||
+        currentAction == "Register" ||
+        currentAction == "ProfileSetup"));
+    }
+
+    <!-- =========================================================
+         DESKTOP SHOWCASE LANDING PAGE (>= 1200px) - GRABCAR STYLE
+         Booking UI remains strictly mobile & tablet only (< 1200px)
+         ========================================================= -->
+    <div class="wafer-desktop-landing d-none d-xl-block">
+        <!-- Sticky Top Navigation -->
+        <header class="wafer-landing-nav sticky-top">
+            <div class="container d-flex align-items-center justify-content-between py-3">
+                <a href="#top" class="text-decoration-none d-flex align-items-center gap-2">
+                    <span class="fs-3 fw-bold" style="color: var(--wafer-accent);">Wa<span style="color: var(--wafer-dark);">Fer</span></span>
+                    <span class="badge rounded-pill" style="background-color: var(--wafer-peach); color: var(--wafer-dark); font-size: 0.7rem;">TRANSPORT</span>
+                </a>
+
+                <nav class="d-flex align-items-center gap-4">
+                    <a href="#why-wafer" class="wafer-landing-link">Why WaFer?</a>
+                    <a href="#our-services" class="wafer-landing-link">Our Services</a>
+                    <a href="#how-it-works" class="wafer-landing-link">How It Works</a>
+                    <a href="#faqs" class="wafer-landing-link">FAQs</a>
+                </nav>
+
+                <a href="#download-qr" class="btn btn-wafer-dark rounded-pill px-4 py-2">
+                    <i class="bi bi-qr-code-scan me-2"></i>Open on Mobile
+                </a>
+            </div>
+        </header>
+
+        <!-- Hero Section -->
+        <section id="top" class="wafer-landing-hero">
+            <div class="container py-5">
+                <div class="row align-items-center g-5 py-4">
+                    <div class="col-lg-6">
+                        <span class="wafer-brand-tag d-inline-block mb-2">PRIVATE CAR &amp; CARPOOL SERVICE</span>
+                        <h1 class="display-4 fw-bold mb-3" style="color: var(--wafer-dark); line-height: 1.15;">
+                            Free yourself from commute hassle with fixed-fare rides.
+                        </h1>
+                        <p class="lead mb-4" style="color: #5c534b;">
+                            Book verified rides, track your driver in real time, and split fares seamlessly—built exclusively for smartphones and tablets on the go.
+                        </p>
+                        <div class="d-flex flex-wrap align-items-center gap-3">
+                            <a href="#download-qr" class="btn btn-wafer-accent rounded-pill px-4 py-3 fw-semibold shadow-sm">
+                                <i class="bi bi-phone me-2"></i>Scan QR to Book a Ride
+                            </a>
+                            <a href="#how-it-works" class="btn btn-outline-dark rounded-pill px-4 py-3 fw-semibold">
+                                See How It Works
+                            </a>
+                        </div>
+                        <div class="mt-4 small text-muted">
+                            <i class="bi bi-info-circle me-1"></i>
+                            Live booking, driver chat, and GPS tracking are available exclusively on mobile &amp; tablet browsers (&lt; 1200px).
+                        </div>
+                    </div>
+
+                    <!-- Right-Side Mobile App Preview Frame -->
+                    <div class="col-lg-6 d-flex justify-content-center">
+                        <div class="wafer-phone-mockup shadow-lg">
+                            <div class="wafer-phone-notch"></div>
+                            <div class="p-3">
+                                <div class="d-flex justify-content-between align-items-center mb-3">
+                                    <span class="fw-bold fs-5" style="color: var(--wafer-accent);">Wa<span style="color: var(--wafer-dark);">Fer</span></span>
+                                    <span class="badge rounded-pill text-bg-light border">Mobile App View</span>
+                                </div>
+                                <div class="wafer-welcome-card mb-3 p-3">
+                                    <div class="small opacity-75">Fixed Upfront Fare</div>
+                                    <div class="fs-4 fw-bold">₱185.00 <span class="fs-6 fw-normal opacity-75">• WaFer Sedan</span></div>
+                                    <div class="small mt-2"><i class="bi bi-geo-alt-fill me-1"></i>Pickup in 3 mins</div>
+                                </div>
+                                <div class="wafer-card mb-2 p-3">
+                                    <div class="d-flex align-items-center gap-2 mb-2">
+                                        <i class="bi bi-record-circle text-danger"></i>
+                                        <span class="small fw-semibold">Current Pickup Location</span>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <i class="bi bi-geo-alt-fill" style="color: var(--wafer-brown);"></i>
+                                        <span class="small fw-semibold">Destination Drop-off</span>
+                                    </div>
+                                </div>
+                                <div class="d-grid mt-3">
+                                    <a href="#download-qr" class="btn btn-wafer-dark py-2 rounded-pill">
+                                        Continue on Phone or Tablet
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
-        </nav>
-    </header>
-    <div class="container">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
+        </section>
+
+        <!-- Why WaFer? (3-Column Grid) -->
+        <section id="why-wafer" class="py-5 bg-white">
+            <div class="container py-4">
+                <div class="text-center mb-5">
+                    <h2 class="fw-bold" style="color: var(--wafer-dark);">Why WaFer?</h2>
+                    <p class="text-muted">Designed around everyday commuter safety, predictability, and speed.</p>
+                </div>
+                <div class="row g-4">
+                    <div class="col-md-4">
+                        <div class="wafer-feature-box h-100 p-4 rounded-4">
+                            <div class="wafer-feature-icon mb-3">
+                                <i class="bi bi-shield-check fs-3"></i>
+                            </div>
+                            <h3 class="h6 fw-bold text-uppercase tracking-wide mb-2">Safety</h3>
+                            <p class="text-muted small mb-0">
+                                Free yourself from worry. Verify driver details upfront and share your live trip status with friends or family until you arrive safely.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="wafer-feature-box h-100 p-4 rounded-4">
+                            <div class="wafer-feature-icon mb-3">
+                                <i class="bi bi-geo-alt fs-3"></i>
+                            </div>
+                            <h3 class="h6 fw-bold text-uppercase tracking-wide mb-2">Convenience</h3>
+                            <p class="text-muted small mb-0">
+                                Skip the hassle of driving through heavy traffic, hunting for scarce parking spaces, or haggling over metered fares.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="wafer-feature-box h-100 p-4 rounded-4">
+                            <div class="wafer-feature-icon mb-3">
+                                <i class="bi bi-lightning-charge fs-3"></i>
+                            </div>
+                            <h3 class="h6 fw-bold text-uppercase tracking-wide mb-2">Speed</h3>
+                            <p class="text-muted small mb-0">
+                                Get matched with the nearest available driver in seconds and take the fastest route straight to your drop-off point.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Our Services (Sedan vs WaFer+) -->
+        <section id="our-services" class="py-5" style="background-color: var(--wafer-surface);">
+            <div class="container py-4">
+                <div class="text-center mb-5">
+                    <h2 class="fw-bold" style="color: var(--wafer-dark);">Our Services</h2>
+                    <p class="text-muted">Pick between a WaFer (Sedan) or a WaFer+ (6-Seater / Premium) to match your trip.</p>
+                </div>
+                <div class="row g-4 justify-content-center">
+                    <div class="col-md-5">
+                        <div class="wafer-card h-100 p-4 shadow-sm">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <span class="badge rounded-pill" style="background-color: var(--wafer-peach); color: var(--wafer-dark);">EVERYDAY VALUE</span>
+                                <i class="bi bi-car-front-fill fs-3" style="color: var(--wafer-brown);"></i>
+                            </div>
+                            <h3 class="h5 fw-bold text-uppercase">WaFer (Sedan)</h3>
+                            <p class="text-muted small mb-3">
+                                Book our most affordable 4-seater ride—sit back, relax, and enjoy upfront fixed fares for your daily commute.
+                            </p>
+                            <ul class="list-unstyled small text-muted mb-0">
+                                <li class="mb-1"><i class="bi bi-check2-circle text-success me-2"></i>Up to 4 passengers</li>
+                                <li><i class="bi bi-check2-circle text-success me-2"></i>Fixed upfront pricing</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="col-md-5">
+                        <div class="wafer-card h-100 p-4 shadow-sm">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <span class="badge rounded-pill" style="background-color: #FDECEF; color: var(--wafer-accent);">EXTRA SPACE &amp; COMFORT</span>
+                                <i class="bi bi-truck-front-fill fs-3" style="color: var(--wafer-accent);"></i>
+                            </div>
+                            <h3 class="h5 fw-bold text-uppercase">WaFer+ (SUV / MPV)</h3>
+                            <p class="text-muted small mb-3">
+                                Take your trip up a notch with larger, newer-model SUVs and MPVs—ideal for group rides, luggage, or extra legroom.
+                            </p>
+                            <ul class="list-unstyled small text-muted mb-0">
+                                <li class="mb-1"><i class="bi bi-check2-circle text-success me-2"></i>Up to 6 passengers</li>
+                                <li><i class="bi bi-check2-circle text-success me-2"></i>Spacious cabin &amp; priority matching</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- How It Works (Interactive Stepper + Screen Preview) -->
+        <section id="how-it-works" class="py-5 bg-white">
+            <div class="container py-4">
+                <div class="text-center mb-5">
+                    <h2 class="fw-bold" style="color: var(--wafer-dark);">How It Works</h2>
+                    <p class="text-muted">Four simple steps on your smartphone or tablet.</p>
+                </div>
+                <div class="row align-items-center g-5">
+                    <div class="col-lg-6">
+                        <div class="d-flex flex-column gap-3" id="wafer-steps-list">
+                            <button type="button" class="wafer-step-btn active text-start" data-step="0">
+                                <span class="wafer-step-num">1</span>
+                                <div>
+                                    <div class="fw-bold">Book A Ride</div>
+                                    <div class="small text-muted">Set your pickup and drop-off points and confirm your fixed fare.</div>
+                                </div>
+                            </button>
+                            <button type="button" class="wafer-step-btn text-start" data-step="1">
+                                <span class="wafer-step-num">2</span>
+                                <div>
+                                    <div class="fw-bold">Get A Driver</div>
+                                    <div class="small text-muted">We'll instantly match you with the nearest verified WaFer driver.</div>
+                                </div>
+                            </button>
+                            <button type="button" class="wafer-step-btn text-start" data-step="2">
+                                <span class="wafer-step-num">3</span>
+                                <div>
+                                    <div class="fw-bold">Track Your Driver</div>
+                                    <div class="small text-muted">Know your driver's plate number, live map location, and arrival ETA.</div>
+                                </div>
+                            </button>
+                            <button type="button" class="wafer-step-btn text-start" data-step="3">
+                                <span class="wafer-step-num">4</span>
+                                <div>
+                                    <div class="fw-bold">Share Your Ride</div>
+                                    <div class="small text-muted">Send a live trip link to family or friends so they can follow your route.</div>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="col-lg-6 d-flex justify-content-center">
+                        <div class="wafer-step-preview p-4 rounded-4 text-center shadow-sm">
+                            <div id="wafer-step-icon" class="mb-3" style="color: var(--wafer-accent);">
+                                <i class="bi bi-pin-map-fill display-4"></i>
+                            </div>
+                            <span id="wafer-step-badge" class="badge rounded-pill mb-2" style="background-color: var(--wafer-peach); color: var(--wafer-dark);">STEP 1 OF 4</span>
+                            <h3 id="wafer-step-title" class="h4 fw-bold mb-2">Book A Ride</h3>
+                            <p id="wafer-step-desc" class="text-muted mb-0">
+                                Enter your pickup and drop-off points on your phone or tablet to lock in your fare before you ride.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Download / Scan QR Banner (Mobile & Tablet Exclusive Handoff) -->
+        <section id="download-qr" class="py-5" style="background-color: var(--wafer-dark); color: #FFFFFF;">
+            <div class="container py-4">
+                <div class="row align-items-center g-4">
+                    <div class="col-lg-7">
+                        <span class="badge rounded-pill mb-3" style="background-color: var(--wafer-accent); color: #FFFFFF;">
+                            MOBILE &amp; TABLET EXCLUSIVE
+                        </span>
+                        <h2 class="display-6 fw-bold mb-3">Ready to ride? Open WaFer on your phone or tablet.</h2>
+                        <p class="opacity-75 mb-4">
+                            To ensure accurate GPS pickup pins, live driver messaging, and touch-friendly controls, booking is only enabled on mobile and tablet screens. Scan the QR code with your camera to launch WaFer immediately.
+                        </p>
+                        <div class="d-flex flex-wrap gap-3">
+                            <span class="badge bg-white text-dark px-3 py-2 rounded-pill">
+                                <i class="bi bi-phone me-1"></i> iOS &amp; Android Browsers
+                            </span>
+                            <span class="badge bg-white text-dark px-3 py-2 rounded-pill">
+                                <i class="bi bi-tablet me-1"></i> iPad &amp; Android Tablets
+                            </span>
+                        </div>
+                    </div>
+                    <div class="col-lg-5 d-flex justify-content-lg-end justify-content-center">
+                        <div class="bg-white text-dark p-4 rounded-4 text-center shadow" style="max-width: 260px;">
+                            <img id="wafer-qr-img"
+                                 src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=https%3A%2F%2Flocalhost"
+                                 alt="Scan QR Code to open WaFer on Mobile or Tablet"
+                                 class="img-fluid rounded-3 mb-3"
+                                 width="180" height="180" />
+                            <div class="fw-bold small" style="color: var(--wafer-dark);">Scan QR Code</div>
+                            <div class="text-muted" style="font-size: 0.75rem;">Point your phone or tablet camera here</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- FAQs Accordion -->
+        <section id="faqs" class="py-5 bg-white">
+            <div class="container py-4" style="max-width: 820px;">
+                <h2 class="fw-bold text-center mb-4" style="color: var(--wafer-dark);">Frequently Asked Questions</h2>
+                <div class="accordion" id="waferFaqAccordion">
+                    <div class="accordion-item border rounded-3 mb-3 overflow-hidden">
+                        <h3 class="accordion-header">
+                            <button class="accordion-button fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faq1">
+                                What is WaFer?
+                            </button>
+                        </h3>
+                        <div id="faq1" class="accordion-collapse collapse show" data-bs-parent="#waferFaqAccordion">
+                            <div class="accordion-body text-muted small">
+                                WaFer is a mobile-first ride-booking and carpool platform that connects passengers with verified drivers using fixed upfront fares and real-time trip tracking.
+                            </div>
+                        </div>
+                    </div>
+                    <div class="accordion-item border rounded-3 mb-3 overflow-hidden">
+                        <h3 class="accordion-header">
+                            <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faq2">
+                                Why can't I book a ride directly from the desktop site?
+                            </button>
+                        </h3>
+                        <div id="faq2" class="accordion-collapse collapse" data-bs-parent="#waferFaqAccordion">
+                            <div class="accordion-body text-muted small">
+                                WaFer relies on live device GPS, real-time driver chat, and portable on-the-go navigation. Open WaFer on any smartphone or tablet (&lt; 1200px width) to sign in, post a ride, or book a seat.
+                            </div>
+                        </div>
+                    </div>
+                    <div class="accordion-item border rounded-3 mb-3 overflow-hidden">
+                        <h3 class="accordion-header">
+                            <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faq3">
+                                How are WaFer fares calculated?
+                            </button>
+                        </h3>
+                        <div id="faq3" class="accordion-collapse collapse" data-bs-parent="#waferFaqAccordion">
+                            <div class="accordion-body text-muted small">
+                                Simply enter your pickup and drop-off locations on the mobile or tablet app. WaFer automatically calculates a fixed upfront fare before you confirm your ride.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Footer -->
+        <footer class="py-4 border-top" style="background-color: var(--wafer-cream);">
+            <div class="container d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <span class="fw-bold fs-5" style="color: var(--wafer-accent);">Wa<span style="color: var(--wafer-dark);">Fer</span></span>
+                    <span class="small text-muted ms-2">Forward Together • Mobile &amp; Tablet Transport</span>
+                </div>
+                <div class="small text-muted">
+                    &copy; @DateTime.Now.Year WaFer Transport. All rights reserved.
+                </div>
+            </div>
+        </footer>
     </div>
 
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2026 - Wafer - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-        </div>
-    </footer>
+    <!-- =========================================================
+         MOBILE & TABLET APPLICATION SHELL (< 1200px ONLY)
+         ========================================================= -->
+    @if (isAuthenticated)
+    {
+        <!-- 1. TABLET NAVIGATION RAIL (768px - 1199px) -->
+        <aside class="wafer-tablet-rail d-none d-md-flex d-xl-none">
+            <div class="d-flex flex-column align-items-center gap-3">
+                <a asp-controller="Home" asp-action="Index" class="fw-bold text-decoration-none fs-5" style="color: var(--wafer-accent);">W</a>
+                <a asp-controller="Rides" asp-action="Create" class="wafer-fab-plus" title="Post a Ride">
+                    <i class="bi bi-plus-lg"></i>
+                </a>
+                <a asp-controller="Home" asp-action="Index" class="wafer-rail-item @(currentController == "Home" ? "active" : "")">
+                    <i class="bi bi-house-door-fill fs-5"></i><span>Home</span>
+                </a>
+                <a asp-controller="Rides" asp-action="Activity" class="wafer-rail-item @(currentController == "Rides" ? "active" : "")">
+                    <i class="bi bi-activity fs-5"></i><span>Activity</span>
+                </a>
+                <a asp-controller="Messages" asp-action="Index" class="wafer-rail-item @(currentController == "Messages" ? "active" : "")">
+                    <i class="bi bi-chat-dots fs-5"></i><span>Chats</span>
+                </a>
+                <a asp-controller="Account" asp-action="Profile" class="wafer-rail-item @(currentController == "Account" ? "active" : "")">
+                    <i class="bi bi-person fs-5"></i><span>Profile</span>
+                </a>
+            </div>
+            <form asp-controller="Account" asp-action="Logout" method="post">
+                <button type="submit" class="btn btn-sm text-danger" title="Sign out">
+                    <i class="bi bi-box-arrow-right fs-5"></i>
+                </button>
+            </form>
+        </aside>
+
+        <!-- 2. MOBILE FLOATING PILL NAV (< 768px) -->
+        <nav class="wafer-bottom-nav d-flex d-md-none">
+            <a asp-controller="Home" asp-action="Index" class="wafer-nav-item @(currentController == "Home" ? "active" : "")">
+                <i class="bi bi-house-door-fill fs-5"></i><span>Home</span>
+            </a>
+            <a asp-controller="Rides" asp-action="Activity" class="wafer-nav-item @(currentController == "Rides" ? "active" : "")">
+                <i class="bi bi-activity fs-5"></i><span>Activity</span>
+            </a>
+            <a asp-controller="Rides" asp-action="Create" class="wafer-fab-plus" title="Post a Ride">
+                <i class="bi bi-plus-lg"></i>
+            </a>
+            <a asp-controller="Messages" asp-action="Index" class="wafer-nav-item @(currentController == "Messages" ? "active" : "")">
+                <i class="bi bi-chat-dots fs-5"></i><span>Messages</span>
+            </a>
+            <a asp-controller="Account" asp-action="Profile" class="wafer-nav-item @(currentController == "Account" ? "active" : "")">
+                <i class="bi bi-person fs-5"></i><span>Account</span>
+            </a>
+        </nav>
+    }
+    else if (!isFullBleedHeroPage)
+    {
+        <!-- GUEST TOP HEADER (Non-Hero Guest Screens - Mobile & Tablet Only) -->
+        <header class="bg-white border-bottom py-3 px-4 mb-3 d-xl-none">
+            <div class="container d-flex justify-content-between align-items-center">
+                <a class="fw-bold fs-4 text-decoration-none" asp-controller="Home" asp-action="Index" style="color: var(--wafer-accent);">
+                    Wa<span style="color: var(--wafer-dark);">Fer</span>
+                </a>
+                <div class="d-flex gap-2">
+                    <a class="btn btn-sm btn-outline-dark rounded-pill px-3" asp-controller="Account" asp-action="Register">Sign Up</a>
+                    <a class="btn btn-sm btn-wafer-dark rounded-pill px-3" asp-controller="Account" asp-action="Login">Login</a>
+                </div>
+            </div>
+        </header>
+    }
+
+    <!-- MAIN CONTENT WORKSPACE (Mobile & Tablet Only) -->
+    <main role="main" class="wafer-workspace @(isAuthenticated ? "has-nav" : "") @(isFullBleedHeroPage ? "is-fullbleed" : "") d-xl-none">
+        @RenderBody()
+    </main>
+
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="~/js/site.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            // Point desktop QR code directly to the active site URL
+            const qrImg = document.getElementById('wafer-qr-img');
+            if (qrImg) {
+                qrImg.src = 'https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=' + encodeURIComponent(window.location.href);
+            }
+
+            // Interactive "How It Works" stepper on desktop landing
+            const steps = [
+                {
+                    badge: 'STEP 1 OF 4',
+                    title: 'Book A Ride',
+                    desc: 'Enter your pickup and drop-off points on your phone or tablet to lock in your fixed fare before you ride.',
+                    icon: 'bi-pin-map-fill'
+                },
+                {
+                    badge: 'STEP 2 OF 4',
+                    title: 'Get A Driver',
+                    desc: 'WaFer automatically pairs your request with the nearest available verified driver.',
+                    icon: 'bi-person-check-fill'
+                },
+                {
+                    badge: 'STEP 3 OF 4',
+                    title: 'Track Your Driver',
+                    desc: 'View your driver’s vehicle details, real-time GPS location, and estimated arrival time.',
+                    icon: 'bi-radar'
+                },
+                {
+                    badge: 'STEP 4 OF 4',
+                    title: 'Share Your Ride',
+                    desc: 'Share live trip telemetry with friends or family so they know when you arrive safely.',
+                    icon: 'bi-share-fill'
+                }
+            ];
+
+            const stepButtons = document.querySelectorAll('.wafer-step-btn');
+            stepButtons.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    stepButtons.forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+
+                    const data = steps[Number(btn.dataset.step)];
+                    if (!data) return;
+
+                    document.getElementById('wafer-step-badge').textContent = data.badge;
+                    document.getElementById('wafer-step-title').textContent = data.title;
+                    document.getElementById('wafer-step-desc').textContent = data.desc;
+                    document.getElementById('wafer-step-icon').innerHTML = `<i class="bi ${data.icon} display-4"></i>`;
+                });
+            });
+        })();
+    </script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

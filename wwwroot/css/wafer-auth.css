@@ -1,0 +1,450 @@
+:root {
+    --wafer-brown: #743E1A;
+    --wafer-brown-dark: #5A2E11;
+    --wafer-cream: #F8EEDB;
+    --wafer-cream-soft: #FDF8EE;
+    --wafer-tan-input: #F3D5A5;
+    --wafer-tan-border: #DFBE8B;
+}
+
+/* =========================================================
+   1. MOBILE-FIRST BASE (< 768px)
+   ========================================================= */
+body.wafer-desktop-backdrop {
+    margin: 0;
+    background-color: var(--wafer-cream);
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    display: flex;
+    justify-content: center;
+    min-height: 100dvh;
+}
+
+.wafer-mobile-shell {
+    width: 100%;
+    min-height: 100dvh;
+    background-color: var(--wafer-cream);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+}
+
+/* Hero Image + Warm Gradient Fade (Screens 1, 2, 4) */
+.wafer-hero-screen {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 28px 22px 32px;
+    background-size: 100% 52%;
+    background-repeat: no-repeat;
+    background-position: top center;
+    position: relative;
+}
+
+    .wafer-hero-screen::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient( 180deg, rgba(248, 238, 219, 0.05) 0%, rgba(222, 187, 138, 0.85) 36%, #B57B45 55%, #8A4F24 100% );
+        z-index: 0;
+    }
+
+    .wafer-hero-screen > * {
+        position: relative;
+        z-index: 1;
+    }
+
+/* Hero Images */
+.bg-login {
+    background-image: url('/images/hero-map.jpg');
+}
+
+.bg-signup {
+    background-image: url('/images/hero-car.jpg');
+}
+
+.bg-profile {
+    background-image: url('/images/hero-traffic.jpg');
+}
+
+/* Fluid Typography */
+.wafer-brand-title {
+    font-family: 'Fredoka', sans-serif;
+    font-size: clamp(2.15rem, 5vw, 3rem);
+    font-weight: 700;
+    color: var(--wafer-brown);
+    letter-spacing: 1px;
+    line-height: 1.05;
+    text-shadow: 0 2px 10px rgba(255, 255, 255, 0.4);
+}
+
+.wafer-heading {
+    font-family: 'Fredoka', sans-serif;
+    font-size: clamp(1.35rem, 3vw, 1.85rem);
+    font-weight: 600;
+    color: var(--wafer-brown);
+}
+
+.wafer-subtitle {
+    font-size: clamp(0.8rem, 1.5vw, 0.92rem);
+    color: #3D2312;
+}
+
+/* Cards & Form Controls */
+.wafer-card {
+    background-color: var(--wafer-cream);
+    border-radius: 22px;
+    padding: 22px 18px;
+    box-shadow: 0 10px 25px rgba(61, 35, 18, 0.15);
+}
+
+.wafer-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #3D2312;
+    margin-bottom: 5px;
+    display: block;
+}
+
+.wafer-input-white,
+.wafer-input-tan {
+    width: 100%;
+    height: 46px;
+    border-radius: 11px;
+    padding: 0 14px;
+    font-size: 0.9rem;
+    color: #3D2312;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.wafer-input-white {
+    background-color: #FFFFFF;
+    border: 1px solid #E5D4B7;
+}
+
+.wafer-input-tan {
+    background-color: var(--wafer-tan-input);
+    border: 1px solid transparent;
+}
+
+    .wafer-input-white::placeholder,
+    .wafer-input-tan::placeholder {
+        color: #9C7A54;
+    }
+
+    .wafer-input-white:focus,
+    .wafer-input-tan:focus {
+        border-color: var(--wafer-brown);
+        box-shadow: 0 0 0 3px rgba(116, 62, 26, 0.15);
+    }
+
+/* Inline "Show" Password Toggle */
+.wafer-password-wrap {
+    position: relative;
+}
+
+    .wafer-password-wrap input {
+        padding-right: 56px;
+    }
+
+.wafer-toggle-pw {
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--wafer-brown);
+    cursor: pointer;
+    padding: 0;
+}
+
+/* Buttons */
+.wafer-btn-brown {
+    width: 100%;
+    height: 46px;
+    background-color: var(--wafer-brown);
+    color: #FFFFFF;
+    border: none;
+    border-radius: 11px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    transition: background-color 0.2s, transform 0.1s;
+}
+
+    .wafer-btn-brown:hover {
+        background-color: var(--wafer-brown-dark);
+        color: #FFFFFF;
+    }
+
+.wafer-btn-cream {
+    width: 100%;
+    height: 44px;
+    background-color: var(--wafer-cream);
+    color: var(--wafer-brown);
+    border: none;
+    border-radius: 10px;
+    font-size: 0.88rem;
+    font-weight: 700;
+}
+
+/* Screen 3: Face Verification */
+.wafer-face-oval {
+    width: clamp(210px, 45vw, 250px);
+    height: clamp(265px, 55vw, 310px);
+    border-radius: 50%;
+    border: 3px solid var(--wafer-tan-border);
+    overflow: hidden;
+    margin: 0 auto;
+    background: #E8D7BC;
+}
+
+    .wafer-face-oval video,
+    .wafer-face-oval img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+.wafer-progress-track {
+    width: 75%;
+    max-width: 300px;
+    height: 5px;
+    background-color: #E2CFAF;
+    border-radius: 99px;
+    margin: 8px auto 0;
+    overflow: hidden;
+}
+
+.wafer-progress-fill {
+    height: 100%;
+    background-color: var(--wafer-brown);
+    border-radius: 99px;
+    transition: width 0.3s ease;
+}
+
+.wafer-status-box-brown {
+    background-color: var(--wafer-brown);
+    color: #FFFFFF;
+    border-radius: 18px;
+    padding: 20px 18px;
+    text-align: center;
+}
+
+/* Screen 5: Avatar Picker */
+.wafer-avatar-wrap {
+    width: clamp(160px, 32vw, 195px);
+    height: clamp(160px, 32vw, 195px);
+    margin: 0 auto;
+    position: relative;
+}
+
+.wafer-avatar-circle {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    border: 3px solid var(--wafer-tan-border);
+    object-fit: cover;
+    background-color: #E8D7BC;
+}
+
+.wafer-avatar-plus {
+    position: absolute;
+    bottom: 8px;
+    right: 8px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background-color: var(--wafer-cream);
+    border: 2px solid var(--wafer-brown);
+    color: var(--wafer-brown);
+    font-size: 1.25rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    line-height: 1;
+}
+
+/* =========================================================
+   2. TABLET ADAPTATION (768px – 991px)
+   ========================================================= */
+@media (min-width: 768px) {
+    body.wafer-desktop-backdrop {
+        background: radial-gradient(circle at top left, #5A2E11 0%, #24140A 100%);
+        align-items: center;
+        padding: 32px 20px;
+    }
+
+    .wafer-mobile-shell {
+        max-width: 540px;
+        min-height: auto;
+        border-radius: 26px;
+        overflow: hidden;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    .wafer-hero-screen {
+        padding: 40px 36px;
+    }
+}
+
+/* =========================================================
+   3. DESKTOP PC SPLIT-SCREEN ADAPTATION (≥ 992px)
+   ========================================================= */
+@media (min-width: 992px) {
+    /* Centered wide card for Face Verification & Profile Picture */
+    .wafer-mobile-shell {
+        max-width: 640px;
+        padding: 12px;
+    }
+
+        /* Two-column split card for Login, Register & Profile Setup */
+        .wafer-mobile-shell:has(.wafer-hero-screen) {
+            max-width: 1020px;
+            min-height: 620px;
+            padding: 0;
+        }
+
+    .wafer-hero-screen {
+        display: grid;
+        grid-template-columns: 1.05fr 1fr;
+        padding: 0;
+        background-size: 52% 100%;
+        background-position: left center;
+    }
+
+        /* Gradient overlay covers only the left hero image panel */
+        .wafer-hero-screen::before {
+            width: 52%;
+            right: auto;
+            background: linear-gradient( 180deg, rgba(36, 20, 10, 0.12) 0%, rgba(61, 35, 18, 0.55) 55%, rgba(43, 23, 10, 0.92) 100% );
+        }
+
+        /* Left Column: Hero Brand Title & Subtitle */
+        .wafer-hero-screen > div:first-child {
+            grid-column: 1;
+            align-self: end;
+            text-align: left !important;
+            padding: 48px 42px;
+            margin-bottom: 0 !important;
+        }
+
+            .wafer-hero-screen > div:first-child .wafer-brand-title,
+            .wafer-hero-screen > div:first-child .wafer-heading {
+                color: var(--wafer-cream-soft);
+                text-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+            }
+
+            .wafer-hero-screen > div:first-child .wafer-subtitle {
+                color: var(--wafer-tan-input);
+                font-size: 0.98rem;
+            }
+
+        /* Right Column: Cream Form Area */
+        .wafer-hero-screen > :nth-child(2) {
+            grid-column: 2;
+            background-color: var(--wafer-cream);
+            padding: 48px 44px;
+            margin: 0 !important;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            border-radius: 0;
+            box-shadow: none;
+        }
+
+            /* Ensure links/labels on Login right panel switch from white to espresso brown */
+            .wafer-hero-screen > :nth-child(2) .text-white {
+                color: #3D2312 !important;
+            }
+}
+/* =========================================================
+   OTP VERIFICATION SCREENS (OTP-LOG IN & OTP-SIGN UP)
+   ========================================================= */
+.wafer-otp-screen {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 36px 24px;
+}
+
+.wafer-eyebrow {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--wafer-brown);
+    margin-bottom: 6px;
+}
+
+.wafer-otp-card {
+    background-color: rgba(255, 255, 255, 0.45);
+    border: 1px solid rgba(116, 62, 26, 0.14);
+    border-radius: 16px;
+    padding: 18px 16px;
+    margin: 22px 0;
+}
+
+.wafer-otp-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.wafer-otp-box {
+    width: 100%;
+    height: 52px;
+    background-color: #FFFFFF;
+    border: 1.5px solid #E5D4B7;
+    border-radius: 10px;
+    text-align: center;
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--wafer-brown);
+    caret-color: var(--wafer-brown);
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+    .wafer-otp-box:focus {
+        border-color: var(--wafer-brown);
+        box-shadow: 0 0 0 3px rgba(116, 62, 26, 0.14);
+    }
+
+.wafer-resend-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--wafer-brown);
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+    .wafer-resend-btn:hover {
+        color: var(--wafer-brown-dark);
+    }
+
+@media (min-width: 768px) {
+    .wafer-otp-screen {
+        padding: 48px 44px;
+    }
+
+    .wafer-otp-grid {
+        gap: 12px;
+    }
+
+    .wafer-otp-box {
+        height: 58px;
+        font-size: 1.4rem;
+    }
+}

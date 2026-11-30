@@ -1,0 +1,27 @@
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Face Verification";
+}
+
+<div class="d-flex flex-column justify-content-between flex-grow-1 p-4">
+    <div class="text-center mt-3">
+        <h2 class="wafer-heading mb-4">Face verification</h2>
+
+        <div class="wafer-face-oval mb-3">
+            <video id="faceCamera" autoplay playsinline></video>
+        </div>
+
+        <div id="verifyPercent" class="wafer-heading fs-4">100%</div>
+        <div class="wafer-progress-track">
+            <div id="verifyBar" class="wafer-progress-fill" style="width: 100%;"></div>
+        </div>
+    </div>
+
+    <div class="wafer-status-box-brown mb-2">
+        <p class="fw-bold mb-3">Verification Complete!</p>
+        <a asp-controller="Account" asp-action="ProfileSetup"
+           class="btn wafer-btn-cream d-flex align-items-center justify-content-center">
+            Get started! &rarr;
+        </a>
+    </div>
+</div>

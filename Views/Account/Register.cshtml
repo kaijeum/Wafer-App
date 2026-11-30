@@ -1,0 +1,111 @@
+@model Wafer.Models.ViewModels.RegisterViewModel
+@{
+    ViewData["Title"] = "Sign Up";
+}
+
+<div class="wafer-adaptive-screen">
+    <div class="wafer-photo-backdrop">
+        <img src="~/images/SIGN UP.jpg"
+             alt="WaFer Sign Up"
+             class="wafer-hero-img"
+             onerror="this.style.display='none';" />
+        <div class="wafer-photo-fade"></div>
+    </div>
+
+    <div class="wafer-screen-inner">
+        <header class="wafer-hero-header text-center">
+            <div class="wafer-brand-tag mb-1">WAFER</div>
+            <h1 class="wafer-wordmark mb-1">SIGN UP</h1>
+            <p class="wafer-tagline mb-0">
+                Create your commuter account in seconds.
+            </p>
+        </header>
+
+        <section class="wafer-figma-card shadow-lg">
+            <form asp-controller="Account" asp-action="Register" method="post" class="d-flex flex-column gap-3">
+                <div asp-validation-summary="ModelOnly" class="text-danger small"></div>
+
+                <div>
+                    <label for="FullName" class="wafer-field-label">Full name</label>
+                    <input id="FullName"
+                           name="FullName"
+                           type="text"
+                           autocomplete="name"
+                           class="form-control wafer-sand-input"
+                           placeholder="Juan Dela Cruz"
+                           required />
+                </div>
+
+                <div>
+                    <label for="RegMobileNumber" class="wafer-field-label">Mobile number</label>
+                    <input id="RegMobileNumber"
+                           name="MobileNumber"
+                           type="tel"
+                           inputmode="tel"
+                           autocomplete="tel"
+                           class="form-control wafer-sand-input"
+                           placeholder="09XX XXX XXXX"
+                           required />
+                </div>
+
+                <div>
+                    <label for="RegPassword" class="wafer-field-label">Password</label>
+                    <div class="position-relative">
+                        <input id="RegPassword"
+                               name="Password"
+                               type="password"
+                               autocomplete="new-password"
+                               class="form-control wafer-sand-input pe-5"
+                               placeholder="Create password"
+                               required />
+                        <button type="button"
+                                class="btn btn-link wafer-show-btn"
+                                onclick="toggleWaferPassword('RegPassword', this)">
+                            Show
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="ConfirmPassword" class="wafer-field-label">Confirm password</label>
+                    <div class="position-relative">
+                        <input id="ConfirmPassword"
+                               name="ConfirmPassword"
+                               type="password"
+                               autocomplete="new-password"
+                               class="form-control wafer-sand-input pe-5"
+                               placeholder="Confirm password"
+                               required />
+                        <button type="button"
+                                class="btn btn-link wafer-show-btn"
+                                onclick="toggleWaferPassword('ConfirmPassword', this)">
+                            Show
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn wafer-primary-btn w-100 mt-1">
+                    Create account
+                </button>
+            </form>
+
+            <div class="text-center mt-3 wafer-card-footer-text">
+                Already have an account?
+                <a asp-controller="Account" asp-action="Login" class="wafer-inline-link">Log in</a>
+            </div>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        function toggleWaferPassword(inputId, btn) {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            const isHidden = input.type === 'password';
+            input.type = isHidden ? 'text' : 'password';
+            btn.textContent = isHidden ? 'Hide' : 'Show';
+        }
+    </script>
+}

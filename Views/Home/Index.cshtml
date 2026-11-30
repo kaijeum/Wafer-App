@@ -1,8 +1,281 @@
 ﻿@{
-    ViewData["Title"] = "Home Page";
+    ViewData["Title"] = "Home";
+    var isAuthenticated = User.Identity != null && User.Identity.IsAuthenticated;
+    var firstName = User.Identity?.Name?.Split(' ', '@')[0] ?? "Commuter";
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+<!-- =========================================================
+     SPLASH LAUNCH ANIMATION (Figma Frame 1: Stages 1–7)
+     ========================================================= -->
+<div id="wafer-splash" class="wafer-splash-overlay d-xl-none" aria-hidden="true">
+    <div class="wafer-splash-grid"></div>
+    <div class="wafer-splash-wafer">
+        <div class="wafer-biscuit-3d"></div>
+    </div>
+    <div class="wafer-splash-caramel">
+        <span class="wafer-splash-title">WAFER</span>
+    </div>
 </div>
+
+@if (!isAuthenticated)
+{
+    <!-- =========================================================
+         GUEST VIEW: LOG IN PHOTO HERO
+         ========================================================= -->
+    <div class="wafer-adaptive-screen">
+        <div class="wafer-photo-backdrop">
+            <img src="~/images/LOG IN.jpg"
+                 alt="WaFer Login"
+                 class="wafer-hero-img"
+                 onerror="this.style.display='none';" />
+            <div class="wafer-photo-fade"></div>
+        </div>
+
+        <div class="wafer-screen-inner">
+            <header class="wafer-hero-header text-center">
+                <h1 class="wafer-wordmark mb-1">WAFER</h1>
+                <p class="wafer-tagline mb-0">
+                    Fixed-fare rides &amp; smart carpooling built for your daily route.
+                </p>
+            </header>
+
+            <section class="wafer-figma-card shadow-lg">
+                <form asp-controller="Account" asp-action="Login" method="post" class="d-flex flex-column gap-3">
+                    <div>
+                        <label for="HomeMobileNumber" class="wafer-field-label">Mobile number</label>
+                        <input id="HomeMobileNumber"
+                               name="MobileNumber"
+                               type="tel"
+                               inputmode="tel"
+                               autocomplete="tel"
+                               class="form-control wafer-sand-input"
+                               placeholder="Mobile number"
+                               required />
+                    </div>
+
+                    <div>
+                        <label for="HomePassword" class="wafer-field-label">Password</label>
+                        <div class="position-relative">
+                            <input id="HomePassword"
+                                   name="Password"
+                                   type="password"
+                                   autocomplete="current-password"
+                                   class="form-control wafer-sand-input pe-5"
+                                   placeholder="Password"
+                                   required />
+                            <button type="button"
+                                    class="btn btn-link wafer-show-btn"
+                                    onclick="toggleWaferPassword('HomePassword', this)">
+                                Show
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn wafer-primary-btn w-100 mt-1">
+                        Log in
+                    </button>
+                </form>
+
+                <div class="text-center mt-3 wafer-card-footer-text">
+                    No account yet?
+                    <a asp-controller="Account" asp-action="Register" class="wafer-inline-link">Sign up</a>
+                </div>
+            </section>
+        </div>
+    </div>
+}
+else
+{
+    <!-- =========================================================
+         AUTHENTICATED VIEW: WAFER · BOOKING HOME
+         ========================================================= -->
+    <div class="wafer-booking-home">
+        <!-- Top Greeting & Location Header -->
+        <header class="d-flex align-items-start justify-content-between mb-3">
+            <div>
+                <div class="wafer-brand-tag mb-1">WAFER</div>
+                <h1 class="fw-bold mb-1" style="font-size: clamp(1.65rem, 5.5vw, 2.15rem); color: #1E1611;">
+                    Hey, @firstName!
+                </h1>
+                <button type="button"
+                        class="btn btn-link p-0 text-decoration-none d-inline-flex align-items-center gap-1 wafer-location-trigger"
+                        data-bs-toggle="modal"
+                        data-bs-target="#pickupLocationModal">
+                    <i class="bi bi-geo-alt-fill" style="color: var(--wafer-accent);"></i>
+                    <span id="current-pickup-label" class="text-truncate" style="max-width: 245px;">
+                        Anonas St, Sta. Mesa, Manila, Philippines
+                    </span>
+                    <i class="bi bi-chevron-down small"></i>
+                </button>
+            </div>
+
+            <a asp-controller="Account" asp-action="Profile" class="wafer-menu-circle" aria-label="Quick Menu">
+                <i class="bi bi-list fs-5"></i>
+            </a>
+        </header>
+
+        <!-- Search Pill ("Where are you going? | +") -->
+        <div class="wafer-search-pill d-flex align-items-center mb-4">
+            <a asp-controller="Rides" asp-action="Create"
+               class="d-flex align-items-center gap-2 flex-grow-1 text-decoration-none text-muted py-1">
+                <i class="bi bi-search fs-6"></i>
+                <span class="fw-medium">Where are you going?</span>
+            </a>
+            <span class="wafer-pill-divider mx-2"></span>
+            <a asp-controller="Rides" asp-action="Create"
+               class="btn btn-link p-1 text-decoration-none"
+               style="color: var(--wafer-accent);"
+               title="Add destination or post ride">
+                <i class="bi bi-plus-lg fs-5"></i>
+            </a>
+        </div>
+
+        <!-- Main Responsive Grid (Single-Column on Phones, 2-Column on Foldables/Tablets) -->
+        <div class="row g-3 g-md-4 align-items-start">
+            <!-- Left Column: Welcome Banner Card -->
+            <div class="col-12 col-md-6">
+                <section class="wafer-welcome-card position-relative overflow-hidden shadow-sm">
+                    <div class="position-relative" style="z-index: 2; max-width: 72%;">
+                        <h2 class="h3 fw-bold mb-1 text-white">Welcome!</h2>
+                        <p class="small mb-3" style="color: rgba(255, 255, 255, 0.85);">
+                            Your next stop starts here.
+                        </p>
+                        <a asp-controller="Rides" asp-action="Create" class="btn wafer-book-pill">
+                            Book a ride <i class="bi bi-arrow-right ms-1"></i>
+                        </a>
+                    </div>
+
+                    <!-- Decorative Dotted Route Path Graphic -->
+                    <svg class="wafer-route-art" viewBox="0 0 140 130" fill="none" aria-hidden="true">
+                        <circle cx="105" cy="18" r="14" fill="rgba(255,255,255,0.14)" />
+                        <path d="M105 32 C105 64, 48 52, 48 86 L48 102"
+                              stroke="rgba(255,255,255,0.28)"
+                              stroke-width="2"
+                              stroke-dasharray="4 4"
+                              stroke-linecap="round" />
+                        <circle cx="48" cy="108" r="12" fill="rgba(255,255,255,0.18)" />
+                    </svg>
+                </section>
+            </div>
+
+            <!-- Right Column: Your Shortcuts & What's New -->
+            <div class="col-12 col-md-6">
+                <!-- Your Shortcuts -->
+                <section class="mb-4">
+                    <h2 class="h5 fw-bold mb-3" style="color: #1E1611;">Your shortcuts</h2>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <a asp-controller="Account" asp-action="Profile" class="wafer-shortcut-card">
+                                <span class="wafer-shortcut-icon">
+                                    <i class="bi bi-house-door"></i>
+                                </span>
+                                <span class="flex-grow-1 min-w-0">
+                                    <span class="d-block fw-bold small text-dark text-truncate">Home</span>
+                                    <span class="d-block text-muted text-truncate" style="font-size: 0.72rem;">Add address</span>
+                                </span>
+                                <i class="bi bi-chevron-right text-muted small"></i>
+                            </a>
+                        </div>
+
+                        <div class="col-6">
+                            <a asp-controller="Account" asp-action="Profile" class="wafer-shortcut-card">
+                                <span class="wafer-shortcut-icon">
+                                    <i class="bi bi-briefcase"></i>
+                                </span>
+                                <span class="flex-grow-1 min-w-0">
+                                    <span class="d-block fw-bold small text-dark text-truncate">Work</span>
+                                    <span class="d-block text-muted text-truncate" style="font-size: 0.72rem;">Add address</span>
+                                </span>
+                                <i class="bi bi-chevron-right text-muted small"></i>
+                            </a>
+                        </div>
+
+                        <div class="col-12">
+                            <a asp-controller="Account" asp-action="Profile" class="wafer-shortcut-card">
+                                <span class="wafer-shortcut-icon">
+                                    <i class="bi bi-bookmark-star"></i>
+                                </span>
+                                <span class="flex-grow-1 min-w-0">
+                                    <span class="d-block fw-bold small text-dark text-truncate">Saved Place</span>
+                                    <span class="d-block text-muted text-truncate" style="font-size: 0.72rem;">Add address</span>
+                                </span>
+                                <i class="bi bi-chevron-right text-muted small"></i>
+                            </a>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- What's New! -->
+                <section>
+                    <h2 class="h5 fw-bold mb-3" style="color: #1E1611;">What’s new!</h2>
+                    <div class="wafer-whatsnew-card d-flex align-items-center justify-content-between gap-2">
+                        <div class="d-flex align-items-center gap-3 min-w-0">
+                            <div class="wafer-sparkle-box flex-shrink-0">
+                                <i class="bi bi-stars fs-5"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="fw-bold small text-dark text-truncate">Make yourself at home</div>
+                                <div class="text-muted text-truncate" style="font-size: 0.74rem;">A quick look around WAFER.</div>
+                            </div>
+                        </div>
+                        <a asp-controller="Rides" asp-action="Create" class="btn wafer-getstarted-btn flex-shrink-0">
+                            Get started
+                        </a>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pickup Location Quick-Selector Modal -->
+    <div class="modal fade" id="pickupLocationModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-4 border-0" style="background-color: var(--wafer-cream-soft);">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold" style="color: var(--wafer-dark);">Set Pickup Location</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <input id="manual-pickup-input"
+                           type="text"
+                           class="form-control wafer-sand-input mb-3"
+                           value="Anonas St, Sta. Mesa, Manila, Philippines" />
+                    <button type="button"
+                            class="btn wafer-primary-btn w-100"
+                            data-bs-dismiss="modal"
+                            onclick="document.getElementById('current-pickup-label').textContent = document.getElementById('manual-pickup-input').value;">
+                        Confirm Pickup Point
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        function toggleWaferPassword(inputId, btn) {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            const isHidden = input.type === 'password';
+            input.type = isHidden ? 'text' : 'password';
+            btn.textContent = isHidden ? 'Hide' : 'Show';
+        }
+
+        (function () {
+            const splash = document.getElementById('wafer-splash');
+            if (!splash) return;
+
+            if (sessionStorage.getItem('wafer_splash_played') === '1') {
+                splash.remove();
+                return;
+            }
+
+            sessionStorage.setItem('wafer_splash_played', '1');
+            setTimeout(() => {
+                splash.classList.add('is-done');
+                setTimeout(() => splash.remove(), 450);
+            }, 2200);
+        })();
+    </script>
+}

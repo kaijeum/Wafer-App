@@ -1,0 +1,90 @@
+@model Wafer.Models.ViewModels.LoginViewModel
+@{
+    ViewData["Title"] = "Log In";
+}
+
+<div class="wafer-adaptive-screen">
+    <div class="wafer-photo-backdrop">
+        <img src="~/images/LOG IN.jpg"
+             alt="WaFer Login"
+             class="wafer-hero-img"
+             onerror="this.style.display='none';" />
+        <div class="wafer-photo-fade"></div>
+    </div>
+
+    <div class="wafer-screen-inner">
+        <header class="wafer-hero-header text-center">
+            <h1 class="wafer-wordmark mb-1">WAFER</h1>
+            <p class="wafer-tagline mb-0">
+                Fixed-fare rides &amp; smart carpooling built for your daily route.
+            </p>
+        </header>
+
+        <section class="wafer-figma-card shadow-lg">
+            <form asp-controller="Account" asp-action="Login" method="post" class="d-flex flex-column gap-3">
+                <div asp-validation-summary="ModelOnly" class="text-danger small"></div>
+
+                <div>
+                    <label for="MobileNumber" class="wafer-field-label">Mobile number</label>
+                    <input id="MobileNumber"
+                           name="MobileNumber"
+                           type="tel"
+                           inputmode="tel"
+                           autocomplete="tel"
+                           class="form-control wafer-sand-input"
+                           placeholder="Mobile number"
+                           required />
+                </div>
+
+                <div>
+                    <label for="Password" class="wafer-field-label">Password</label>
+                    <div class="position-relative">
+                        <input id="Password"
+                               name="Password"
+                               type="password"
+                               autocomplete="current-password"
+                               class="form-control wafer-sand-input pe-5"
+                               placeholder="Password"
+                               required />
+                        <button type="button"
+                                class="btn btn-link wafer-show-btn"
+                                onclick="toggleWaferPassword('Password', this)">
+                            Show
+                        </button>
+                    </div>
+                </div>
+
+                <div class="d-flex align-items-center justify-content-between">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="RememberMe" name="RememberMe" value="true" />
+                        <label class="form-check-label small" for="RememberMe" style="color: #5C493C;">
+                            Remember me
+                        </label>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn wafer-primary-btn w-100 mt-1">
+                    Log in
+                </button>
+            </form>
+
+            <div class="text-center mt-3 wafer-card-footer-text">
+                No account yet?
+                <a asp-controller="Account" asp-action="Register" class="wafer-inline-link">Sign up</a>
+            </div>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        function toggleWaferPassword(inputId, btn) {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            const isHidden = input.type === 'password';
+            input.type = isHidden ? 'text' : 'password';
+            btn.textContent = isHidden ? 'Hide' : 'Show';
+        }
+    </script>
+}
