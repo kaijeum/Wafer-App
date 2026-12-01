@@ -2,6 +2,16 @@
 @{
     Layout = "_AuthLayout";
     ViewData["Title"] = "Add Profile Picture";
+
+    // Inline placeholder (tan background, cream head/shoulders, brown ring) - no external file needed.
+    const string placeholderAvatar =
+        "data:image/svg+xml;utf8," +
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'>" +
+        "<rect width='200' height='200' fill='%23E8D7BC'/>" +
+        "<circle cx='100' cy='78' r='36' fill='%23FDF8EE'/>" +
+        "<path d='M32 200c0-42 30-70 68-70s68 28 68 70z' fill='%23FDF8EE'/>" +
+        "<circle cx='100' cy='100' r='96' fill='none' stroke='%23743E1A' stroke-width='8'/>" +
+        "</svg>";
 }
 
 <form asp-controller="Account" asp-action="ProfilePicture" method="post" enctype="multipart/form-data"
@@ -9,20 +19,25 @@
     <div class="mt-3">
         <h2 class="wafer-heading text-center mb-4">Add a profile picture</h2>
 
+        <div asp-validation-summary="ModelOnly" class="text-danger small text-center mb-2"></div>
+
         <div class="wafer-avatar-wrap mb-4">
-            <img id="avatarPreview" src="/images/default-avatar.png" alt="Profile Preview" class="wafer-avatar-circle" />
+            <img id="avatarPreview" src="@placeholderAvatar" alt="Profile Preview" class="wafer-avatar-circle" />
             <label for="avatarFile" class="wafer-avatar-plus">+</label>
             <input asp-for="AvatarFile" id="avatarFile" type="file" accept="image/*" hidden onchange="previewAvatar(this)" />
         </div>
+        <span asp-validation-for="AvatarFile" class="text-danger small d-block text-center"></span>
 
         <div class="row g-2 mt-2">
             <div class="col-6">
                 <label asp-for="FirstName" class="wafer-label">First name</label>
                 <input asp-for="FirstName" class="wafer-input-white" placeholder="First name" />
+                <span asp-validation-for="FirstName" class="text-danger small"></span>
             </div>
             <div class="col-6">
                 <label asp-for="LastName" class="wafer-label">Last name</label>
                 <input asp-for="LastName" class="wafer-input-white" placeholder="Last name" />
+                <span asp-validation-for="LastName" class="text-danger small"></span>
             </div>
         </div>
     </div>
@@ -32,3 +47,16 @@
         <button type="submit" class="wafer-btn-brown">Proceed &rarr;</button>
     </div>
 </form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        function previewAvatar(input) {
+            const preview = document.getElementById('avatarPreview');
+            if (!preview || !input.files || !input.files[0]) return;
+            const reader = new FileReader();
+            reader.onload = function (e) { preview.src = e.target.result; };
+            reader.readAsDataURL(input.files[0]);
+        }
+    </script>
+}

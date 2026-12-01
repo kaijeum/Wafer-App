@@ -25,15 +25,13 @@
                 <div asp-validation-summary="ModelOnly" class="text-danger small"></div>
 
                 <div>
-                    <label for="MobileNumber" class="wafer-field-label">Mobile number</label>
-                    <input id="MobileNumber"
-                           name="MobileNumber"
-                           type="tel"
-                           inputmode="tel"
-                           autocomplete="tel"
+                    <label asp-for="Email" class="wafer-field-label">Email address</label>
+                    <input asp-for="Email"
+                           type="email"
+                           autocomplete="email"
                            class="form-control wafer-sand-input"
-                           placeholder="Mobile number"
-                           required />
+                           placeholder="Email address" />
+                    <span asp-validation-for="Email" class="text-danger small"></span>
                 </div>
 
                 <div>

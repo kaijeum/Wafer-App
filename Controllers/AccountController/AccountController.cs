@@ -144,6 +144,15 @@ public class AccountController : Controller
         return RedirectToAction("Index", "Home");
     }
 
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult ResendOtp(string purpose = "Register", string? returnUrl = null)
+    {
+        // Prototype: no SMS is actually sent.
+        TempData["StatusMessage"] = "A new 6-digit verification code has been sent.";
+        return RedirectToAction(nameof(VerifyOtp), new { purpose, returnUrl });
+    }
+
     // ---------------------------------------------------------------
     // Onboarding step 3: Face verification
     // ---------------------------------------------------------------

@@ -17,7 +17,7 @@
             <div class="wafer-brand-tag mb-1">WAFER</div>
             <h1 class="wafer-wordmark mb-1" style="font-size: clamp(1.75rem, 6vw, 2.35rem);">PROFILE SET-UP</h1>
             <p class="wafer-tagline mb-0">
-                Save your usual stops for faster fixed-fare booking.
+                Tell us a little about yourself so your Wayfriends know who they're riding with.
             </p>
         </header>
 
@@ -26,40 +26,44 @@
                 <div asp-validation-summary="ModelOnly" class="text-danger small"></div>
 
                 <div>
-                    <label for="DisplayName" class="wafer-field-label">Nickname / Preferred name</label>
-                    <input id="DisplayName"
-                           name="DisplayName"
-                           type="text"
-                           class="form-control wafer-sand-input"
-                           placeholder="How drivers should call you"
-                           required />
+                    <label asp-for="BirthDate" class="wafer-field-label">Birth date</label>
+                    <input asp-for="BirthDate"
+                           type="date"
+                           class="form-control wafer-sand-input" />
+                    <span asp-validation-for="BirthDate" class="text-danger small"></span>
                 </div>
 
                 <div>
-                    <label for="Role" class="wafer-field-label">How will you use WaFer?</label>
-                    <select id="Role" name="Role" class="form-select wafer-sand-input">
-                        <option value="Commuter" selected>Commuter (Book rides)</option>
-                        <option value="Driver">Driver-Partner (Offer carpool seats)</option>
-                        <option value="Both">Both Commuter &amp; Driver</option>
+                    <label asp-for="Gender" class="wafer-field-label">Gender</label>
+                    <select asp-for="Gender" class="form-select wafer-sand-input">
+                        <option value="">Select gender</option>
+                        <option value="Female">Female</option>
+                        <option value="Male">Male</option>
+                        <option value="Prefer not to say">Prefer not to say</option>
                     </select>
+                    <span asp-validation-for="Gender" class="text-danger small"></span>
                 </div>
 
                 <div>
-                    <label for="HomeAddress" class="wafer-field-label">Home address (Shortcut)</label>
-                    <input id="HomeAddress"
-                           name="HomeAddress"
-                           type="text"
+                    <label asp-for="Age" class="wafer-field-label">Age</label>
+                    <input asp-for="Age"
+                           type="number"
+                           min="13"
+                           max="120"
+                           inputmode="numeric"
                            class="form-control wafer-sand-input"
-                           placeholder="e.g., Taytay, Rizal" />
+                           placeholder="e.g., 21" />
+                    <span asp-validation-for="Age" class="text-danger small"></span>
                 </div>
 
                 <div>
-                    <label for="WorkAddress" class="wafer-field-label">Work or Campus address (Shortcut)</label>
-                    <input id="WorkAddress"
-                           name="WorkAddress"
-                           type="text"
-                           class="form-control wafer-sand-input"
-                           placeholder="e.g., Anonas St, Sta. Mesa, Manila" />
+                    <label asp-for="Classification" class="wafer-field-label">I am a</label>
+                    <select asp-for="Classification" class="form-select wafer-sand-input">
+                        <option value="">Select classification</option>
+                        <option value="Student">Student</option>
+                        <option value="Working Professional">Working Professional</option>
+                    </select>
+                    <span asp-validation-for="Classification" class="text-danger small"></span>
                 </div>
 
                 <button type="submit" class="btn wafer-primary-btn w-100 mt-1">
