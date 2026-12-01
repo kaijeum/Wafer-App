@@ -36,6 +36,29 @@ public class RideSession
     [Required, StringLength(20)]
     public string Status { get; set; } = "Open";
 
+    [StringLength(12)]
+    public string PartyCode { get; set; } = string.Empty;
+
+    [StringLength(6)]
+    public string BoardingPin { get; set; } = string.Empty;
+
+    public bool RequiresHostApproval { get; set; } = false;
+
+    public bool VerifiedOnly { get; set; } = false;
+
+    public bool StudentsOnly { get; set; } = false;
+
+    [StringLength(30)]
+    public string? GenderFilter { get; set; }
+
+    [StringLength(50)]
+    public string? BookingReferenceCode { get; set; }
+
+    [StringLength(150)]
+    public string? ExactLandmark { get; set; }
+
+    public int SeaterTier { get; set; } = 4;
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public ICollection<MatchParticipant> Participants { get; set; } = new List<MatchParticipant>();
