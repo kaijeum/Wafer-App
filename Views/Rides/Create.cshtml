@@ -1,0 +1,217 @@
+@model Wafer.Models.ViewModels.CreateRideViewModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "Host a Ride Room";
+    var inv = CultureInfo.InvariantCulture;
+    string Coord(double v) => v == 0 ? "" : v.ToString("0.000000", inv);
+}
+
+@section Styles { <partial name="_RidesStyles" /> }
+
+<div class="wafer-rides-page">
+    <header class="mb-3">
+        <a asp-action="Index" class="wafer-inline-link small"><i class="bi bi-chevron-left"></i> Ride Lobby</a>
+        <h1 class="wafer-rides-title mt-2 mb-1">Host a ride room</h1>
+        <p class="wafer-rides-sub mb-0">Set the route, split the fare, and let your Wayfriends hop in.</p>
+    </header>
+
+    <form asp-action="Create" method="post" class="d-flex flex-column gap-3" novalidate>
+        <div asp-validation-summary="ModelOnly" class="wafer-flash wafer-flash-err"></div>
+
+        <!-- Route -->
+        <section class="wafer-figma-card">
+            <div class="wafer-section-label">Route</div>
+            <div class="row g-3">
+                <div class="col-12 col-md-6">
+                    <label asp-for="OriginHub" class="wafer-field-label"></label>
+                    <div class="input-group">
+                        <input asp-for="OriginHub" list="wafer-hub-list" autocomplete="off" data-point-label="pickup"
+                               class="form-control wafer-sand-input" placeholder="e.g., LRT-2 Katipunan Station" />
+                        <button type="button" class="btn wafer-ghost-btn wafer-pick-btn" data-pick="pickup" title="Pin on map"><i class="bi bi-pin-map"></i></button>
+                        <button type="button" class="btn wafer-ghost-btn" data-locate="pickup" title="Use my location"><i class="bi bi-crosshair"></i></button>
+                    </div>
+                    <input type="hidden" asp-for="PickupLatitude" data-point-lat="pickup" value="@Coord(Model.PickupLatitude)" />
+                    <input type="hidden" asp-for="PickupLongitude" data-point-lng="pickup" value="@Coord(Model.PickupLongitude)" />
+                    <span asp-validation-for="OriginHub" class="text-danger small"></span>
+                    <span asp-validation-for="PickupLatitude" class="text-danger small d-block"></span>
+                </div>
+
+                <div class="col-12 col-md-6">
+                    <label asp-for="DestinationHub" class="wafer-field-label"></label>
+                    <div class="input-group">
+                        <input asp-for="DestinationHub" list="wafer-hub-list" autocomplete="off" data-point-label="dropoff"
+                               class="form-control wafer-sand-input" placeholder="e.g., SM City Sta. Mesa" />
+                        <button type="button" class="btn wafer-ghost-btn wafer-pick-btn" data-pick="dropoff" title="Pin on map"><i class="bi bi-pin-map"></i></button>
+                    </div>
+                    <input type="hidden" asp-for="DropoffLatitude" data-point-lat="dropoff" value="@Coord(Model.DropoffLatitude)" />
+                    <input type="hidden" asp-for="DropoffLongitude" data-point-lng="dropoff" value="@Coord(Model.DropoffLongitude)" />
+                    <span asp-validation-for="DestinationHub" class="text-danger small"></span>
+                    <span asp-validation-for="DropoffLatitude" class="text-danger small d-block"></span>
+                </div>
+
+                <div class="col-12">
+                    <label asp-for="ExactLandmark" class="wafer-field-label"></label>
+                    <input asp-for="ExactLandmark" class="form-control wafer-sand-input" placeholder="e.g., Main Gate, beside the jeepney loading bay" />
+                    <span asp-validation-for="ExactLandmark" class="text-danger small"></span>
+                </div>
+
+                <div class="col-12">
+                    <div id="create-map" class="wafer-map wafer-map-lg"></div>
+                    <div class="small mt-1" style="color:#6B5646;">
+                        Pick from the safe-hub list, or choose a pin button and tap the map. Dots are verified, well-lit hubs.
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Schedule + vehicle -->
+        <section class="wafer-figma-card">
+            <div class="wafer-section-label">When and what</div>
+            <div class="row g-3">
+                <div class="col-12 col-md-6">
+                    <label asp-for="DepartureTime" class="wafer-field-label"></label>
+                    <input asp-for="DepartureTime" type="datetime-local" class="form-control wafer-sand-input" />
+                    <span asp-validation-for="DepartureTime" class="text-danger small"></span>
+                </div>
+                <div class="col-12 col-md-6">
+                    <label asp-for="RideProvider" class="wafer-field-label"></label>
+                    <select asp-for="RideProvider" class="form-select wafer-sand-input">
+                        @foreach (var p in Wafer.Models.ViewModels.RideOptions.Providers)
+                        {
+                            <option value="@p">@p</option>
+                        }
+                    </select>
+                    <span asp-validation-for="RideProvider" class="text-danger small"></span>
+                </div>
+
+                <div class="col-12">
+                    <span class="wafer-field-label">Vehicle size</span>
+                    <div class="row g-2">
+                        <div class="col-6 wafer-option">
+                            <input type="radio" id="tier4" name="SeaterTier" value="4" checked="@(Model.SeaterTier == 4)" />
+                            <label for="tier4"><i class="bi bi-car-front me-1"></i> 4-seater<small>Sedan, driver + 3 more</small></label>
+                        </div>
+                        <div class="col-6 wafer-option">
+                            <input type="radio" id="tier6" name="SeaterTier" value="6" checked="@(Model.SeaterTier == 6)" />
+                            <label for="tier6"><i class="bi bi-truck-front me-1"></i> 6-seater<small>SUV / MPV for groups</small></label>
+                        </div>
+                    </div>
+                    <span asp-validation-for="SeaterTier" class="text-danger small"></span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Fare -->
+        <section class="wafer-figma-card">
+            <div class="wafer-section-label">Fare split</div>
+            <div class="row g-3 align-items-end">
+                <div class="col-12 col-md-6">
+                    <label asp-for="EstimatedTotalFare" class="wafer-field-label"></label>
+                    <div class="input-group">
+                        <span class="input-group-text wafer-sand-input">&#8369;</span>
+                        <input asp-for="EstimatedTotalFare" type="number" step="0.01" min="1" inputmode="decimal"
+                               class="form-control wafer-sand-input" placeholder="0.00"
+                               value="@(Model.EstimatedTotalFare == 0 ? "" : Model.EstimatedTotalFare.ToString("0.00", inv))" />
+                    </div>
+                    <span asp-validation-for="EstimatedTotalFare" class="text-danger small"></span>
+                </div>
+                <div class="col-12 col-md-6">
+                    <button type="button" id="estimate-fare" class="btn wafer-ghost-btn"><i class="bi bi-signpost-split me-1"></i> Estimate from route</button>
+                    <div id="estimate-note" class="small mt-1" style="color:#6B5646;">Rough guide only. Use your app's quoted fare when you have it.</div>
+                </div>
+                <div class="col-12">
+                    <div class="wafer-hub-suggest d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-people me-1"></i> Each Wayfriend pays</span>
+                        <strong id="per-head" style="font-size:1.2rem;">&#8369;0.00</strong>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Safety rules -->
+        <section class="wafer-figma-card">
+            <div class="wafer-section-label">Safety rules</div>
+            <div class="d-flex flex-column gap-3">
+                <div class="form-check form-switch">
+                    <input asp-for="RequiresHostApproval" class="form-check-input" role="switch" />
+                    <label asp-for="RequiresHostApproval" class="form-check-label fw-semibold"></label>
+                    <div class="small" style="color:#6B5646;">Joiners wait in a queue until you approve them.</div>
+                </div>
+                <div class="form-check form-switch">
+                    <input asp-for="VerifiedOnly" class="form-check-input" role="switch" />
+                    <label asp-for="VerifiedOnly" class="form-check-label fw-semibold"></label>
+                </div>
+                <div class="form-check form-switch">
+                    <input asp-for="StudentsOnly" class="form-check-input" role="switch" />
+                    <label asp-for="StudentsOnly" class="form-check-label fw-semibold"></label>
+                </div>
+                <div>
+                    <label asp-for="GenderFilter" class="wafer-field-label"></label>
+                    <select asp-for="GenderFilter" class="form-select wafer-sand-input">
+                        <option value="">Open to everyone</option>
+                        <option value="Female">Female only</option>
+                        <option value="Male">Male only</option>
+                    </select>
+                    <span asp-validation-for="GenderFilter" class="text-danger small"></span>
+                </div>
+            </div>
+        </section>
+
+        <button type="submit" class="btn wafer-primary-btn w-100">Open ride room</button>
+        <p class="text-center wafer-card-footer-text mb-0">
+            Wayf will generate a 6-character party code and a 4-digit boarding PIN for your room.
+        </p>
+    </form>
+</div>
+
+<partial name="_HubsData" model="Model.Hubs" />
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <partial name="_RidesScripts" />
+    <script>
+        (function () {
+            const fare = document.getElementById('EstimatedTotalFare');
+            const perHead = document.getElementById('per-head');
+            const note = document.getElementById('estimate-note');
+            const tier = () => Number(document.querySelector('input[name="SeaterTier"]:checked')?.value || 4);
+            const num = (name) => parseFloat(document.querySelector('[' + name + ']').value);
+
+            function refresh() {
+                const total = parseFloat(fare.value) || 0;
+                perHead.textContent = '\u20B1' + (total / tier()).toFixed(2);
+            }
+
+            fare.addEventListener('input', refresh);
+            document.querySelectorAll('input[name="SeaterTier"]').forEach(r => r.addEventListener('change', refresh));
+            refresh();
+
+            WaferRides.initPicker({
+                mapId: 'create-map',
+                points: [
+                    { key: 'pickup', color: '#823919', text: 'A' },
+                    { key: 'dropoff', color: '#521908', text: 'B' }
+                ]
+            });
+
+            document.getElementById('estimate-fare').addEventListener('click', function () {
+                const from = { lat: num('data-point-lat="pickup"'), lng: num('data-point-lng="pickup"') };
+                const to = { lat: num('data-point-lat="dropoff"'), lng: num('data-point-lng="dropoff"') };
+                if (!WaferRides.validPoint(from.lat, from.lng) || !WaferRides.validPoint(to.lat, to.lng)) {
+                    note.textContent = 'Set both the origin and the drop-off first.';
+                    return;
+                }
+                note.textContent = 'Checking the route...';
+                WaferRides.osrmRoute(from, to, false).then(function (r) {
+                    // Rough Metro Manila car estimate: base + per km + per minute, rounded up to the next 5.
+                    const est = Math.ceil((45 + 13.5 * r.km + 2 * r.minutes) / 5) * 5;
+                    fare.value = est.toFixed(2);
+                    refresh();
+                    note.textContent = r.km.toFixed(1) + ' km, about ' + Math.round(r.minutes) + ' min. Adjust if your app quotes differently.';
+                }).catch(function () {
+                    note.textContent = "Couldn't reach the route service. Enter the fare manually.";
+                });
+            });
+        })();
+    </script>
+}

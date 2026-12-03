@@ -1,0 +1,9 @@
+@model IEnumerable<Wafer.Services.SafeHub>
+@* Curated safe hubs: feeds the datalist autocomplete and the map picker. *@
+<datalist id="wafer-hub-list">
+    @foreach (var hub in Model)
+    {
+        <option value="@hub.Name"></option>
+    }
+</datalist>
+<script type="application/json" id="wafer-hubs">@Html.Raw(Json.Serialize(Model.Select(h => new { name = h.Name, lat = h.Latitude, lng = h.Longitude, tier = h.TierLabel })))</script>

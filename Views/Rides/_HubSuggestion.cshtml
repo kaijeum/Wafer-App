@@ -1,0 +1,40 @@
+@model Wafer.Models.ViewModels.RideHubSuggestion
+@functions {
+    static string Meters(double m) => m >= 1000 ? $"{m / 1000:0.0} km" : $"{Math.Round(m):0} m";
+}
+
+<div class="wafer-hub-suggest" role="note">
+    <div class="wafer-hub-badge">
+        <i class="bi bi-shield-check"></i>
+        @(Model.IsConflict ? "Wayf suggests a central safe landmark" : "Nearest safe hub")
+    </div>
+
+    @if (Model.IsConflict)
+    {
+        <div>
+            Conflicting drop-offs within <strong>@Meters(Model.ConflictMeters ?? 0)</strong>. Wayf suggests dropping off at
+            <strong>@Model.Hub.Name</strong> (safe, well-lit @Model.Hub.TierLabel.ToLowerInvariant()) to avoid double-stop fare hikes!
+        </div>
+        <div class="wafer-hub-walks">
+            @if (Model.WalkFromUserPinMeters.HasValue)
+            {
+                <span class="wafer-chip"><i class="bi bi-person-walking"></i> About @Meters(Model.WalkFromUserPinMeters.Value) from your pin</span>
+            }
+            @if (Model.WalkFromRoomDropoffMeters.HasValue)
+            {
+                <span class="wafer-chip"><i class="bi bi-geo-alt"></i> About @Meters(Model.WalkFromRoomDropoffMeters.Value) from the room's drop-off</span>
+            }
+        </div>
+    }
+    else
+    {
+        <div>
+            <strong>@Model.Hub.Name</strong> is a safe, well-lit @Model.Hub.TierLabel.ToLowerInvariant()
+            @if (Model.WalkFromRoomDropoffMeters.HasValue)
+            {
+                <text>about @Meters(Model.WalkFromRoomDropoffMeters.Value) from this drop-off.</text>
+            }
+            Wayf recommends meeting here.
+        </div>
+    }
+</div>

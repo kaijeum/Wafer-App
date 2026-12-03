@@ -1,0 +1,331 @@
+@model Wafer.Models.ViewModels.RideDetailsViewModel
+@using System.Globalization
+@using Wafer.Models.ViewModels
+@{
+    ViewData["Title"] = $"{Model.OriginHub} to {Model.DestinationHub}";
+    var inv = CultureInfo.InvariantCulture;
+    var suggestion = Model.Suggestion;
+}
+
+@functions {
+    static string Initial(string name) => string.IsNullOrEmpty(name) ? "W" : name.Substring(0, 1).ToUpperInvariant();
+}
+
+@section Styles { <partial name="_RidesStyles" /> }
+
+<div class="wafer-rides-page">
+    <header class="mb-3">
+        <a asp-action="Index" class="wafer-inline-link small"><i class="bi bi-chevron-left"></i> Ride Lobby</a>
+        <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mt-2">
+            <div>
+                <div class="wafer-brand-tag mb-1">RIDE ROOM</div>
+                <h1 class="wafer-rides-title mb-1">@Model.OriginHub <i class="bi bi-arrow-right-short"></i> @Model.DestinationHub</h1>
+                <p class="wafer-rides-sub mb-0">
+                    <i class="bi bi-clock"></i> @Model.DepartureTime.ToString("ddd, MMM d · h:mm tt")
+                    &middot; @Model.RideProvider &middot; hosted by @Model.HostName
+                </p>
+            </div>
+            <span class="wafer-chip wafer-chip-dark">@(Model.IsFull ? "Full" : $"{Model.OpenSeats} seat{(Model.OpenSeats == 1 ? "" : "s")} open")</span>
+        </div>
+    </header>
+
+    @if (TempData["RideError"] is string err)
+    {
+        <div class="wafer-flash wafer-flash-err mb-3" role="alert"><i class="bi bi-exclamation-octagon"></i><span>@err</span></div>
+    }
+    @if (TempData["RideMessage"] is string ok)
+    {
+        <div class="wafer-flash wafer-flash-ok mb-3" role="status"><i class="bi bi-check-circle"></i><span>@ok</span></div>
+    }
+
+    <div class="row g-3">
+        <!-- Main column -->
+        <div class="col-12 col-lg-7 d-flex flex-column gap-3">
+            <section class="wafer-figma-card p-2">
+                <div id="room-map" class="wafer-map wafer-map-lg"></div>
+                <div class="d-flex flex-wrap gap-2 px-2 py-2">
+                    <span class="wafer-chip"><i class="bi bi-1-circle"></i> Pickup: @Model.OriginHub</span>
+                    <span class="wafer-chip"><i class="bi bi-2-circle"></i> Drop-off: @Model.DestinationHub</span>
+                    <span class="wafer-chip" id="route-meta" hidden></span>
+                </div>
+                @if (!string.IsNullOrEmpty(Model.ExactLandmark))
+                {
+                    <div class="px-3 pb-2 small" style="color:#5C493C;"><i class="bi bi-geo-alt"></i> Exact landmark: <strong>@Model.ExactLandmark</strong></div>
+                }
+            </section>
+
+            @if (suggestion is not null)
+            {
+                <section>
+                    <div class="wafer-section-label">Suggested safe drop-off hub</div>
+                    <partial name="_HubSuggestion" model="suggestion" />
+                </section>
+            }
+
+            <!-- Wayfriends -->
+            <section class="wafer-figma-card">
+                <div class="wafer-section-label">Wayfriends (@Model.SeatsFilled/@Model.SeaterTier)</div>
+                <div class="d-flex flex-column gap-3">
+                    @foreach (var p in Model.Participants)
+                    {
+                        <div class="d-flex align-items-center gap-2">
+                            @if (!string.IsNullOrEmpty(p.AvatarUrl))
+                            {
+                                <img src="@p.AvatarUrl" alt="" class="wafer-avatar" />
+                            }
+                            else
+                            {
+                                <span class="wafer-avatar">@Initial(p.FullName)</span>
+                            }
+                            <div class="flex-grow-1">
+                                <div class="fw-bold" style="color: var(--wafer-dark);">
+                                    @p.FullName
+                                    @if (p.IsHost) { <span class="wafer-chip wafer-chip-dark ms-1">Host</span> }
+                                </div>
+                                <div class="small" style="color:#6B5646;">
+                                    @if (p.IsVerified)
+                                    {
+                                        <span><i class="bi bi-patch-check-fill" style="color: var(--wafer-caramel);"></i> Verified</span>
+                                    }
+                                    else
+                                    {
+                                        <span><i class="bi bi-hourglass-split"></i> Not yet verified</span>
+                                    }
+                                    @if (!string.IsNullOrEmpty(p.Classification)) { <span> &middot; @p.Classification</span> }
+                                    &middot; <i class="bi bi-star-fill" style="color: var(--wafer-caramel);"></i> @p.TrustRating.ToString("0.0")
+                                </div>
+                            </div>
+                            @if (p.Status == ParticipantStatus.Boarded)
+                            {
+                                <span class="wafer-chip wafer-chip-caramel"><i class="bi bi-check2"></i> Boarded</span>
+                            }
+                        </div>
+                    }
+                    @for (var i = Model.SeatsFilled; i < Model.SeaterTier; i++)
+                    {
+                        <div class="d-flex align-items-center gap-2" style="opacity:.55;">
+                            <span class="wafer-avatar"><i class="bi bi-person-plus"></i></span>
+                            <span class="small fw-semibold">Open seat</span>
+                        </div>
+                    }
+                </div>
+            </section>
+
+            <!-- Host approval queue -->
+            @if (Model.IsHost && Model.RequiresHostApproval)
+            {
+                <section class="wafer-figma-card">
+                    <div class="wafer-section-label">Approval queue (@Model.PendingQueue.Count)</div>
+                    @if (!Model.PendingQueue.Any())
+                    {
+                        <p class="wafer-rides-sub mb-0">No one is waiting. New requests show up here.</p>
+                    }
+                    else
+                    {
+                        <div class="d-flex flex-column gap-3">
+                            @foreach (var p in Model.PendingQueue)
+                            {
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <span class="wafer-avatar">@Initial(p.FullName)</span>
+                                    <div class="flex-grow-1">
+                                        <div class="fw-bold" style="color: var(--wafer-dark);">@p.FullName</div>
+                                        <div class="small" style="color:#6B5646;">
+                                            @(p.IsVerified ? "Verified" : "Not yet verified")
+                                            @if (!string.IsNullOrEmpty(p.Classification)) { <span> &middot; @p.Classification</span> }
+                                            &middot; <i class="bi bi-star-fill" style="color: var(--wafer-caramel);"></i> @p.TrustRating.ToString("0.0")
+                                        </div>
+                                    </div>
+                                    <form asp-action="ApproveParticipant" asp-route-id="@Model.Id" method="post" class="d-inline">
+                                        <input type="hidden" name="participantId" value="@p.ParticipantId" />
+                                        <button type="submit" class="btn wafer-approve-btn" disabled="@Model.IsFull">Approve</button>
+                                    </form>
+                                    <form asp-action="RejectParticipant" asp-route-id="@Model.Id" method="post" class="d-inline">
+                                        <input type="hidden" name="participantId" value="@p.ParticipantId" />
+                                        <button type="submit" class="btn wafer-reject-btn">Reject</button>
+                                    </form>
+                                </div>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+        </div>
+
+        <!-- Side column -->
+        <div class="col-12 col-lg-5 d-flex flex-column gap-3">
+            <!-- Join / status -->
+            @if (!Model.IsHost)
+            {
+                <section class="wafer-figma-card">
+                    @if (Model.ViewerStatus == ParticipantStatus.Pending)
+                    {
+                        <div class="fw-bold" style="color: var(--wafer-dark);"><i class="bi bi-hourglass-split"></i> Waiting for host approval</div>
+                        <p class="wafer-rides-sub mb-0">You'll see the party code and vehicle details as soon as @Model.HostName approves you.</p>
+                    }
+                    else if (Model.ViewerStatus == ParticipantStatus.Rejected)
+                    {
+                        <div class="fw-bold" style="color: var(--wafer-dark);"><i class="bi bi-x-circle"></i> Request declined</div>
+                        <p class="wafer-rides-sub mb-0">The host couldn't take you this time. Try another room in the lobby.</p>
+                    }
+                    else if (Model.IsMember)
+                    {
+                        <div class="fw-bold" style="color: var(--wafer-dark);"><i class="bi bi-check-circle"></i> You're in this room</div>
+                    }
+                    else if (Model.IneligibleReason is not null)
+                    {
+                        <div class="fw-bold" style="color: var(--wafer-dark);"><i class="bi bi-lock"></i> You can't join this room</div>
+                        <p class="wafer-rides-sub mb-0">@Model.IneligibleReason</p>
+                    }
+                    else if (Model.IsFull)
+                    {
+                        <div class="fw-bold" style="color: var(--wafer-dark);"><i class="bi bi-people-fill"></i> This room is full</div>
+                    }
+                    else
+                    {
+                        <form asp-action="Join" asp-route-id="@Model.Id" method="post">
+                            <button type="submit" class="btn wafer-primary-btn w-100">
+                                @(Model.RequiresHostApproval ? "Request to join" : "Join this room")
+                                &middot; &#8369;@Model.PerHeadFare.ToString("N2")
+                            </button>
+                        </form>
+                        @if (Model.RequiresHostApproval)
+                        {
+                            <p class="small mt-2 mb-0" style="color:#6B5646;">The host approves each Wayfriend before you can see the pickup details.</p>
+                        }
+                    }
+                </section>
+            }
+
+            <!-- Fare split -->
+            <section class="wafer-figma-card">
+                <div class="wafer-section-label">Fare split</div>
+                <div class="d-flex justify-content-between align-items-end mb-2">
+                    <div>
+                        <div class="wafer-fare">&#8369;@Model.PerHeadFare.ToString("N2")</div>
+                        <div class="small" style="color:#6B5646;">per head (&#8369;@Model.EstimatedTotalFare.ToString("N2") &divide; @Model.SeaterTier seats)</div>
+                    </div>
+                    <span class="wafer-chip">@Model.SeaterTier-seater</span>
+                </div>
+                @foreach (var p in Model.Participants)
+                {
+                    <div class="wafer-split-row">
+                        <span>@p.FullName</span>
+                        <strong>&#8369;@Model.PerHeadFare.ToString("N2")</strong>
+                    </div>
+                }
+                <p class="small mt-2 mb-0" style="color:#6B5646;">
+                    The fare is divided across every seat, so each Wayfriend's share stays the same as seats fill.
+                </p>
+            </section>
+
+            <!-- Room rules -->
+            <section class="wafer-figma-card">
+                <div class="wafer-section-label">Room safety rules</div>
+                <div class="d-flex flex-wrap gap-2">
+                    <span class="wafer-chip"><i class="bi bi-person-check"></i> @(Model.RequiresHostApproval ? "Host approval" : "Auto-accept")</span>
+                    @if (Model.VerifiedOnly) { <span class="wafer-chip"><i class="bi bi-patch-check"></i> Verified only</span> }
+                    @if (Model.StudentsOnly) { <span class="wafer-chip"><i class="bi bi-mortarboard"></i> Students only</span> }
+                    @if (!string.IsNullOrEmpty(Model.GenderFilter)) { <span class="wafer-chip">@Model.GenderFilter only</span> }
+                    @if (!Model.VerifiedOnly && !Model.StudentsOnly && string.IsNullOrEmpty(Model.GenderFilter)) { <span class="wafer-chip">Open to all</span> }
+                </div>
+            </section>
+
+            <!-- Party code + boarding PIN -->
+            @if (Model.PartyCode is not null)
+            {
+                <section class="wafer-figma-card">
+                    <div class="wafer-section-label">Party code</div>
+                    <div class="wafer-code-box">@Model.PartyCode</div>
+                    <p class="small mt-2 mb-0" style="color:#6B5646;">Share it only with people you trust.</p>
+                </section>
+
+                <section class="wafer-figma-card">
+                    <div class="wafer-section-label">Boarding PIN</div>
+                    @if (Model.IsHost)
+                    {
+                        <div class="wafer-code-box">@Model.BoardingPin</div>
+                        <p class="small mt-2 mb-0" style="color:#6B5646;">
+                            Give this PIN to each Wayfriend in person at the hub. They enter it here to confirm they're boarding the right ride.
+                        </p>
+                    }
+                    else if (Model.ViewerStatus == ParticipantStatus.Boarded)
+                    {
+                        <div class="fw-bold" style="color: var(--wafer-dark);"><i class="bi bi-check-circle"></i> You're checked in</div>
+                    }
+                    else
+                    {
+                        <p class="small" style="color:#5C493C;">Meeting at the hub? Ask the host for the 4-digit PIN before you get in.</p>
+                        <form asp-action="VerifyBoardingPin" asp-route-id="@Model.Id" method="post" class="d-flex flex-wrap gap-2 align-items-center">
+                            <input name="pin" inputmode="numeric" pattern="\d{4}" maxlength="4" autocomplete="off" required
+                                   class="form-control wafer-sand-input wafer-pin-input" placeholder="0000" aria-label="4-digit boarding PIN" />
+                            <button type="submit" class="btn wafer-primary-btn">Verify</button>
+                        </form>
+                    }
+                </section>
+
+                <!-- Vehicle / plate pinboard -->
+                <section class="wafer-figma-card">
+                    <div class="wafer-section-label">Vehicle pinboard</div>
+                    @if (!string.IsNullOrEmpty(Model.BookingReferenceCode))
+                    {
+                        <div class="wafer-plate mb-2">@Model.BookingReferenceCode</div>
+                    }
+                    else
+                    {
+                        <p class="wafer-rides-sub">No booking reference or plate number posted yet.</p>
+                    }
+
+                    @if (Model.IsHost)
+                    {
+                        <form asp-action="UpdateBookingInfo" asp-route-id="@Model.Id" method="post" class="d-flex flex-column gap-2">
+                            <label for="bookingReferenceCode" class="wafer-field-label mb-0">Booking reference / plate number</label>
+                            <input id="bookingReferenceCode" name="bookingReferenceCode" maxlength="50" value="@Model.BookingReferenceCode"
+                                   class="form-control wafer-sand-input" placeholder="e.g., ABC 1234" />
+                            <button type="submit" class="btn wafer-primary-btn">Post to pinboard</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <p class="small mb-0" style="color:#6B5646;">Match this plate before you get in. If it doesn't match, don't board.</p>
+                    }
+                </section>
+            }
+            else
+            {
+                <section class="wafer-figma-card">
+                    <div class="wafer-section-label">Party code, PIN and vehicle</div>
+                    <p class="wafer-rides-sub mb-0"><i class="bi bi-lock"></i> These unlock once you're approved in this room.</p>
+                </section>
+            }
+        </div>
+    </div>
+</div>
+
+<script type="application/json" id="room-data">@Html.Raw(Json.Serialize(new
+{
+    pickup = new { lat = Model.PickupLatitude, lng = Model.PickupLongitude, title = "Pickup: " + Model.OriginHub },
+    dropoff = new { lat = Model.DropoffLatitude, lng = Model.DropoffLongitude, title = "Drop-off: " + Model.DestinationHub },
+    hub = suggestion is null ? null : new { lat = suggestion.Hub.Latitude, lng = suggestion.Hub.Longitude, title = "Suggested safe hub: " + suggestion.Hub.Name },
+    user = Model.UserDropoffLat.HasValue && Model.UserDropoffLng.HasValue ? new { lat = Model.UserDropoffLat.Value, lng = Model.UserDropoffLng.Value, title = "Your drop-off pin" } : null
+}))</script>
+
+@section Scripts {
+    <partial name="_RidesScripts" />
+    <script>
+        (function () {
+            const data = JSON.parse(document.getElementById('room-data').textContent);
+            const meta = document.getElementById('route-meta');
+            WaferRides.drawRoute({
+                mapId: 'room-map',
+                pickup: data.pickup,
+                dropoff: data.dropoff,
+                hub: data.hub,
+                user: data.user,
+                onRoute: function (r) {
+                    meta.textContent = r.km.toFixed(1) + ' km · about ' + Math.round(r.minutes) + ' min';
+                    meta.hidden = false;
+                }
+            });
+        })();
+    </script>
+}

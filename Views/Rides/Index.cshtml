@@ -1,0 +1,241 @@
+@model Wafer.Models.ViewModels.RideLobbyViewModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "Ride Lobby";
+    var f = Model.Filter;
+    var inv = CultureInfo.InvariantCulture;
+}
+
+@functions {
+    static string Meters(double m) => m >= 1000 ? $"{m / 1000:0.0} km" : $"{Math.Round(m):0}m";
+    static string Initial(string name) => string.IsNullOrEmpty(name) ? "W" : name.Substring(0, 1).ToUpperInvariant();
+}
+
+@section Styles { <partial name="_RidesStyles" /> }
+
+<div class="wafer-rides-page">
+    <header class="d-flex align-items-start justify-content-between gap-3 mb-3">
+        <div>
+            <div class="wafer-brand-tag mb-1">WAFER</div>
+            <h1 class="wafer-rides-title mb-1">Ride Lobby</h1>
+            <p class="wafer-rides-sub mb-0">Wayf matches you with open rooms within 1 km, no exact pin needed.</p>
+        </div>
+        <a asp-action="Create" class="btn wafer-primary-btn text-nowrap d-none d-md-inline-flex align-items-center gap-2">
+            <i class="bi bi-plus-lg"></i> Host a room
+        </a>
+    </header>
+
+    @if (TempData["RideError"] is string err)
+    {
+        <div class="wafer-flash wafer-flash-err mb-3" role="alert"><i class="bi bi-exclamation-octagon"></i><span>@err</span></div>
+    }
+    @if (TempData["RideMessage"] is string ok)
+    {
+        <div class="wafer-flash wafer-flash-ok mb-3" role="status"><i class="bi bi-check-circle"></i><span>@ok</span></div>
+    }
+
+    <!-- Search -->
+    <form method="get" asp-action="Index" class="wafer-figma-card mb-4" id="lobby-form">
+        <div class="row g-3">
+            <div class="col-12 col-md-6">
+                <label for="PickupLabel" class="wafer-field-label">Pickup</label>
+                <div class="input-group">
+                    <input id="PickupLabel" name="PickupLabel" value="@f.PickupLabel" list="wafer-hub-list" autocomplete="off"
+                           data-point-label="pickup" class="form-control wafer-sand-input" placeholder="Search a safe hub or pin it" />
+                    <button type="button" class="btn wafer-ghost-btn wafer-pick-btn" data-pick="pickup" title="Pin on map"><i class="bi bi-pin-map"></i></button>
+                    <button type="button" class="btn wafer-ghost-btn" data-locate="pickup" title="Use my location"><i class="bi bi-crosshair"></i></button>
+                </div>
+                <input type="hidden" name="PickupLat" data-point-lat="pickup" value="@f.PickupLat?.ToString("0.000000", inv)" />
+                <input type="hidden" name="PickupLng" data-point-lng="pickup" value="@f.PickupLng?.ToString("0.000000", inv)" />
+            </div>
+            <div class="col-12 col-md-6">
+                <label for="DropoffLabel" class="wafer-field-label">Drop-off</label>
+                <div class="input-group">
+                    <input id="DropoffLabel" name="DropoffLabel" value="@f.DropoffLabel" list="wafer-hub-list" autocomplete="off"
+                           data-point-label="dropoff" class="form-control wafer-sand-input" placeholder="Where are you headed?" />
+                    <button type="button" class="btn wafer-ghost-btn wafer-pick-btn" data-pick="dropoff" title="Pin on map"><i class="bi bi-pin-map"></i></button>
+                    <button type="button" class="btn wafer-ghost-btn" data-locate="dropoff" title="Use my location"><i class="bi bi-crosshair"></i></button>
+                </div>
+                <input type="hidden" name="DropoffLat" data-point-lat="dropoff" value="@f.DropoffLat?.ToString("0.000000", inv)" />
+                <input type="hidden" name="DropoffLng" data-point-lng="dropoff" value="@f.DropoffLng?.ToString("0.000000", inv)" />
+            </div>
+
+            <div class="col-12">
+                <div id="lobby-map" class="wafer-map"></div>
+                <div class="small mt-1" style="color:#6B5646;">
+                    Choose a field's pin button, then tap a safe-hub dot or anywhere on the map.
+                </div>
+            </div>
+
+            <div class="col-6 col-md-3">
+                <label for="RadiusKm" class="wafer-field-label">Distance</label>
+                <select id="RadiusKm" name="RadiusKm" class="form-select wafer-sand-input">
+                    <option value="0.5" selected="@(f.RadiusKm == 0.5)">Within 500 m</option>
+                    <option value="1" selected="@(f.RadiusKm == 1.0)">Within 1 km</option>
+                    <option value="2" selected="@(f.RadiusKm == 2.0)">Within 2 km</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="MatchBy" class="wafer-field-label">Match by</label>
+                <select id="MatchBy" name="MatchBy" class="form-select wafer-sand-input">
+                    <option value="Dropoff" selected="@(f.MatchBy == "Dropoff")">Drop-off</option>
+                    <option value="Pickup" selected="@(f.MatchBy == "Pickup")">Pickup</option>
+                    <option value="Both" selected="@(f.MatchBy == "Both")">Both</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="SeaterTier" class="wafer-field-label">Vehicle</label>
+                <select id="SeaterTier" name="SeaterTier" class="form-select wafer-sand-input">
+                    <option value="">Any size</option>
+                    <option value="4" selected="@(f.SeaterTier == 4)">4-seater</option>
+                    <option value="6" selected="@(f.SeaterTier == 6)">6-seater</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="GenderFilter" class="wafer-field-label">Room type</label>
+                <select id="GenderFilter" name="GenderFilter" class="form-select wafer-sand-input">
+                    <option value="">Any</option>
+                    <option value="Female" selected="@(f.GenderFilter == "Female")">Female-only</option>
+                    <option value="Male" selected="@(f.GenderFilter == "Male")">Male-only</option>
+                </select>
+            </div>
+
+            <div class="col-12 d-flex flex-wrap gap-3">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" role="switch" id="VerifiedOnly" name="VerifiedOnly" value="true" checked="@f.VerifiedOnly" />
+                    <label class="form-check-label small fw-semibold" for="VerifiedOnly">Verified-only rooms</label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" role="switch" id="StudentsOnly" name="StudentsOnly" value="true" checked="@f.StudentsOnly" />
+                    <label class="form-check-label small fw-semibold" for="StudentsOnly">Students-only rooms</label>
+                </div>
+            </div>
+
+            <div class="col-12 d-flex gap-2">
+                <button type="submit" class="btn wafer-primary-btn flex-grow-1"><i class="bi bi-search me-1"></i> Find rooms</button>
+                <a asp-action="Index" class="btn wafer-ghost-btn d-inline-flex align-items-center">Reset</a>
+            </div>
+        </div>
+    </form>
+
+    <!-- Results -->
+    <div class="d-flex align-items-center justify-content-between mb-2">
+        <div class="wafer-section-label mb-0">
+            @(Model.HasSearched ? $"{Model.Rides.Count} match{(Model.Rides.Count == 1 ? "" : "es")} within {f.RadiusKm:0.##} km" : "Open rooms")
+        </div>
+    </div>
+
+    @if (!Model.Rides.Any())
+    {
+        <section class="wafer-figma-card text-center py-5">
+            <div class="fs-1" style="color: var(--wafer-caramel);"><i class="bi bi-cookie"></i></div>
+            <h2 class="h5 fw-bold" style="color: var(--wafer-dark);">No rooms here yet</h2>
+            <p class="wafer-rides-sub mb-3">
+                Wayf couldn't find an open room@(Model.HasSearched ? " near that spot" : "").
+                Host one and let your Wayfriends find you.
+            </p>
+            <a asp-action="Create" class="btn wafer-primary-btn">Host a ride room</a>
+        </section>
+    }
+    else
+    {
+        <div class="row g-3">
+            @foreach (var ride in Model.Rides)
+            {
+                <div class="col-12 col-md-6">
+                    <a class="wafer-ride-card h-100" asp-action="Details" asp-route-id="@ride.Id"
+                       asp-route-dLat="@f.DropoffLat" asp-route-dLng="@f.DropoffLng">
+                        <article class="wafer-figma-card h-100 d-flex flex-column gap-3">
+                            <div class="d-flex align-items-center gap-2">
+                                @if (!string.IsNullOrEmpty(ride.HostAvatarUrl))
+                                {
+                                    <img src="@ride.HostAvatarUrl" alt="" class="wafer-avatar" />
+                                }
+                                else
+                                {
+                                    <span class="wafer-avatar">@Initial(ride.HostName)</span>
+                                }
+                                <div class="flex-grow-1 min-w-0">
+                                    <div class="fw-bold" style="color: var(--wafer-dark);">
+                                        @ride.HostName
+                                        @if (ride.HostVerified)
+                                        {
+                                            <i class="bi bi-patch-check-fill" style="color: var(--wafer-caramel);" title="Verified"></i>
+                                        }
+                                    </div>
+                                    <div class="small" style="color:#6B5646;">
+                                        <i class="bi bi-star-fill" style="color: var(--wafer-caramel);"></i> @ride.HostTrustRating.ToString("0.0")
+                                        &middot; @ride.DepartureTime.ToString("ddd h:mm tt")
+                                    </div>
+                                </div>
+                                <div class="text-end">
+                                    <div class="wafer-fare">&#8369;@ride.PerHeadFare.ToString("N0")</div>
+                                    <div class="small" style="color:#6B5646;">per head</div>
+                                </div>
+                            </div>
+
+                            <div class="wafer-route-line d-flex flex-column gap-3">
+                                <div class="wafer-route-stop">
+                                    @ride.OriginHub
+                                    @if (ride.PickupOffsetMeters.HasValue)
+                                    {
+                                        <small>@Meters(ride.PickupOffsetMeters.Value) from your pickup</small>
+                                    }
+                                </div>
+                                <div class="wafer-route-stop is-end">
+                                    @ride.DestinationHub
+                                    @if (!string.IsNullOrEmpty(ride.ExactLandmark))
+                                    {
+                                        <small>@ride.ExactLandmark</small>
+                                    }
+                                    @if (ride.DropoffOffsetMeters.HasValue)
+                                    {
+                                        <small>@Meters(ride.DropoffOffsetMeters.Value) from your drop-off</small>
+                                    }
+                                </div>
+                            </div>
+
+                            @if (ride.Suggestion is not null)
+                            {
+                                <partial name="_HubSuggestion" model="ride.Suggestion" />
+                            }
+
+                            <div class="d-flex flex-wrap gap-2 align-items-center mt-auto">
+                                <div class="wafer-seat-bar" aria-hidden="true">
+                                    @for (var i = 0; i < ride.SeaterTier; i++)
+                                    {
+                                        <span class="@(i < ride.SeatsFilled ? "is-filled" : "")"></span>
+                                    }
+                                </div>
+                                <span class="small fw-bold" style="color: var(--wafer-dark);">@ride.SeatsFilled/@ride.SeaterTier seats filled</span>
+                                @if (ride.VerifiedOnly) { <span class="wafer-chip"><i class="bi bi-patch-check"></i> Verified only</span> }
+                                @if (ride.StudentsOnly) { <span class="wafer-chip"><i class="bi bi-mortarboard"></i> Students</span> }
+                                @if (!string.IsNullOrEmpty(ride.GenderFilter)) { <span class="wafer-chip">@ride.GenderFilter only</span> }
+                                @if (ride.RequiresHostApproval) { <span class="wafer-chip"><i class="bi bi-person-check"></i> Host approval</span> }
+                                @if (ride.IsHost) { <span class="wafer-chip wafer-chip-dark">Your room</span> }
+                                else if (ride.IsMember) { <span class="wafer-chip wafer-chip-dark">Joined</span> }
+                                else if (ride.IneligibleReason is not null) { <span class="wafer-chip wafer-chip-caramel" title="@ride.IneligibleReason"><i class="bi bi-lock"></i> Not eligible</span> }
+                            </div>
+                        </article>
+                    </a>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<partial name="_HubsData" model="Model.Hubs" />
+
+@section Scripts {
+    <partial name="_RidesScripts" />
+    <script>
+        WaferRides.initPicker({
+            mapId: 'lobby-map',
+            clearOnEmpty: true,
+            points: [
+                { key: 'pickup', color: '#823919', text: 'A' },
+                { key: 'dropoff', color: '#521908', text: 'B' }
+            ]
+        });
+    </script>
+}
