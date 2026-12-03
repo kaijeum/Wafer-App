@@ -266,12 +266,12 @@ else
             const splash = document.getElementById('wafer-splash');
             if (!splash) return;
 
-            if (sessionStorage.getItem('wafer_splash_played') === '1') {
-                splash.remove();
-                return;
-            }
+            // if (sessionStorage.getItem('wafer_splash_played') === '1') {
+               // splash.remove();
+               // return;
+           // }
 
-            sessionStorage.setItem('wafer_splash_played', '1');
+            // sessionStorage.setItem('wafer_splash_played', '1');
             setTimeout(() => {
                 splash.classList.add('is-done');
                 setTimeout(() => splash.remove(), 450);
