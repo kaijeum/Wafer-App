@@ -16,6 +16,27 @@ public class ApplicationUser : IdentityUser
 
     public string? IdCardImagePath { get; set; }
 
+    public DateTime? BirthDate { get; set; }
+
+    [StringLength(30)]
+    public string Gender { get; set; } = string.Empty;
+
+    public int? Age { get; set; }
+
+    [StringLength(50)]
+    public string Classification { get; set; } = string.Empty;
+
+    [StringLength(50)]
+    public string IdNumber { get; set; } = string.Empty;
+
+    public string? AvatarUrl { get; set; }
+
+    [StringLength(100)]
+    public string? EmergencyContactName { get; set; }
+
+    [StringLength(100)]
+    public string? EmergencyContactNumber { get; set; }
+
     [Required, StringLength(20)]
     public string VerificationStatus { get; set; } = "Pending";
 
