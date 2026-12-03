@@ -54,4 +54,38 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            const boxes = Array.from(document.querySelectorAll('#otpGrid .wafer-otp-box'));
+            const hidden = document.getElementById('otpHiddenInput');
+            const form = document.getElementById('otpForm');
+            if (!boxes.length || !hidden || !form) return;
+
+            const sync = () => { hidden.value = boxes.map(b => b.value).join(''); };
+
+            boxes.forEach((box, i) => {
+                box.addEventListener('input', () => {
+                    box.value = box.value.replace(/\D/g, '').slice(0, 1);
+                    if (box.value && boxes[i + 1]) boxes[i + 1].focus();
+                    sync();
+                });
+                box.addEventListener('keydown', e => {
+                    if (e.key === 'Backspace' && !box.value && boxes[i - 1]) boxes[i - 1].focus();
+                });
+                box.addEventListener('paste', e => {
+                    const digits = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '').slice(0, boxes.length);
+                    if (!digits) return;
+                    e.preventDefault();
+                    boxes.forEach((b, j) => { b.value = digits[j] || ''; });
+                    (boxes[Math.min(digits.length, boxes.length - 1)]).focus();
+                    sync();
+                });
+            });
+
+            // Restore boxes if the page is redisplayed with a value.
+            (hidden.value || '').split('').slice(0, boxes.length).forEach((d, i) => { boxes[i].value = d; });
+
+            form.addEventListener('submit', sync);
+        })();
+    </script>
 }

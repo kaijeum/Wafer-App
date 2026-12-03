@@ -26,62 +26,100 @@
                 <div asp-validation-summary="ModelOnly" class="text-danger small"></div>
 
                 <div>
-                    <label for="FullName" class="wafer-field-label">Full name</label>
-                    <input id="FullName"
-                           name="FullName"
+                    <label asp-for="FullName" class="wafer-field-label">Full name</label>
+                    <input asp-for="FullName"
                            type="text"
                            autocomplete="name"
                            class="form-control wafer-sand-input"
-                           placeholder="Juan Dela Cruz"
-                           required />
+                           placeholder="Juan Dela Cruz" />
+                    <span asp-validation-for="FullName" class="text-danger small"></span>
                 </div>
 
                 <div>
-                    <label for="RegMobileNumber" class="wafer-field-label">Mobile number</label>
-                    <input id="RegMobileNumber"
-                           name="MobileNumber"
+                    <label asp-for="Email" class="wafer-field-label">Email address</label>
+                    <input asp-for="Email"
+                           type="email"
+                           autocomplete="email"
+                           class="form-control wafer-sand-input"
+                           placeholder="you@school.edu.ph" />
+                    <span asp-validation-for="Email" class="text-danger small"></span>
+                </div>
+
+                <div>
+                    <label asp-for="Gender" class="wafer-field-label">Gender</label>
+                    <select asp-for="Gender" class="form-select wafer-sand-input">
+                        <option value="">Select gender</option>
+                        <option value="Female">Female</option>
+                        <option value="Male">Male</option>
+                        <option value="Prefer not to say">Prefer not to say</option>
+                    </select>
+                    <span asp-validation-for="Gender" class="text-danger small"></span>
+                </div>
+
+                <div>
+                    <label asp-for="InstitutionName" class="wafer-field-label">School / Company</label>
+                    <input asp-for="InstitutionName"
+                           type="text"
+                           autocomplete="organization"
+                           class="form-control wafer-sand-input"
+                           placeholder="e.g., Polytechnic University of the Philippines" />
+                    <span asp-validation-for="InstitutionName" class="text-danger small"></span>
+                </div>
+
+                <div>
+                    <label asp-for="IdNumber" class="wafer-field-label">Student / Employee ID number</label>
+                    <input asp-for="IdNumber"
+                           type="text"
+                           autocomplete="off"
+                           class="form-control wafer-sand-input"
+                           placeholder="e.g., 2021-00123-MN-0" />
+                    <span asp-validation-for="IdNumber" class="text-danger small"></span>
+                </div>
+
+                <div>
+                    <label asp-for="MobileNumber" class="wafer-field-label">Mobile number</label>
+                    <input asp-for="MobileNumber"
                            type="tel"
                            inputmode="tel"
                            autocomplete="tel"
                            class="form-control wafer-sand-input"
-                           placeholder="09XX XXX XXXX"
-                           required />
+                           placeholder="09XX XXX XXXX" />
+                    <span asp-validation-for="MobileNumber" class="text-danger small"></span>
                 </div>
 
                 <div>
-                    <label for="RegPassword" class="wafer-field-label">Password</label>
+                    <label asp-for="Password" class="wafer-field-label">Password</label>
                     <div class="position-relative">
-                        <input id="RegPassword"
-                               name="Password"
+                        <input asp-for="Password"
+                               id="RegPassword"
                                type="password"
                                autocomplete="new-password"
                                class="form-control wafer-sand-input pe-5"
-                               placeholder="Create password"
-                               required />
+                               placeholder="Create password" />
                         <button type="button"
                                 class="btn btn-link wafer-show-btn"
                                 onclick="toggleWaferPassword('RegPassword', this)">
                             Show
                         </button>
                     </div>
+                    <span asp-validation-for="Password" class="text-danger small"></span>
                 </div>
 
                 <div>
-                    <label for="ConfirmPassword" class="wafer-field-label">Confirm password</label>
+                    <label asp-for="ConfirmPassword" class="wafer-field-label">Confirm password</label>
                     <div class="position-relative">
-                        <input id="ConfirmPassword"
-                               name="ConfirmPassword"
+                        <input asp-for="ConfirmPassword"
                                type="password"
                                autocomplete="new-password"
                                class="form-control wafer-sand-input pe-5"
-                               placeholder="Confirm password"
-                               required />
+                               placeholder="Confirm password" />
                         <button type="button"
                                 class="btn btn-link wafer-show-btn"
                                 onclick="toggleWaferPassword('ConfirmPassword', this)">
                             Show
                         </button>
                     </div>
+                    <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
                 </div>
 
                 <button type="submit" class="btn wafer-primary-btn w-100 mt-1">

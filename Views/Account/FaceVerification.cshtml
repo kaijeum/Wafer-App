@@ -17,11 +17,18 @@
         </div>
     </div>
 
-    <div class="wafer-status-box-brown mb-2">
+    <form asp-controller="Account" asp-action="FaceVerification" method="post"
+          enctype="multipart/form-data" asp-antiforgery="false"
+          class="wafer-status-box-brown mb-2">
+        @Html.AntiForgeryToken()
+
         <p class="fw-bold mb-3">Verification Complete!</p>
-        <a asp-controller="Account" asp-action="ProfileSetup"
-           class="btn wafer-btn-cream d-flex align-items-center justify-content-center">
+
+        <input type="file" name="selfieFile" accept="image/*" class="form-control form-control-sm mb-3" />
+
+        <button type="submit"
+                class="btn wafer-btn-cream d-flex align-items-center justify-content-center w-100">
             Get started! &rarr;
-        </a>
-    </div>
+        </button>
+    </form>
 </div>
