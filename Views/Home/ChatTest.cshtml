@@ -1,0 +1,24 @@
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html>
+<body>
+    <h1>Chat test</h1>
+    <p>Press F12 and open the Console tab.</p>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+    <script type="module">
+        const rideId = 1; // change to your ride's ID
+        const conn = new signalR.HubConnectionBuilder().withUrl("/rideHub").build();
+        conn.on("LoadHistory", data => console.log("History:", data));
+        conn.on("ReceiveMessage", data => console.log("New message:", data));
+
+        await conn.start();
+        await conn.invoke("JoinRideGroup", rideId);
+        console.log("Joined ride", rideId);
+
+        window.send = text => conn.invoke("SendMessage", rideId, text);
+    </script>
+</body>
+</html>

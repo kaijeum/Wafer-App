@@ -6,6 +6,10 @@ namespace Wafer.Controllers;
 
 public class HomeController : Controller
 {
+
+    [Microsoft.AspNetCore.Authorization.Authorize]
+    public IActionResult ChatTest() => View();
+    
     public IActionResult Index()
     {
         return View();

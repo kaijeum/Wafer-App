@@ -47,4 +47,4 @@ app.MapControllerRoute(
 
 app.MapHub<RideHub>("/ridehub");
 
-app.Run();
+app.Run();  
