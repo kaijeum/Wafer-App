@@ -1,0 +1,372 @@
+/* =========================================================
+   WAFER Rides: lobby, create, ride room (brown palette only)
+   Builds on the tokens in site.css (--wafer-*)
+   ========================================================= */
+.wafer-rides-page {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 1rem 1rem 7.5rem;
+}
+
+@media (min-width: 768px) {
+    .wafer-rides-page {
+        padding: 1.75rem 1.5rem 3rem 6.5rem; /* clear the tablet rail */
+    }
+}
+
+.wafer-rides-title {
+    font-size: clamp(1.55rem, 5vw, 2.05rem);
+    font-weight: 800;
+    color: var(--wafer-dark);
+    line-height: 1.15;
+}
+
+.wafer-rides-sub {
+    color: #5C493C;
+    font-size: 0.9rem;
+}
+
+.wafer-section-label {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--wafer-brown);
+    margin-bottom: 0.6rem;
+}
+
+/* Flash messages */
+.wafer-flash {
+    border-radius: 16px;
+    padding: 0.8rem 1rem;
+    font-size: 0.88rem;
+    font-weight: 600;
+    display: flex;
+    gap: 0.6rem;
+    align-items: flex-start;
+}
+
+.wafer-flash-ok {
+    background-color: var(--wafer-sand);
+    color: var(--wafer-dark);
+    border: 1px solid rgba(130, 57, 25, 0.25);
+}
+
+.wafer-flash-err {
+    background-color: var(--wafer-dark);
+    color: #FFF8EC;
+}
+
+/* Chips */
+.wafer-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background-color: var(--wafer-sand-input);
+    color: var(--wafer-dark);
+    white-space: nowrap;
+}
+
+.wafer-chip-dark {
+    background-color: var(--wafer-dark);
+    color: #FFF8EC;
+}
+
+.wafer-chip-caramel {
+    background-color: var(--wafer-caramel);
+    color: #FFFFFF;
+}
+
+/* Ride cards */
+.wafer-ride-card {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+}
+
+.wafer-ride-card .wafer-figma-card {
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.wafer-ride-card:hover .wafer-figma-card {
+    transform: translateY(-2px);
+    box-shadow: 0 18px 38px rgba(82, 25, 8, 0.16) !important;
+}
+
+.wafer-avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    object-fit: cover;
+    background-color: var(--wafer-sand);
+    color: var(--wafer-brown);
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.wafer-route-line {
+    position: relative;
+    padding-left: 1.4rem;
+}
+
+.wafer-route-line::before {
+    content: "";
+    position: absolute;
+    left: 0.42rem;
+    top: 0.65rem;
+    bottom: 0.65rem;
+    border-left: 2px dashed var(--wafer-caramel);
+}
+
+.wafer-route-stop {
+    position: relative;
+    font-weight: 700;
+    color: var(--wafer-ink);
+    font-size: 0.95rem;
+}
+
+.wafer-route-stop::before {
+    content: "";
+    position: absolute;
+    left: -1.4rem;
+    top: 0.32rem;
+    width: 0.85rem;
+    height: 0.85rem;
+    border-radius: 50%;
+    background-color: var(--wafer-cream-soft);
+    border: 3px solid var(--wafer-brown);
+}
+
+.wafer-route-stop.is-end::before {
+    background-color: var(--wafer-dark);
+    border-color: var(--wafer-dark);
+}
+
+.wafer-route-stop small {
+    display: block;
+    font-weight: 500;
+    color: #6B5646;
+    font-size: 0.78rem;
+}
+
+.wafer-fare {
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: var(--wafer-dark);
+    line-height: 1;
+}
+
+.wafer-seat-bar {
+    display: flex;
+    gap: 4px;
+}
+
+.wafer-seat-bar span {
+    width: 18px;
+    height: 8px;
+    border-radius: 4px;
+    background-color: rgba(130, 57, 25, 0.18);
+}
+
+.wafer-seat-bar span.is-filled {
+    background-color: var(--wafer-brown);
+}
+
+/* Wayf hub suggestion */
+.wafer-hub-suggest {
+    background: linear-gradient(135deg, #FFE9C9 0%, var(--wafer-sand) 100%);
+    border: 1.5px solid rgba(130, 57, 25, 0.28);
+    border-radius: 18px;
+    padding: 0.9rem 1rem;
+    color: var(--wafer-dark);
+    font-size: 0.86rem;
+    line-height: 1.45;
+}
+
+.wafer-hub-suggest .wafer-hub-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--wafer-brown);
+    margin-bottom: 0.3rem;
+}
+
+.wafer-hub-walks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.5rem;
+}
+
+/* Maps */
+.wafer-map {
+    width: 100%;
+    height: 280px;
+    border-radius: 20px;
+    border: 1px solid rgba(82, 25, 8, 0.12);
+    overflow: hidden;
+    z-index: 0;
+}
+
+.wafer-map-lg {
+    height: 340px;
+}
+
+.wafer-pick-btn.is-active {
+    background-color: var(--wafer-dark);
+    color: #FFF8EC;
+    border-color: var(--wafer-dark);
+}
+
+.wafer-ghost-btn {
+    background-color: transparent;
+    color: var(--wafer-dark);
+    font-weight: 700;
+    font-size: 0.82rem;
+    border: 1.5px solid rgba(130, 57, 25, 0.35);
+    border-radius: 999px;
+    padding: 0.4rem 0.9rem;
+}
+
+.wafer-ghost-btn:hover {
+    background-color: var(--wafer-sand);
+    color: var(--wafer-dark);
+}
+
+/* Option cards (seater tier, toggles) */
+.wafer-option {
+    position: relative;
+}
+
+.wafer-option input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.wafer-option label {
+    display: block;
+    width: 100%;
+    background-color: var(--wafer-sand-input);
+    border: 1.5px solid rgba(130, 57, 25, 0.16);
+    border-radius: 16px;
+    padding: 0.75rem 0.9rem;
+    font-weight: 700;
+    color: var(--wafer-dark);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.wafer-option label small {
+    display: block;
+    font-weight: 500;
+    color: #6B5646;
+    font-size: 0.74rem;
+}
+
+.wafer-option input:checked + label {
+    background-color: #FFF9EE;
+    border-color: var(--wafer-brown);
+    box-shadow: 0 0 0 3px rgba(202, 123, 66, 0.25);
+}
+
+.wafer-option input:focus-visible + label {
+    outline: 2px solid var(--wafer-caramel);
+    outline-offset: 2px;
+}
+
+/* Ride room */
+.wafer-code-box {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 1.7rem;
+    font-weight: 800;
+    letter-spacing: 0.22em;
+    color: var(--wafer-dark);
+    background-color: var(--wafer-sand-input);
+    border-radius: 16px;
+    padding: 0.5rem 1rem;
+    display: inline-block;
+}
+
+.wafer-pin-input {
+    text-align: center;
+    letter-spacing: 0.5em;
+    font-size: 1.4rem;
+    font-weight: 800;
+    max-width: 11rem;
+}
+
+.wafer-split-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.45rem 0;
+    border-bottom: 1px dashed rgba(130, 57, 25, 0.22);
+    font-size: 0.88rem;
+}
+
+.wafer-split-row:last-child {
+    border-bottom: none;
+}
+
+.wafer-plate {
+    display: inline-block;
+    background-color: var(--wafer-cream-soft);
+    border: 3px solid var(--wafer-dark);
+    border-radius: 10px;
+    padding: 0.25rem 0.9rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    font-size: 1.3rem;
+    color: var(--wafer-dark);
+}
+
+.wafer-approve-btn,
+.wafer-reject-btn {
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 0.78rem;
+    padding: 0.35rem 0.85rem;
+    border: 1.5px solid var(--wafer-dark);
+}
+
+.wafer-approve-btn {
+    background-color: var(--wafer-dark);
+    color: #FFF8EC;
+}
+
+.wafer-reject-btn {
+    background-color: transparent;
+    color: var(--wafer-dark);
+}
+
+/* Leaflet markers */
+.wafer-pin {
+    width: 26px;
+    height: 26px;
+    border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg);
+    border: 3px solid #FFF8EC;
+    box-shadow: 0 2px 8px rgba(82, 25, 8, 0.4);
+}
+
+.wafer-pin span {
+    display: block;
+    transform: rotate(45deg);
+    color: #FFF8EC;
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-align: center;
+    line-height: 20px;
+}

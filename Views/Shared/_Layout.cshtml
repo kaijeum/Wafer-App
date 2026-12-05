@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    @await RenderSectionAsync("Styles", required: false)
 </head>
 <body>
     @{
@@ -367,13 +368,13 @@
                 <a asp-controller="Home" asp-action="Index" class="wafer-rail-item @(currentController == "Home" ? "active" : "")">
                     <i class="bi bi-house-door-fill fs-5"></i><span>Home</span>
                 </a>
-                <a asp-controller="Rides" asp-action="Activity" class="wafer-rail-item @(currentController == "Rides" ? "active" : "")">
-                    <i class="bi bi-activity fs-5"></i><span>Activity</span>
+                <a asp-controller="Rides" asp-action="Index" class="wafer-rail-item @(currentController == "Rides" ? "active" : "")">
+                    <i class="bi bi-people fs-5"></i><span>Rides</span>
                 </a>
                 <a asp-controller="Messages" asp-action="Index" class="wafer-rail-item @(currentController == "Messages" ? "active" : "")">
                     <i class="bi bi-chat-dots fs-5"></i><span>Chats</span>
                 </a>
-                <a asp-controller="Account" asp-action="Profile" class="wafer-rail-item @(currentController == "Account" ? "active" : "")">
+                <a asp-controller="Account" asp-action="ProfileSetup" class="wafer-rail-item @(currentController == "Account" ? "active" : "")">
                     <i class="bi bi-person fs-5"></i><span>Profile</span>
                 </a>
             </div>
@@ -389,8 +390,8 @@
             <a asp-controller="Home" asp-action="Index" class="wafer-nav-item @(currentController == "Home" ? "active" : "")">
                 <i class="bi bi-house-door-fill fs-5"></i><span>Home</span>
             </a>
-            <a asp-controller="Rides" asp-action="Activity" class="wafer-nav-item @(currentController == "Rides" ? "active" : "")">
-                <i class="bi bi-activity fs-5"></i><span>Activity</span>
+            <a asp-controller="Rides" asp-action="Index" class="wafer-nav-item @(currentController == "Rides" ? "active" : "")">
+                <i class="bi bi-people fs-5"></i><span>Rides</span>
             </a>
             <a asp-controller="Rides" asp-action="Create" class="wafer-fab-plus" title="Post a Ride">
                 <i class="bi bi-plus-lg"></i>
@@ -398,7 +399,7 @@
             <a asp-controller="Messages" asp-action="Index" class="wafer-nav-item @(currentController == "Messages" ? "active" : "")">
                 <i class="bi bi-chat-dots fs-5"></i><span>Messages</span>
             </a>
-            <a asp-controller="Account" asp-action="Profile" class="wafer-nav-item @(currentController == "Account" ? "active" : "")">
+            <a asp-controller="Account" asp-action="ProfileSetup" class="wafer-nav-item @(currentController == "Account" ? "active" : "")">
                 <i class="bi bi-person fs-5"></i><span>Account</span>
             </a>
         </nav>
