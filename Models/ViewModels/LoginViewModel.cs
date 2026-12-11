@@ -4,8 +4,8 @@ namespace Wafer.Models.ViewModels;
 
 public class LoginViewModel
 {
-    [Required(ErrorMessage = "Email address is required.")]
-    [EmailAddress(ErrorMessage = "Enter a valid email address.")]
+    [Required(ErrorMessage = "Email or mobile number is required.")]
+    [Display(Name = "Email or Mobile Number")]
     public string Email { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Password is required.")]

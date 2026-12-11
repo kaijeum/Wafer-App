@@ -1,10 +1,26 @@
 @model Wafer.Services.ActivePartyRoom
+@using System.Text.Json
 @{
     ViewData["Title"] = "My Party";
     var pins = ViewBag.NearbyPins as List<Wafer.Services.RidePartyItem> ?? new List<Wafer.Services.RidePartyItem>();
+    var radiusKm = (double)(ViewBag.RadiusKm ?? 1.8);
+    var fare = ViewBag.FareEstimate as Wafer.Services.GrabFareEstimate;
+
+    var pinsJson = JsonSerializer.Serialize(pins.Select(p => new
+    {
+        id = p.Id,
+        hostId = p.HostId,
+        hostName = p.HostName,
+        hostInitials = p.HostInitials,
+        originLat = p.OriginLat,
+        originLng = p.OriginLng,
+        destination = p.Destination,
+        splitFare = p.SplitFare,
+        joined = p.Joined
+    }));
 }
 
-<div class="wafer-animate-in">
+<div class="wafer-animate-in pb-3">
     <!-- Sub-tabs (Discover / My party / Profile) -->
     <div class="wafer-subtab-bar mb-3">
         <a asp-controller="Rides" asp-action="Discover" class="wafer-subtab">Discover</a>
@@ -14,87 +30,81 @@
 
     <header class="mb-3">
         <h1 class="wafer-page-title mb-0">Your next shared ride</h1>
-        <p class="wafer-page-subtitle mb-0">Find a route. Meet your wafriends.</p>
+        <p class="wafer-page-subtitle mb-0">Live route tracker, editable pins &amp; Grab fare split.</p>
     </header>
 
-    <!-- Route A -> B Glass Card -->
-    <div class="wafer-glass rounded-4 p-3 mb-3 wafer-animate-in wafer-delay-1">
-        <div class="d-flex align-items-center gap-2 mb-2">
-            <span class="badge rounded-circle d-inline-flex align-items-center justify-content-center"
-                  style="width:24px;height:24px;background:var(--wafer-sand);color:var(--wafer-dark);font-weight:800;">A</span>
-            <span class="small fw-semibold text-truncate">@Model.Origin</span>
+    <!-- Editable Route A -> B Glass Card with Location Autocomplete -->
+    <div class="wafer-glass rounded-4 p-3 mb-3 wafer-animate-in wafer-delay-1 position-relative" style="z-index: 30;">
+        <div class="d-flex flex-column gap-2 mb-2">
+            <div class="position-relative" id="mpOriginHost">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="wafer-route-badge is-a">A</span>
+                    <input type="text" id="mpOriginInput" value="@Model.Origin" autocomplete="off"
+                           class="form-control form-control-sm wafer-sand-input py-2 small fw-semibold"
+                           placeholder="Edit pickup location..." />
+                </div>
+            </div>
+            <div class="position-relative" id="mpDestHost">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="wafer-route-badge is-b">B</span>
+                    <input type="text" id="mpDestInput" value="@Model.Destination" autocomplete="off"
+                           class="form-control form-control-sm wafer-sand-input py-2 small fw-semibold"
+                           placeholder="Edit destination..." />
+                </div>
+            </div>
         </div>
-        <div class="d-flex align-items-center gap-2 p-2 rounded-3" style="background: rgba(255,219,175,0.42);">
-            <span class="badge rounded-circle d-inline-flex align-items-center justify-content-center"
-                  style="width:24px;height:24px;background:var(--wafer-dark);color:#FFF8EC;font-weight:800;">B</span>
-            <span class="small fw-semibold text-truncate">@Model.Destination</span>
-        </div>
-        <div class="d-flex justify-content-between align-items-center mt-2 pt-1 small text-muted">
-            <span>Seat <strong>@Model.ChosenSeat</strong> &bull; @Model.SeaterTier-Seater</span>
-            <span>Code: <strong>@Model.Passcode</strong></span>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2 pt-2 border-top small"
+             style="border-color: var(--glass-hairline) !important;">
+            <span class="text-muted">Seat <strong>@Model.ChosenSeat</strong> &bull; @Model.SeaterTier-Seater &bull; Code <strong>@Model.Passcode</strong></span>
+            <span class="fw-bold" id="mpFareBadge" style="color: var(--wafer-accent);">
+                Est. ₱@((fare?.SplitFare ?? Model.SplitFare).ToString("0"))/pax (Grab ₱@((fare?.EstimatedTotal ?? Model.EstimatedFare).ToString("0")))
+            </span>
         </div>
     </div>
 
-    <!-- Interactive Stylized Manila Vector Map with Wafer Pins (Figma Screen 4) -->
-    <div class="wafer-map-box mb-4 wafer-animate-in wafer-delay-2" id="waferMapBox">
-        <span class="wafer-map-overlay-pill" style="top: 10px; left: 10px;">
-            Wafriends near you
-        </span>
+    <!-- Real Interactive Leaflet.js Map (Replaces Dummy SVG Map) -->
+    <div class="wafer-leaflet-shell mb-4 wafer-animate-in wafer-delay-2" id="mpMapShell">
+        <div class="wafer-map-hud-top">
+            <div class="wafer-map-tap-group">
+                <button type="button" class="wafer-tap-mode active" data-mode="auto">Tap: Menu</button>
+                <button type="button" class="wafer-tap-mode" data-mode="pickup">Move A</button>
+                <button type="button" class="wafer-tap-mode" data-mode="dest">Move B</button>
+            </div>
+            <div class="d-flex gap-1">
+                <select id="mpLayerSelect" class="wafer-map-layer-select" aria-label="Map layer">
+                    <option value="street">Street</option>
+                    <option value="osm">OSM</option>
+                    <option value="satellite">Satellite</option>
+                    <option value="night">Night</option>
+                </select>
+                <button type="button" id="mpExpandBtn" class="wafer-hud-btn" title="Expand map">
+                    <i class="bi bi-arrows-fullscreen"></i>
+                </button>
+            </div>
+        </div>
 
-        <button type="button"
-                onclick="recenterMap()"
-                class="wafer-map-overlay-pill wafer-tap"
-                style="bottom: 10px; right: 10px;">
-            <i class="bi bi-crosshair me-1"></i>Recenter
-        </button>
+        <div id="myPartyLeafletMap" class="wafer-leaflet-canvas" style="height: 265px;"></div>
 
-        <!-- Stylized Vector Map SVG -->
-        <svg id="mapSvgLayer" viewBox="0 0 400 240" width="100%" height="100%" preserveAspectRatio="xMidYMid slice"
-             style="transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);">
-            <rect width="400" height="240" fill="#ECEAE4" />
-            <!-- Parks -->
-            <polygon points="30,30 95,20 110,75 40,85" fill="#BFE7A8" opacity="0.85" />
-            <polygon points="240,140 315,125 325,180 250,190" fill="#BFE7A8" opacity="0.85" />
-            <polygon points="180,15 230,25 220,65 170,55" fill="#BFE7A8" opacity="0.85" />
-            <!-- Pasig River -->
-            <path d="M 155,0 C 170,65 110,120 135,175 C 150,210 215,220 265,240"
-                  stroke="#6EC6FA" stroke-width="18" fill="none" stroke-linecap="round" />
-            <!-- Minor Streets -->
-            <g stroke="#FFFFFF" stroke-width="4" fill="none">
-                <path d="M 0,60 L 400,90" />
-                <path d="M 0,145 L 400,115" />
-                <path d="M 60,0 L 85,240" />
-                <path d="M 225,0 L 200,240" />
-                <path d="M 310,0 L 285,240" />
-            </g>
-            <!-- Main Highways -->
-            <g stroke="#F8D277" stroke-width="5.5" fill="none">
-                <path d="M 0,25 Q 190,65 400,25" />
-                <path d="M 0,205 Q 190,155 400,195" />
-                <path d="M 105,0 L 145,240" />
-                <path d="M 340,0 L 365,240" />
-            </g>
-            <!-- Active Route Line -->
-            <path d="M 168,90 Q 210,72 252,114" stroke="#521908" stroke-width="3" stroke-dasharray="6 5" fill="none" />
-        </svg>
-
-        <!-- Current User Pulse -->
-        <div class="wafer-user-pulse" style="left: 42%; top: 38%;" title="You"></div>
-
-        <!-- Wafer Biscuit Pins -->
-        @foreach (var pin in pins)
-        {
-            <button type="button"
-                    class="wafer-map-pin border-0"
-                    style="left: @pin.MapX%; top: @pin.MapY%;"
-                    title="@pin.HostName (@pin.Destination)"
-                    onclick="showPinInfo('@Html.Raw(pin.HostName.Replace("'", "\\'"))', '@Html.Raw(pin.Destination.Replace("'", "\\'"))', '@pin.DistanceLabel')">
-            </button>
-        }
-
-        <div id="mapPinBanner"
-             class="wafer-map-overlay-pill d-none"
-             style="bottom: 10px; left: 10px; max-width: 65%;"></div>
+        <div class="wafer-map-hud-bottom">
+            <div class="d-flex flex-wrap gap-1">
+                <button type="button" class="wafer-tracker-chip active" data-tracker="wayfriends">
+                    <i class="bi bi-people-fill me-1"></i>Wafriends
+                </button>
+                <button type="button" class="wafer-tracker-chip active" data-tracker="car">
+                    <i class="bi bi-car-front-fill me-1"></i>GrabCar
+                </button>
+                <button type="button" class="wafer-tracker-chip active" data-tracker="transit">
+                    <i class="bi bi-train-front-fill me-1"></i>Hubs
+                </button>
+            </div>
+            <div class="d-flex gap-1">
+                <button type="button" id="mpZoomInBtn" class="wafer-hud-btn"><i class="bi bi-plus-lg"></i></button>
+                <button type="button" id="mpZoomOutBtn" class="wafer-hud-btn"><i class="bi bi-dash-lg"></i></button>
+                <button type="button" id="mpFitBtn" class="wafer-hud-btn" title="Fit route"><i class="bi bi-signpost-split"></i></button>
+                <button type="button" id="mpLocateBtn" class="wafer-hud-btn is-accent" title="Locate me"><i class="bi bi-crosshair"></i></button>
+            </div>
+        </div>
     </div>
 
     <!-- Finding your wafriends! Requests Section -->
@@ -197,18 +207,93 @@
 
 @section Scripts {
     <script>
-        function showPinInfo(name, dest, dist) {
-            const banner = document.getElementById('mapPinBanner');
-            banner.textContent = `${name} • ${dest}`;
-            banner.classList.remove('d-none');
-            if (window.showWaferToast) window.showWaferToast(`${name} (${dist})`);
-        }
+        (function () {
+            const originInput = document.getElementById('mpOriginInput');
+            const destInput = document.getElementById('mpDestInput');
+            const seaterTier = @Model.SeaterTier;
+            const pinsData = @Html.Raw(pinsJson);
 
-        function recenterMap() {
-            const svg = document.getElementById('mapSvgLayer');
-            svg.style.transform = 'scale(1.06)';
-            setTimeout(() => { svg.style.transform = 'scale(1)'; }, 280);
-            if (window.showWaferToast) window.showWaferToast('Map recentered to your location');
-        }
+            const mapMgr = WaferMapManager.create({
+                container: '#myPartyLeafletMap',
+                pickupLat: @Model.OriginLat.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                pickupLng: @Model.OriginLng.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                pickupLabel: @Html.Raw(JsonSerializer.Serialize(Model.Origin)),
+                destLat: @Model.DestLat.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                destLng: @Model.DestLng.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                destLabel: @Html.Raw(JsonSerializer.Serialize(Model.Destination)),
+                radiusKm: @radiusKm.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture),
+                seaterTier,
+                parties: pinsData,
+                onPickupTextChange(p) {
+                    originInput.value = p.label;
+                },
+                onDestTextChange(d) {
+                    destInput.value = d.label;
+                },
+                onRouteUpdated(info) {
+                    const f = seaterTier === 6 ? info.fare6 : info.fare4;
+                    if (f) {
+                        document.getElementById('mpFareBadge').textContent =
+                            `Est. ₱${Math.round(f.splitFare)}/pax (Grab ₱${Math.round(f.estimatedTotal)}) • ${f.distanceKm.toFixed(1)} km`;
+                    }
+                    fetch('/Rides/UpdateRoute', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            pickup: originInput.value,
+                            pickupLat: info.pickup.lat,
+                            pickupLng: info.pickup.lng,
+                            destination: destInput.value,
+                            destLat: info.dest.lat,
+                            destLng: info.dest.lng,
+                            radiusKm: info.radiusKm,
+                            distanceKm: info.distanceKm,
+                            durationMinutes: info.durationMinutes
+                        })
+                    }).catch(() => {});
+                }
+            });
+
+            WaferAutocomplete.attach({
+                input: originInput,
+                dropdownHost: '#mpOriginHost',
+                showGps: true,
+                getBiasCoords: () => ({ lat: mapMgr.state.pickup.lat, lon: mapMgr.state.pickup.lng }),
+                onSelect: (place) => mapMgr.setPoint('pickup', place.lat, place.lon, place.fullAddress || place.name, true)
+            });
+
+            WaferAutocomplete.attach({
+                input: destInput,
+                dropdownHost: '#mpDestHost',
+                showGps: false,
+                getBiasCoords: () => ({ lat: mapMgr.state.pickup.lat, lon: mapMgr.state.pickup.lng }),
+                onSelect: (place) => mapMgr.setPoint('dest', place.lat, place.lon, place.fullAddress || place.name, true)
+            });
+
+            document.querySelectorAll('.wafer-tap-mode').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.wafer-tap-mode').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    mapMgr.setTapMode(btn.dataset.mode);
+                });
+            });
+
+            document.getElementById('mpLayerSelect').addEventListener('change', e => mapMgr.setTileLayer(e.target.value));
+            document.querySelectorAll('.wafer-tracker-chip').forEach(btn => {
+                btn.addEventListener('click', () => btn.classList.toggle('active', mapMgr.toggleTracker(btn.dataset.tracker)));
+            });
+
+            document.getElementById('mpZoomInBtn').addEventListener('click', () => mapMgr.zoomIn());
+            document.getElementById('mpZoomOutBtn').addEventListener('click', () => mapMgr.zoomOut());
+            document.getElementById('mpFitBtn').addEventListener('click', () => mapMgr.fitRoute());
+            document.getElementById('mpLocateBtn').addEventListener('click', () => mapMgr.locateUser());
+            document.getElementById('mpExpandBtn').addEventListener('click', () => {
+                const shell = document.getElementById('mpMapShell');
+                const canvas = document.getElementById('myPartyLeafletMap');
+                const expanded = shell.classList.toggle('is-expanded');
+                canvas.style.height = expanded ? '62dvh' : '265px';
+                mapMgr.invalidateSize();
+            });
+        })();
     </script>
 }

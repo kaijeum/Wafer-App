@@ -54,6 +54,13 @@
     <!-- Security and Privacy -->
     <div class="small fw-bold mb-2 px-1" style="color: var(--wafer-brown);">Security and Privacy</div>
     <div class="wafer-ios-group mb-3 wafer-animate-in wafer-delay-3">
+        <a asp-controller="Account" asp-action="FaceVerification" asp-route-mode="verify" class="wafer-ios-row">
+            <span><i class="bi bi-person-bounding-box me-2"></i>Face verification</span>
+            <span class="d-flex align-items-center gap-2">
+                <span class="wafer-status-badge urgent">@Model.VerificationStatus</span>
+                <i class="bi bi-chevron-right text-muted small"></i>
+            </span>
+        </a>
         <button type="button" class="wafer-ios-row" onclick="showWaferToast('2FA & Biometric sign-in active')">
             <span><i class="bi bi-lock me-2"></i>Password and sign-in</span>
             <i class="bi bi-chevron-right text-muted small"></i>

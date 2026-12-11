@@ -1,34 +1,111 @@
 @{
     Layout = "_AuthLayout";
     ViewData["Title"] = "Face Verification";
+    var mode = ViewBag.Mode as string ?? "onboarding";
+    var allowDev = ViewBag.AllowDevAutoLogin is bool b && b;
 }
 
-<div class="d-flex flex-column justify-content-between flex-grow-1 p-4">
-    <div class="text-center mt-3">
-        <h2 class="wafer-heading mb-4">Face verification</h2>
+<div class="wafer-face-screen d-flex flex-column justify-content-between flex-grow-1 p-4">
+    <!-- Top Bar: Back Button + Dev Mode Simulator -->
+    <div class="d-flex align-items-center justify-content-between">
+        @if (mode == "verify")
+        {
+            <a asp-controller="Account" asp-action="Login"
+               class="wafer-face-back wafer-tap" title="Back">
+                <i class="bi bi-arrow-left"></i>
+            </a>
+        }
+        else
+        {
+            <a asp-controller="Account" asp-action="VerifyOtp"
+               class="wafer-face-back wafer-tap" title="Back">
+                <i class="bi bi-arrow-left"></i>
+            </a>
+        }
 
-        <div class="wafer-face-oval mb-3">
-            <video id="faceCamera" autoplay playsinline></video>
+        @if (allowDev)
+        {
+            <button type="button" id="simulateScanBtn" class="wafer-face-dev-pill wafer-tap">
+                <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Simulate Scan
+            </button>
+        }
+    </div>
+
+    <!-- Center Portrait Oval + Progress (Matches Reference Figma Pic) -->
+    <div class="text-center my-auto py-3 wafer-animate-in">
+        <h1 class="wafer-face-title mb-4">Face verification</h1>
+
+        <div class="wafer-face-stage mx-auto mb-3">
+            <!-- Animated SVG Face ID Progress Ring -->
+            <svg class="wafer-face-ring-svg" viewBox="0 0 264 324" aria-hidden="true">
+                <ellipse cx="132" cy="162" rx="124" ry="154"
+                         fill="none" stroke="rgba(130, 57, 25, 0.14)" stroke-width="4" />
+                <ellipse id="faceProgressRing" cx="132" cy="162" rx="124" ry="154"
+                         fill="none" stroke="#743E1A" stroke-width="5" stroke-linecap="round"
+                         transform="rotate(-90 132 162)" />
+            </svg>
+
+            <div class="wafer-face-oval">
+                <video id="faceCamera" autoplay playsinline muted></video>
+                <img id="faceSnapshot" alt="Captured selfie preview" class="d-none" />
+
+                <!-- Graceful Fallback Preview when browser has no webcam -->
+                <div id="faceFallback" class="wafer-face-fallback d-none">
+                    <div class="wafer-face-silhouette">
+                        <i class="bi bi-person-bounding-box"></i>
+                    </div>
+                    <div class="small fw-bold mt-2" style="color: var(--wafer-brown);">Biometric Preview</div>
+                    <button type="button" id="retryCameraBtn" class="btn btn-sm rounded-pill mt-2 px-3"
+                            style="background: rgba(255,255,255,0.85); color: var(--wafer-dark); font-size: 0.72rem; font-weight: 700;">
+                        <i class="bi bi-camera-video me-1"></i>Enable Camera
+                    </button>
+                </div>
+
+                <!-- Animated Scan Beam -->
+                <div id="faceScanLine" class="wafer-face-scanline"></div>
+
+                <!-- Live Status Badge -->
+                <div id="faceLiveBadge" class="wafer-face-live-badge">
+                    <i class="bi bi-broadcast me-1"></i> Align face in oval
+                </div>
+            </div>
         </div>
 
-        <div id="verifyPercent" class="wafer-heading fs-4">100%</div>
+        <!-- Percentage + Sleek Brown Progress Track (Reference Pic) -->
+        <div id="verifyPercent" class="wafer-face-pct">0%</div>
         <div class="wafer-progress-track">
-            <div id="verifyBar" class="wafer-progress-fill" style="width: 100%;"></div>
+            <div id="verifyBar" class="wafer-progress-fill" style="width: 0%;"></div>
         </div>
     </div>
 
+    <!-- Bottom Espresso Verification Complete Card (Reference Pic) -->
     <form asp-controller="Account" asp-action="FaceVerification" method="post"
-          enctype="multipart/form-data" asp-antiforgery="false"
-          class="wafer-status-box-brown mb-2">
+          enctype="multipart/form-data"
+          class="wafer-status-box-brown wafer-animate-in wafer-delay-1">
         @Html.AntiForgeryToken()
+        <input type="hidden" name="mode" value="@mode" />
+        <input type="file" name="selfieFile" id="selfieFileInput" accept="image/*" capture="user" hidden />
 
-        <p class="fw-bold mb-3">Verification Complete!</p>
-
-        <input type="file" name="selfieFile" accept="image/*" class="form-control form-control-sm mb-3" />
+        <p id="verifyStatusTitle" class="fw-bold mb-1 fs-5">Detecting face geometry...</p>
+        <p id="verifyStatusSub" class="small mb-3" style="color: rgba(255, 240, 220, 0.78);">
+            Keep your face centered inside the frame
+        </p>
 
         <button type="submit"
-                class="btn wafer-btn-cream d-flex align-items-center justify-content-center w-100">
-            Get started! &rarr;
+                id="faceSubmitBtn"
+                class="btn wafer-btn-cream d-flex align-items-center justify-content-center gap-2 w-100 wafer-tap">
+            <span>Get started!</span>
+            <i class="bi bi-arrow-right"></i>
         </button>
+
+        <div class="mt-2">
+            <label for="selfieFileInput" class="wafer-face-upload-link">
+                <i class="bi bi-image me-1"></i>Or upload a selfie photo
+            </label>
+        </div>
     </form>
 </div>
+
+@section Scripts {
+    <script src="~/js/wafer-face.js" asp-append-version="true"></script>
+}

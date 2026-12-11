@@ -1,17 +1,29 @@
 @model Wafer.Services.ActivePartyRoom
+@using System.Text.Json
 @{
     ViewData["Title"] = "Create Ride Room";
     var currentLocation = ViewBag.CurrentLocation as string ?? "Anonas St, Sta. Mesa, Manila";
+    var pickupLat = (double)(ViewBag.PickupLat ?? 14.5995);
+    var pickupLng = (double)(ViewBag.PickupLng ?? 121.0114);
+    var destLat = (double)(ViewBag.DestLat ?? 14.6095);
+    var destLng = (double)(ViewBag.DestLng ?? 120.9917);
+    var fare4 = ViewBag.Fare4 as Wafer.Services.GrabFareEstimate;
 }
 
 <form asp-controller="Rides" asp-action="Create" method="post" id="createRoomForm" class="pb-4">
     <input type="hidden" name="chosenSeat" id="chosenSeatInput" value="L2" />
+    <input type="hidden" name="originLat" id="createOriginLat" value="@pickupLat.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+    <input type="hidden" name="originLng" id="createOriginLng" value="@pickupLng.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+    <input type="hidden" name="destLat" id="createDestLat" value="@destLat.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+    <input type="hidden" name="destLng" id="createDestLng" value="@destLng.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+    <input type="hidden" name="distanceKm" id="createDistanceKm" value="@(fare4?.DistanceKm.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "2.60")" />
+    <input type="hidden" name="durationMins" id="createDurationMins" value="@(fare4?.DurationMinutes ?? 10)" />
 
     <!-- =====================================================
          STEP 1: PRIVATE MATCHMAKING (CREATE OWN ROOM)
          ===================================================== -->
     <div id="roomStep1" class="wafer-animate-in">
-        <div class="wafer-peach-header mb-3">
+        <div class="wafer-peach-header mb-3 position-relative" style="z-index: 30;">
             <div class="d-flex align-items-center justify-content-between mb-3">
                 <a asp-controller="Home" asp-action="Index" class="btn btn-sm btn-light rounded-circle wafer-tap" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;">
                     <i class="bi bi-arrow-left"></i>
@@ -20,18 +32,61 @@
             </div>
 
             <div class="d-flex flex-column gap-2 mb-3">
-                <input type="text" name="origin" id="originInput"
-                       value="@currentLocation"
-                       class="form-control form-control-sm wafer-sand-input bg-white border-0"
-                       placeholder="Current Destination" required />
-                <input type="text" name="destination" id="destInput"
-                       value="@Model.Destination"
-                       class="form-control form-control-sm wafer-sand-input bg-white border-0"
-                       placeholder="Destination Point" required />
+                <div class="position-relative" id="createOriginHost">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="wafer-route-badge is-a">A</span>
+                        <input type="text" name="origin" id="originInput"
+                               value="@currentLocation" autocomplete="off"
+                               class="form-control form-control-sm wafer-sand-input bg-white border-0"
+                               placeholder="Pickup Point" required />
+                    </div>
+                </div>
+                <div class="position-relative" id="createDestHost">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="wafer-route-badge is-b">B</span>
+                        <input type="text" name="destination" id="destInput"
+                               value="@Model.Destination" autocomplete="off"
+                               class="form-control form-control-sm wafer-sand-input bg-white border-0"
+                               placeholder="Destination Point" required />
+                    </div>
+                </div>
             </div>
 
             <h1 class="wafer-page-title mb-0">Create own room</h1>
-            <p class="wafer-page-subtitle mb-0">Create space for other Wayfriends!</p>
+            <p class="wafer-page-subtitle mb-0">Type an address or drag Pin A / Pin B on the map!</p>
+        </div>
+
+        <!-- Interactive Leaflet Map Picker -->
+        <div class="wafer-leaflet-shell mb-3">
+            <div class="wafer-map-hud-top">
+                <div class="wafer-map-tap-group">
+                    <button type="button" class="wafer-tap-mode active" data-mode="auto">Tap: Menu</button>
+                    <button type="button" class="wafer-tap-mode" data-mode="pickup">Move A</button>
+                    <button type="button" class="wafer-tap-mode" data-mode="dest">Move B</button>
+                </div>
+                <button type="button" id="createFitBtn" class="wafer-hud-btn" title="Fit route">
+                    <i class="bi bi-signpost-split"></i>
+                </button>
+            </div>
+            <div id="createLeafletMap" class="wafer-leaflet-canvas" style="height: 205px;"></div>
+        </div>
+
+        <!-- Live Estimated Grab Fare Banner -->
+        <div class="wafer-fare-card mb-3">
+            <div class="d-flex align-items-center justify-content-between">
+                <div>
+                    <div class="wafer-brand-tag" style="letter-spacing: 0.08em;">ESTIMATED GRAB FARE</div>
+                    <div class="d-flex align-items-baseline gap-2">
+                        <span class="h4 fw-bold mb-0" id="createSplitFare">₱@(fare4?.SplitFare.ToString("0") ?? "34")</span>
+                        <span class="small text-muted">/ pax</span>
+                        <span class="wafer-save-pill" id="createTotalFare">Full Grab ₱@(fare4?.EstimatedTotal.ToString("0") ?? "134")</span>
+                    </div>
+                </div>
+                <div class="text-end small">
+                    <div class="fw-bold" id="createDistBadge">@(fare4?.DistanceKm.ToString("0.0") ?? "2.6") km</div>
+                    <div class="text-muted" style="font-size:0.72rem;" id="createEtaBadge">~@(fare4?.DurationMinutes ?? 10) mins</div>
+                </div>
+            </div>
         </div>
 
         <div class="wafer-glass rounded-4 p-3 d-flex flex-column gap-3">
@@ -174,6 +229,19 @@
         </div>
 
         <div class="wafer-glass rounded-4 p-3 d-flex flex-column gap-3">
+            <div class="wafer-fare-card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="wafer-brand-tag" style="letter-spacing:0.08em;">GRAB FARE ESTIMATE</div>
+                        <div class="h4 fw-bold mb-0" id="sumSplitFare">₱34 / pax</div>
+                    </div>
+                    <div class="text-end small">
+                        <div class="fw-bold" id="sumTotalFare">Full Grab ₱134</div>
+                        <div class="text-muted" id="sumTripInfo" style="font-size:0.72rem;">2.6 km • ~10 mins</div>
+                    </div>
+                </div>
+            </div>
+
             <div class="row g-2 text-center">
                 <div class="col-6">
                     <div class="wafer-field-label">No. of Passengers</div>
@@ -215,6 +283,9 @@
 
 @section Scripts {
     <script>
+        let createLatestRoute = null;
+        let createMapMgr = null;
+
         function regenPasscode() {
             const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
             let code = '';
@@ -230,12 +301,30 @@
             document.getElementById('selectedSeatBadge').textContent = seat;
         }
 
+        function updateCreateFareBanner(routeInfo) {
+            if (!routeInfo) return;
+            createLatestRoute = routeInfo;
+            const tier = Number(document.getElementById('seaterTierSelect').value);
+            const f = tier === 6 ? routeInfo.fare6 : routeInfo.fare4;
+            if (!f) return;
+
+            document.getElementById('createDistanceKm').value = f.distanceKm;
+            document.getElementById('createDurationMins').value = f.durationMinutes;
+            document.getElementById('createSplitFare').textContent = `₱${Math.round(f.splitFare)}`;
+            document.getElementById('createTotalFare').textContent = `Full Grab ₱${Math.round(f.estimatedTotal)}`;
+            document.getElementById('createDistBadge').textContent = `${f.distanceKm.toFixed(1)} km`;
+            document.getElementById('createEtaBadge').textContent = `~${f.durationMinutes} mins`;
+        }
+
         function goToStep(step) {
             document.getElementById('roomStep1').classList.toggle('d-none', step !== 1);
             document.getElementById('roomStep2').classList.toggle('d-none', step !== 2);
             document.getElementById('roomStep3').classList.toggle('d-none', step !== 3);
 
             const tier = document.getElementById('seaterTierSelect').value;
+            if (step === 1 && createMapMgr) {
+                createMapMgr.invalidateSize();
+            }
             if (step === 2) {
                 document.getElementById('cabin4').classList.toggle('d-none', tier === '6');
                 document.getElementById('cabin6').classList.toggle('d-none', tier !== '6');
@@ -243,7 +332,7 @@
             }
 
             if (step === 3) {
-                document.getElementById('sumOrigin').textContent = document.getElementById('originInput').value || 'Current Destination';
+                document.getElementById('sumOrigin').textContent = document.getElementById('originInput').value || 'Pickup Point';
                 document.getElementById('sumDest').textContent = document.getElementById('destInput').value || 'Destination Point';
                 document.getElementById('sumPassengers').textContent = tier;
                 document.getElementById('sumSeat').textContent = document.getElementById('chosenSeatInput').value;
@@ -252,9 +341,91 @@
                 document.getElementById('sumPref').textContent = document.getElementById('prefSelect').value;
                 const notes = document.getElementById('notesInput').value.trim();
                 document.getElementById('sumNotes').textContent = notes || 'No additional comments.';
+
+                if (createLatestRoute) {
+                    const f = Number(tier) === 6 ? createLatestRoute.fare6 : createLatestRoute.fare4;
+                    if (f) {
+                        document.getElementById('sumSplitFare').textContent = `₱${Math.round(f.splitFare)} / pax`;
+                        document.getElementById('sumTotalFare').textContent = `Full Grab ₱${Math.round(f.estimatedTotal)}`;
+                        document.getElementById('sumTripInfo').textContent = `${f.distanceKm.toFixed(1)} km • ~${f.durationMinutes} mins`;
+                    }
+                }
             }
 
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const originInput = document.getElementById('originInput');
+            const destInput = document.getElementById('destInput');
+
+            createMapMgr = WaferMapManager.create({
+                container: '#createLeafletMap',
+                pickupLat: @pickupLat.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                pickupLng: @pickupLng.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                pickupLabel: @Html.Raw(JsonSerializer.Serialize(currentLocation)),
+                destLat: @destLat.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                destLng: @destLng.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                destLabel: @Html.Raw(JsonSerializer.Serialize(Model.Destination)),
+                radiusKm: 1.8,
+                onPickupTextChange(p) {
+                    originInput.value = p.label;
+                    document.getElementById('createOriginLat').value = p.lat;
+                    document.getElementById('createOriginLng').value = p.lng;
+                },
+                onDestTextChange(d) {
+                    destInput.value = d.label;
+                    document.getElementById('createDestLat').value = d.lat;
+                    document.getElementById('createDestLng').value = d.lng;
+                },
+                onRouteUpdated(info) {
+                    updateCreateFareBanner(info);
+                }
+            });
+
+            WaferAutocomplete.attach({
+                input: originInput,
+                latInput: '#createOriginLat',
+                lonInput: '#createOriginLng',
+                dropdownHost: '#createOriginHost',
+                showGps: true,
+                getBiasCoords: () => ({
+                    lat: Number(document.getElementById('createOriginLat').value),
+                    lon: Number(document.getElementById('createOriginLng').value)
+                }),
+                onSelect: (place) => {
+                    createMapMgr.setPoint('pickup', place.lat, place.lon, place.fullAddress || place.name, true);
+                }
+            });
+
+            WaferAutocomplete.attach({
+                input: destInput,
+                latInput: '#createDestLat',
+                lonInput: '#createDestLng',
+                dropdownHost: '#createDestHost',
+                showGps: false,
+                getBiasCoords: () => ({
+                    lat: Number(document.getElementById('createOriginLat').value),
+                    lon: Number(document.getElementById('createOriginLng').value)
+                }),
+                onSelect: (place) => {
+                    createMapMgr.setPoint('dest', place.lat, place.lon, place.fullAddress || place.name, true);
+                }
+            });
+
+            document.getElementById('seaterTierSelect').addEventListener('change', () => {
+                updateCreateFareBanner(createLatestRoute);
+            });
+
+            document.querySelectorAll('.wafer-tap-mode').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.wafer-tap-mode').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    createMapMgr.setTapMode(btn.dataset.mode);
+                });
+            });
+
+            document.getElementById('createFitBtn').addEventListener('click', () => createMapMgr.fitRoute());
+        });
     </script>
 }

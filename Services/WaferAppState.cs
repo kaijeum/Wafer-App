@@ -13,9 +13,15 @@ public class WaferAppState
         Bio = "kamukha ko si keonho :)",
         SchoolOrCompany = "Polytechnic University of the Philippines",
         Location = "Anonas St, Sta. Mesa, Manila, Philippines",
-        HomeAddress = "",
-        WorkAddress = "",
-        SavedPlaceAddress = "",
+        PickupLat = 14.5995,
+        PickupLng = 121.0114,
+        Destination = "Sampaloc, Manila",
+        DestLat = 14.6095,
+        DestLng = 120.9917,
+        SearchRadiusKm = 1.8,
+        HomeAddress = "Pureza, Sta. Mesa, Manila",
+        WorkAddress = "Polytechnic University of the Philippines, Sta. Mesa",
+        SavedPlaceAddress = "SM City Sta. Mesa, Quezon City",
         Mbti = "ENFP",
         Zodiac = "Gemini",
         VerificationStatus = "Verified",
@@ -28,22 +34,56 @@ public class WaferAppState
         new RidePartyItem
         {
             Id = 1,
+            HostId = "tina",
+            HostName = "Tina Moorean",
+            HostInitials = "TM",
+            HostMbti = "ENTP",
+            Origin = "Teresa St, Sta. Mesa, Manila",
+            OriginLat = 14.5982,
+            OriginLng = 121.0095,
+            Destination = "Pureza LRT-2, Manila",
+            DestLat = 14.6016,
+            DestLng = 121.0052,
+            VehicleLabel = "4-Seater Grab",
+            SeaterTier = 4,
+            DistanceLabel = "250M AWAY FROM YOU!",
+            DistanceMeters = 250,
+            BadgeText = "URGENT",
+            IsUrgent = true,
+            SeatsAvailable = 1,
+            EstimatedFare = 95m,
+            SplitFare = 32m,
+            DepartureLabel = "Leaving now",
+            PartyCode = "TM3310",
+            TakenSeats = new List<string> { "L1", "L2" },
+            Preference = "Anyone",
+            Notes = "Quick hop to Pureza LRT!",
+            MapX = 63,
+            MapY = 47
+        },
+        new RidePartyItem
+        {
+            Id = 2,
             HostId = "cathy",
             HostName = "Cathy Fukiko",
             HostInitials = "CF",
             HostMbti = "INFJ",
-            Origin = "Anonas St, Sta. Mesa",
+            Origin = "Anonas St, Sta. Mesa, Manila",
+            OriginLat = 14.6022,
+            OriginLng = 121.0138,
             Destination = "Sampaloc, Manila",
+            DestLat = 14.6095,
+            DestLng = 120.9917,
             VehicleLabel = "4-Seater Grab",
             SeaterTier = 4,
-            DistanceLabel = "500M AWAY FROM YOU!",
-            DistanceMeters = 500,
+            DistanceLabel = "400M AWAY FROM YOU!",
+            DistanceMeters = 400,
             BadgeText = "UPCOMING",
             IsUrgent = false,
             SeatsAvailable = 2,
-            EstimatedFare = 240m,
-            SplitFare = 80m,
-            DepartureLabel = "In 12 mins",
+            EstimatedFare = 142m,
+            SplitFare = 48m,
+            DepartureLabel = "In 8 mins",
             PartyCode = "CF8421",
             TakenSeats = new List<string> { "L1" },
             Preference = "Only Women",
@@ -53,22 +93,26 @@ public class WaferAppState
         },
         new RidePartyItem
         {
-            Id = 2,
+            Id = 3,
             HostId = "malou",
             HostName = "Malou Wang",
             HostInitials = "MW",
             HostMbti = "ISTJ",
-            Origin = "Pureza LRT Station",
-            Destination = "PUP, Manila",
+            Origin = "Pureza LRT Station, Manila",
+            OriginLat = 14.6016,
+            OriginLng = 121.0052,
+            Destination = "PUP Main Gate, Sta. Mesa",
+            DestLat = 14.5979,
+            DestLng = 121.0108,
             VehicleLabel = "6-Seater Grab",
             SeaterTier = 6,
-            DistanceLabel = "1.5KM AWAY FROM YOU!",
-            DistanceMeters = 1500,
+            DistanceLabel = "720M AWAY FROM YOU!",
+            DistanceMeters = 720,
             BadgeText = "URGENT",
             IsUrgent = true,
             SeatsAvailable = 3,
-            EstimatedFare = 320m,
-            SplitFare = 80m,
+            EstimatedFare = 112m,
+            SplitFare = 28m,
             DepartureLabel = "Leaving in 4 mins",
             PartyCode = "MW9024",
             TakenSeats = new List<string> { "L1", "M1" },
@@ -79,29 +123,183 @@ public class WaferAppState
         },
         new RidePartyItem
         {
-            Id = 3,
-            HostId = "tina",
-            HostName = "Tina Moorean",
-            HostInitials = "TM",
-            HostMbti = "ENTP",
-            Origin = "Teresa St, Sta. Mesa",
-            Destination = "Pureza, Manila",
+            Id = 4,
+            HostId = "bini",
+            HostName = "Bini Lat",
+            HostInitials = "BL",
+            HostMbti = "ENFJ",
+            Origin = "V. Mapa LRT-2 Station, Manila",
+            OriginLat = 14.6040,
+            OriginLng = 121.0172,
+            Destination = "Mendiola Peace Arch, Manila",
+            DestLat = 14.5993,
+            DestLng = 120.9922,
             VehicleLabel = "4-Seater Grab",
             SeaterTier = 4,
-            DistanceLabel = "300M AWAY FROM YOU!",
-            DistanceMeters = 300,
+            DistanceLabel = "800M AWAY FROM YOU!",
+            DistanceMeters = 800,
+            BadgeText = "UPCOMING",
+            IsUrgent = false,
+            SeatsAvailable = 2,
+            EstimatedFare = 148m,
+            SplitFare = 49m,
+            DepartureLabel = "In 10 mins",
+            PartyCode = "BL5521",
+            TakenSeats = new List<string> { "L1", "R2" },
+            Preference = "Anyone",
+            Notes = "Heading straight down Legarda!",
+            MapX = 72,
+            MapY = 30
+        },
+        new RidePartyItem
+        {
+            Id = 5,
+            HostId = "dina",
+            HostName = "Dina Ligo",
+            HostInitials = "DL",
+            HostMbti = "ISFP",
+            Origin = "SM City Sta. Mesa, Quezon City",
+            OriginLat = 14.6042,
+            OriginLng = 121.0191,
+            Destination = "Cubao Araneta City, QC",
+            DestLat = 14.6208,
+            DestLng = 121.0531,
+            VehicleLabel = "6-Seater Grab",
+            SeaterTier = 6,
+            DistanceLabel = "980M AWAY FROM YOU!",
+            DistanceMeters = 980,
+            BadgeText = "UPCOMING",
+            IsUrgent = false,
+            SeatsAvailable = 4,
+            EstimatedFare = 206m,
+            SplitFare = 42m,
+            DepartureLabel = "In 15 mins",
+            PartyCode = "DL7734",
+            TakenSeats = new List<string> { "L1", "M1" },
+            Preference = "Same sex as you",
+            Notes = "Pickup by SM Main Entrance.",
+            MapX = 80,
+            MapY = 26
+        },
+        new RidePartyItem
+        {
+            Id = 6,
+            HostId = "cathy",
+            HostName = "Julian Arceno",
+            HostInitials = "JA",
+            HostMbti = "ENFP",
+            Origin = "Nagtahan Rotonda, Sampaloc",
+            OriginLat = 14.5988,
+            OriginLng = 120.9972,
+            Destination = "UST España Gate, Manila",
+            DestLat = 14.6098,
+            DestLng = 120.9893,
+            VehicleLabel = "4-Seater Grab",
+            SeaterTier = 4,
+            DistanceLabel = "1.5KM AWAY FROM YOU!",
+            DistanceMeters = 1530,
             BadgeText = "URGENT",
             IsUrgent = true,
-            SeatsAvailable = 1,
-            EstimatedFare = 180m,
-            SplitFare = 90m,
-            DepartureLabel = "Leaving now",
-            PartyCode = "TM3310",
+            SeatsAvailable = 2,
+            EstimatedFare = 129m,
+            SplitFare = 43m,
+            DepartureLabel = "Leaving in 5 mins",
+            PartyCode = "JA4412",
+            TakenSeats = new List<string> { "L1" },
+            Preference = "Anyone",
+            Notes = "Splitting toll & quick dropoff along Lacson.",
+            MapX = 28,
+            MapY = 58
+        },
+        new RidePartyItem
+        {
+            Id = 7,
+            HostId = "lovely",
+            HostName = "Lovely Rose",
+            HostInitials = "LR",
+            HostMbti = "INTJ",
+            Origin = "UST España Blvd, Sampaloc",
+            OriginLat = 14.6111,
+            OriginLng = 120.9885,
+            Destination = "DLSU Taft Ave, Malate",
+            DestLat = 14.5648,
+            DestLng = 120.9932,
+            VehicleLabel = "4-Seater Grab",
+            SeaterTier = 4,
+            DistanceLabel = "2.8KM AWAY FROM YOU!",
+            DistanceMeters = 2800,
+            BadgeText = "UPCOMING",
+            IsUrgent = false,
+            SeatsAvailable = 2,
+            EstimatedFare = 224m,
+            SplitFare = 75m,
+            DepartureLabel = "In 18 mins",
+            PartyCode = "LR8820",
+            TakenSeats = new List<string> { "L1" },
+            Preference = "Only Women",
+            Notes = "Playlist ready, AC cool!",
+            MapX = 18,
+            MapY = 18
+        },
+        new RidePartyItem
+        {
+            Id = 8,
+            HostId = "malou",
+            HostName = "Kian Fregoso",
+            HostInitials = "KF",
+            HostMbti = "ENTP",
+            Origin = "Robinsons Magnolia, New Manila",
+            OriginLat = 14.6143,
+            OriginLng = 121.0378,
+            Destination = "Ortigas Center, Pasig",
+            DestLat = 14.5869,
+            DestLng = 121.0567,
+            VehicleLabel = "6-Seater Grab",
+            SeaterTier = 6,
+            DistanceLabel = "3.3KM AWAY FROM YOU!",
+            DistanceMeters = 3300,
+            BadgeText = "UPCOMING",
+            IsUrgent = false,
+            SeatsAvailable = 3,
+            EstimatedFare = 248m,
+            SplitFare = 62m,
+            DepartureLabel = "In 20 mins",
+            PartyCode = "KN7741",
             TakenSeats = new List<string> { "L1", "L2" },
             Preference = "Anyone",
-            Notes = "Quick hop to Pureza!",
-            MapX = 63,
-            MapY = 47
+            Notes = "Extra trunk space for bags.",
+            MapX = 88,
+            MapY = 14
+        },
+        new RidePartyItem
+        {
+            Id = 9,
+            HostId = "tina",
+            HostName = "Martin Reyes",
+            HostInitials = "MR",
+            HostMbti = "ESTJ",
+            Origin = "Araneta City Gateway, Cubao",
+            OriginLat = 14.6213,
+            OriginLng = 121.0531,
+            Destination = "Ayala Triangle Gardens, Makati",
+            DestLat = 14.5547,
+            DestLng = 121.0244,
+            VehicleLabel = "6-Seater Grab",
+            SeaterTier = 6,
+            DistanceLabel = "5.1KM AWAY FROM YOU!",
+            DistanceMeters = 5100,
+            BadgeText = "UPCOMING",
+            IsUrgent = false,
+            SeatsAvailable = 4,
+            EstimatedFare = 344m,
+            SplitFare = 69m,
+            DepartureLabel = "In 25 mins",
+            PartyCode = "MT2091",
+            TakenSeats = new List<string> { "L1" },
+            Preference = "Anyone",
+            Notes = "EDSA express commute to Makati CBD.",
+            MapX = 94,
+            MapY = 10
         }
     };
 
@@ -109,7 +307,15 @@ public class WaferAppState
     {
         Id = 101,
         Origin = "Anonas St, Sta. Mesa, Manila",
+        OriginLat = 14.5995,
+        OriginLng = 121.0114,
         Destination = "Sampaloc, Manila",
+        DestLat = 14.6095,
+        DestLng = 120.9917,
+        DistanceKm = 2.6,
+        EstimatedDurationMins = 10,
+        EstimatedFare = 134m,
+        SplitFare = 34m,
         SeaterTier = 4,
         MaxPassengers = 4,
         ChosenSeat = "L2",
@@ -407,9 +613,16 @@ public class UserProfileData
     public string Bio { get; set; } = "";
     public string SchoolOrCompany { get; set; } = "";
     public string Location { get; set; } = "";
+    public double PickupLat { get; set; } = 14.5995;
+    public double PickupLng { get; set; } = 121.0114;
+    public string Destination { get; set; } = "Sampaloc, Manila";
+    public double DestLat { get; set; } = 14.6095;
+    public double DestLng { get; set; } = 120.9917;
+    public double SearchRadiusKm { get; set; } = 1.8;
     public string HomeAddress { get; set; } = "";
     public string WorkAddress { get; set; } = "";
     public string SavedPlaceAddress { get; set; } = "";
+    public string? AvatarUrl { get; set; }
     public string Mbti { get; set; } = "";
     public string Zodiac { get; set; } = "";
     public string VerificationStatus { get; set; } = "Verified";
@@ -425,7 +638,11 @@ public class RidePartyItem
     public string HostInitials { get; set; } = "";
     public string HostMbti { get; set; } = "";
     public string Origin { get; set; } = "";
+    public double OriginLat { get; set; } = 14.5995;
+    public double OriginLng { get; set; } = 121.0114;
     public string Destination { get; set; } = "";
+    public double DestLat { get; set; } = 14.6095;
+    public double DestLng { get; set; } = 120.9917;
     public string VehicleLabel { get; set; } = "";
     public int SeaterTier { get; set; } = 4;
     public string DistanceLabel { get; set; } = "";
@@ -449,7 +666,15 @@ public class ActivePartyRoom
 {
     public int Id { get; set; }
     public string Origin { get; set; } = "";
+    public double OriginLat { get; set; } = 14.5995;
+    public double OriginLng { get; set; } = 121.0114;
     public string Destination { get; set; } = "";
+    public double DestLat { get; set; } = 14.6095;
+    public double DestLng { get; set; } = 120.9917;
+    public double DistanceKm { get; set; } = 2.6;
+    public int EstimatedDurationMins { get; set; } = 10;
+    public decimal EstimatedFare { get; set; } = 134m;
+    public decimal SplitFare { get; set; } = 34m;
     public int SeaterTier { get; set; } = 4;
     public int MaxPassengers { get; set; } = 4;
     public string ChosenSeat { get; set; } = "L2";

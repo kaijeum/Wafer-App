@@ -1402,3 +1402,653 @@ html, body {
     transform: translateX(-50%) translateY(0);
     opacity: 1;
 }
+
+
+/* =========================================================
+   15. WAYFER LOGIN OPENING STAGE (FIGMA REFERENCE + APPLE GLASS)
+   ========================================================= */
+body.wafer-has-auth-stage {
+    background: radial-gradient(circle at 18% 12%, rgba(255, 219, 175, 0.55), transparent 50%),
+                radial-gradient(circle at 82% 88%, rgba(130, 57, 25, 0.25), transparent 52%),
+                linear-gradient(160deg, #FBF2E3 0%, #D9A46E 55%, #7E411E 100%);
+}
+
+[data-theme="dark"] body.wafer-has-auth-stage {
+    background: radial-gradient(circle at 18% 12%, rgba(130, 57, 25, 0.35), transparent 50%),
+                linear-gradient(160deg, #1E130D 0%, #2C1B12 55%, #120B07 100%);
+}
+
+.wafer-login-stage {
+    position: relative;
+    min-height: 100dvh;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    background: linear-gradient(180deg, #F4DEC0 0%, #C98950 52%, #6D3416 100%);
+    overflow-x: hidden;
+}
+
+[data-theme="dark"] .wafer-login-stage {
+    background: linear-gradient(180deg, #2D1B12 0%, #1F120C 55%, #140B07 100%);
+}
+
+.wafer-login-hero {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 45dvh;
+    min-height: 260px;
+    overflow: hidden;
+    z-index: 1;
+}
+
+.wafer-login-hero-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 35%;
+    transform: scale(1.03);
+    animation: waferHeroDrift 14s ease-in-out infinite alternate;
+}
+
+@keyframes waferHeroDrift {
+    from { transform: scale(1.03) translateY(0); }
+    to { transform: scale(1.08) translateY(-8px); }
+}
+
+.wafer-login-hero-fade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg,
+        rgba(30, 14, 7, 0.14) 0%,
+        rgba(244, 222, 192, 0.18) 38%,
+        rgba(229, 187, 138, 0.88) 78%,
+        #D69B62 100%);
+}
+
+[data-theme="dark"] .wafer-login-hero-fade {
+    background: linear-gradient(180deg,
+        rgba(18, 11, 7, 0.25) 0%,
+        rgba(31, 18, 12, 0.72) 70%,
+        #1F120C 100%);
+}
+
+.wafer-login-panel {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    padding: 4.5rem 1.15rem calc(1.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+.wafer-login-panel-inner {
+    max-width: 430px;
+    margin: 0 auto;
+}
+
+.wafer-login-card {
+    background: rgba(255, 250, 242, 0.78);
+    backdrop-filter: blur(28px) saturate(185%);
+    -webkit-backdrop-filter: blur(28px) saturate(185%);
+    border-radius: 28px;
+    padding: 1.45rem 1.35rem;
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    box-shadow: 0 24px 56px rgba(45, 18, 5, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+[data-theme="dark"] .wafer-login-card {
+    background: rgba(42, 27, 19, 0.82);
+    border-color: rgba(255, 224, 194, 0.16);
+    box-shadow: 0 24px 56px rgba(0, 0, 0, 0.52);
+}
+
+.wafer-dev-divider {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    font-size: 0.65rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    color: var(--wafer-muted);
+}
+
+.wafer-dev-divider::before,
+.wafer-dev-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--glass-hairline);
+}
+
+.wafer-dev-autologin-btn {
+    background: linear-gradient(135deg, rgba(255, 248, 236, 0.92), rgba(255, 219, 175, 0.78));
+    border: 1.5px solid rgba(130, 57, 25, 0.22);
+    color: var(--wafer-dark);
+    font-weight: 700;
+    font-size: 0.88rem;
+    border-radius: 999px;
+    padding: 0.7rem 1.2rem;
+    box-shadow: 0 8px 20px rgba(82, 25, 8, 0.10);
+}
+
+.wafer-dev-autologin-btn:hover {
+    background: #FFF9EE;
+    color: var(--wafer-dark);
+    border-color: var(--wafer-brown);
+}
+
+[data-theme="dark"] .wafer-dev-autologin-btn {
+    background: rgba(255, 219, 175, 0.14);
+    color: #FFDBAF;
+    border-color: rgba(255, 219, 175, 0.25);
+}
+
+.wafer-dev-badge {
+    background: var(--wafer-dark);
+    color: #FFDBAF;
+    font-size: 0.6rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    padding: 0.16rem 0.5rem;
+    border-radius: 999px;
+}
+
+.wafer-glass-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.9rem;
+    border-radius: 999px;
+    background: rgba(25, 13, 7, 0.46);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    color: #FFF8EC;
+    font-size: 0.74rem;
+    font-weight: 700;
+}
+
+.wafer-live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #35D07F;
+    box-shadow: 0 0 10px #35D07F;
+}
+
+.wafer-floating-preview-card {
+    background: rgba(34, 17, 9, 0.56);
+    backdrop-filter: blur(22px) saturate(165%);
+    -webkit-backdrop-filter: blur(22px) saturate(165%);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 22px;
+    padding: 1rem 1.15rem;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.32);
+    max-width: 360px;
+}
+
+@media (min-width: 1200px) {
+    body.wafer-has-auth-stage {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2rem;
+    }
+
+    .wafer-workspace.is-fullbleed:has(.wafer-login-stage) {
+        max-width: 1020px;
+        min-height: 0;
+        border-radius: 36px;
+        overflow: hidden;
+        box-shadow: 0 34px 80px rgba(45, 16, 5, 0.32), 0 0 0 1px rgba(255, 255, 255, 0.45);
+    }
+
+    .wafer-login-stage {
+        min-height: 640px;
+        display: grid;
+        grid-template-columns: 1.05fr 1fr;
+    }
+
+    .wafer-login-hero {
+        position: relative;
+        height: 100%;
+        min-height: 640px;
+    }
+
+    .wafer-login-hero-fade {
+        background: linear-gradient(180deg,
+            rgba(22, 11, 5, 0.22) 0%,
+            rgba(35, 16, 7, 0.52) 55%,
+            rgba(28, 12, 5, 0.88) 100%);
+    }
+
+    .wafer-login-hero-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+    }
+
+    .wafer-login-panel {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2.5rem 2.25rem;
+        background: linear-gradient(180deg, rgba(251, 244, 230, 0.94) 0%, rgba(243, 224, 194, 0.96) 100%);
+    }
+
+    [data-theme="dark"] .wafer-login-panel {
+        background: linear-gradient(180deg, #251710 0%, #1B110B 100%);
+    }
+
+    .wafer-login-panel-inner {
+        width: 100%;
+        max-width: 380px;
+    }
+}
+
+/* =========================================================
+   16. LOCATION AUTOCOMPLETE DROPDOWN (APPLE POPOVER GLASS)
+   ========================================================= */
+.wafer-loc-dropdown {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 1200;
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(28px) saturate(185%);
+    -webkit-backdrop-filter: blur(28px) saturate(185%);
+    border: 1px solid var(--glass-border);
+    border-radius: 20px;
+    box-shadow: 0 20px 44px rgba(45, 18, 5, 0.22);
+    padding: 0.4rem;
+    max-height: 290px;
+    overflow-y: auto;
+    animation: waferPopIn 0.22s var(--spring);
+}
+
+.wafer-loc-item {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    width: 100%;
+    text-align: left;
+    border: none;
+    background: transparent;
+    color: var(--wafer-ink);
+    padding: 0.58rem 0.65rem;
+    border-radius: 14px;
+    transition: background-color 0.16s ease, transform 0.16s var(--spring);
+}
+
+.wafer-loc-item:hover,
+.wafer-loc-item.is-active {
+    background: rgba(202, 123, 66, 0.16);
+}
+
+.wafer-loc-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: var(--wafer-peach);
+    color: var(--wafer-dark);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 0.85rem;
+}
+
+.wafer-loc-icon.is-gps {
+    background: rgba(29, 116, 245, 0.14);
+    color: #1D74F5;
+}
+
+.wafer-loc-dist {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--wafer-muted);
+    background: rgba(130, 57, 25, 0.08);
+    padding: 0.18rem 0.5rem;
+    border-radius: 999px;
+    flex-shrink: 0;
+}
+
+/* =========================================================
+   17. LEAFLET.JS INTERACTIVE MAP, TRACKERS, RADIUS & GRAB FARE
+   ========================================================= */
+.wafer-route-badge {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    font-size: 0.74rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.wafer-route-badge.is-a {
+    background: #1C8B4B;
+    color: #FFFFFF;
+}
+
+.wafer-route-badge.is-b {
+    background: var(--wafer-accent);
+    color: #FFFFFF;
+}
+
+.wafer-icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 12px;
+    background: var(--wafer-cream);
+    color: var(--wafer-dark);
+    border: 1px solid var(--glass-hairline);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.wafer-radius-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.28rem 0.7rem;
+    border-radius: 999px;
+    background: rgba(130, 57, 25, 0.1);
+    color: var(--wafer-dark);
+    font-size: 0.72rem;
+    font-weight: 800;
+}
+
+[data-theme="dark"] .wafer-radius-pill {
+    background: rgba(255, 219, 175, 0.14);
+    color: #FFDBAF;
+}
+
+.wafer-radius-chip {
+    border: 1px solid var(--glass-hairline);
+    background: var(--wafer-cream);
+    color: var(--wafer-dark);
+    border-radius: 999px;
+    padding: 0.25rem 0.65rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    transition: all 0.2s var(--spring);
+}
+
+.wafer-radius-chip.active,
+.wafer-radius-chip:hover {
+    background: var(--wafer-dark);
+    color: #FFF8EC;
+}
+
+.wafer-leaflet-shell {
+    position: relative;
+    border-radius: 26px;
+    overflow: hidden;
+    border: 2px solid var(--glass-border);
+    box-shadow: var(--glass-shadow-lg);
+    background: #E8E3D9;
+}
+
+.wafer-leaflet-shell.is-expanded {
+    z-index: 1050;
+}
+
+.wafer-leaflet-canvas {
+    width: 100%;
+    transition: height 0.35s var(--spring);
+    z-index: 1;
+}
+
+.wafer-map-hud-top,
+.wafer-map-hud-bottom {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    z-index: 600;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    pointer-events: none;
+}
+
+.wafer-map-hud-top { top: 10px; }
+.wafer-map-hud-bottom { bottom: 10px; }
+
+.wafer-map-hud-top > *,
+.wafer-map-hud-bottom > * {
+    pointer-events: auto;
+}
+
+.wafer-map-tap-group {
+    display: inline-flex;
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--glass-border);
+    border-radius: 999px;
+    padding: 3px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+}
+
+.wafer-tap-mode {
+    border: none;
+    background: transparent;
+    color: var(--wafer-ink);
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.24rem 0.58rem;
+    border-radius: 999px;
+    transition: all 0.2s var(--spring);
+}
+
+.wafer-tap-mode.active {
+    background: var(--wafer-dark);
+    color: #FFF8EC;
+}
+
+.wafer-map-layer-select {
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(18px);
+    color: var(--wafer-ink);
+    border: 1px solid var(--glass-border);
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.28rem 0.6rem;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+    outline: none;
+}
+
+.wafer-hud-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(18px);
+    color: var(--wafer-ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.82rem;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14);
+    transition: transform 0.2s var(--spring);
+}
+
+.wafer-hud-btn:hover { transform: scale(1.08); }
+.wafer-hud-btn.is-accent {
+    background: #1D74F5;
+    color: #FFFFFF;
+    border-color: rgba(255, 255, 255, 0.5);
+}
+
+.wafer-tracker-chip {
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(18px);
+    color: var(--wafer-muted);
+    border-radius: 999px;
+    padding: 0.24rem 0.58rem;
+    font-size: 0.66rem;
+    font-weight: 700;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    opacity: 0.72;
+    transition: all 0.2s var(--spring);
+}
+
+.wafer-tracker-chip.active {
+    background: var(--wafer-dark);
+    color: #FFF8EC;
+    opacity: 1;
+}
+
+/* Custom Leaflet DivIcons */
+.wafer-leaflet-pin {
+    width: 32px;
+    height: 32px;
+    border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2.5px solid #FFFFFF;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.34);
+    cursor: grab;
+}
+
+.wafer-leaflet-pin span {
+    transform: rotate(45deg);
+    font-weight: 900;
+    font-size: 0.78rem;
+    color: #FFFFFF;
+}
+
+.wafer-leaflet-pin.is-pickup { background: #1C8B4B; }
+.wafer-leaflet-pin.is-dest { background: #D93848; }
+
+.wafer-leaflet-gps-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #1D74F5;
+    border: 3px solid #FFFFFF;
+    box-shadow: 0 0 0 4px rgba(29, 116, 245, 0.28);
+}
+
+.wafer-leaflet-car {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #111827;
+    color: #34D399;
+    border: 2.5px solid #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.92rem;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+}
+
+.wafer-leaflet-wf {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px 3px 3px;
+    border-radius: 999px;
+    background: #521908;
+    color: #FFF8EC;
+    border: 2px solid #FFFFFF;
+    box-shadow: 0 6px 16px rgba(82, 25, 8, 0.35);
+    font-size: 0.65rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.wafer-leaflet-wf.out-radius {
+    background: rgba(110, 91, 78, 0.75);
+    opacity: 0.72;
+}
+
+.wafer-leaflet-wf.is-joined {
+    background: #1C8B4B;
+}
+
+.wafer-leaflet-wf .wf-avatar {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #FFDBAF;
+    color: #521908;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.62rem;
+}
+
+.wafer-leaflet-hub {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(255, 252, 247, 0.92);
+    color: #521908;
+    border: 1px solid rgba(130, 57, 25, 0.28);
+    font-size: 0.62rem;
+    font-weight: 700;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.14);
+    white-space: nowrap;
+}
+
+.wafer-fare-card {
+    background: var(--glass-card-bg);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border-radius: 22px;
+    padding: 0.95rem 1.05rem;
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+}
+
+.wafer-tier-toggle {
+    display: inline-flex;
+    background: var(--wafer-sand-input);
+    padding: 3px;
+    border-radius: 999px;
+}
+
+.wafer-tier-btn {
+    border: none;
+    background: transparent;
+    color: var(--wafer-dark);
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.28rem 0.65rem;
+    border-radius: 999px;
+    transition: all 0.2s var(--spring);
+}
+
+.wafer-tier-btn.active {
+    background: var(--wafer-dark);
+    color: #FFF8EC;
+}
+
+.wafer-save-pill {
+    background: rgba(28, 139, 75, 0.14);
+    color: #16733D;
+    font-size: 0.66rem;
+    font-weight: 800;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+}
+
+[data-theme="dark"] .wafer-save-pill {
+    background: rgba(52, 211, 153, 0.18);
+    color: #6EE7B7;
+}
