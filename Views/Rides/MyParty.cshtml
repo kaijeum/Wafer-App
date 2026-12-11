@@ -1,0 +1,214 @@
+@model Wafer.Services.ActivePartyRoom
+@{
+    ViewData["Title"] = "My Party";
+    var pins = ViewBag.NearbyPins as List<Wafer.Services.RidePartyItem> ?? new List<Wafer.Services.RidePartyItem>();
+}
+
+<div class="wafer-animate-in">
+    <!-- Sub-tabs (Discover / My party / Profile) -->
+    <div class="wafer-subtab-bar mb-3">
+        <a asp-controller="Rides" asp-action="Discover" class="wafer-subtab">Discover</a>
+        <a asp-controller="Rides" asp-action="MyParty" class="wafer-subtab active">My party</a>
+        <a asp-controller="Account" asp-action="Profile" class="wafer-subtab">Profile</a>
+    </div>
+
+    <header class="mb-3">
+        <h1 class="wafer-page-title mb-0">Your next shared ride</h1>
+        <p class="wafer-page-subtitle mb-0">Find a route. Meet your wafriends.</p>
+    </header>
+
+    <!-- Route A -> B Glass Card -->
+    <div class="wafer-glass rounded-4 p-3 mb-3 wafer-animate-in wafer-delay-1">
+        <div class="d-flex align-items-center gap-2 mb-2">
+            <span class="badge rounded-circle d-inline-flex align-items-center justify-content-center"
+                  style="width:24px;height:24px;background:var(--wafer-sand);color:var(--wafer-dark);font-weight:800;">A</span>
+            <span class="small fw-semibold text-truncate">@Model.Origin</span>
+        </div>
+        <div class="d-flex align-items-center gap-2 p-2 rounded-3" style="background: rgba(255,219,175,0.42);">
+            <span class="badge rounded-circle d-inline-flex align-items-center justify-content-center"
+                  style="width:24px;height:24px;background:var(--wafer-dark);color:#FFF8EC;font-weight:800;">B</span>
+            <span class="small fw-semibold text-truncate">@Model.Destination</span>
+        </div>
+        <div class="d-flex justify-content-between align-items-center mt-2 pt-1 small text-muted">
+            <span>Seat <strong>@Model.ChosenSeat</strong> &bull; @Model.SeaterTier-Seater</span>
+            <span>Code: <strong>@Model.Passcode</strong></span>
+        </div>
+    </div>
+
+    <!-- Interactive Stylized Manila Vector Map with Wafer Pins (Figma Screen 4) -->
+    <div class="wafer-map-box mb-4 wafer-animate-in wafer-delay-2" id="waferMapBox">
+        <span class="wafer-map-overlay-pill" style="top: 10px; left: 10px;">
+            Wafriends near you
+        </span>
+
+        <button type="button"
+                onclick="recenterMap()"
+                class="wafer-map-overlay-pill wafer-tap"
+                style="bottom: 10px; right: 10px;">
+            <i class="bi bi-crosshair me-1"></i>Recenter
+        </button>
+
+        <!-- Stylized Vector Map SVG -->
+        <svg id="mapSvgLayer" viewBox="0 0 400 240" width="100%" height="100%" preserveAspectRatio="xMidYMid slice"
+             style="transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);">
+            <rect width="400" height="240" fill="#ECEAE4" />
+            <!-- Parks -->
+            <polygon points="30,30 95,20 110,75 40,85" fill="#BFE7A8" opacity="0.85" />
+            <polygon points="240,140 315,125 325,180 250,190" fill="#BFE7A8" opacity="0.85" />
+            <polygon points="180,15 230,25 220,65 170,55" fill="#BFE7A8" opacity="0.85" />
+            <!-- Pasig River -->
+            <path d="M 155,0 C 170,65 110,120 135,175 C 150,210 215,220 265,240"
+                  stroke="#6EC6FA" stroke-width="18" fill="none" stroke-linecap="round" />
+            <!-- Minor Streets -->
+            <g stroke="#FFFFFF" stroke-width="4" fill="none">
+                <path d="M 0,60 L 400,90" />
+                <path d="M 0,145 L 400,115" />
+                <path d="M 60,0 L 85,240" />
+                <path d="M 225,0 L 200,240" />
+                <path d="M 310,0 L 285,240" />
+            </g>
+            <!-- Main Highways -->
+            <g stroke="#F8D277" stroke-width="5.5" fill="none">
+                <path d="M 0,25 Q 190,65 400,25" />
+                <path d="M 0,205 Q 190,155 400,195" />
+                <path d="M 105,0 L 145,240" />
+                <path d="M 340,0 L 365,240" />
+            </g>
+            <!-- Active Route Line -->
+            <path d="M 168,90 Q 210,72 252,114" stroke="#521908" stroke-width="3" stroke-dasharray="6 5" fill="none" />
+        </svg>
+
+        <!-- Current User Pulse -->
+        <div class="wafer-user-pulse" style="left: 42%; top: 38%;" title="You"></div>
+
+        <!-- Wafer Biscuit Pins -->
+        @foreach (var pin in pins)
+        {
+            <button type="button"
+                    class="wafer-map-pin border-0"
+                    style="left: @pin.MapX%; top: @pin.MapY%;"
+                    title="@pin.HostName (@pin.Destination)"
+                    onclick="showPinInfo('@Html.Raw(pin.HostName.Replace("'", "\\'"))', '@Html.Raw(pin.Destination.Replace("'", "\\'"))', '@pin.DistanceLabel')">
+            </button>
+        }
+
+        <div id="mapPinBanner"
+             class="wafer-map-overlay-pill d-none"
+             style="bottom: 10px; left: 10px; max-width: 65%;"></div>
+    </div>
+
+    <!-- Finding your wafriends! Requests Section -->
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-3 wafer-animate-in wafer-delay-3">
+        <div>
+            <h2 class="h6 fw-bold mb-0">Finding your wafriends!</h2>
+            <p class="text-muted mb-0" style="font-size: 0.74rem;">Review requests for your party</p>
+        </div>
+        <button type="button"
+                class="btn btn-sm rounded-pill px-3 fw-semibold wafer-tap"
+                style="background: var(--wafer-peach); color: var(--wafer-dark); font-size: 0.74rem;"
+                data-bs-toggle="modal"
+                data-bs-target="#partySettingsModal">
+            Change party settings
+        </button>
+    </div>
+
+    <div class="d-flex flex-column gap-2 wafer-animate-in wafer-delay-4">
+        @foreach (var req in Model.Requests)
+        {
+            <div class="wafer-glass rounded-4 p-2 px-3 d-flex align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <div class="wafer-avatar-pill" style="width: 40px; height: 40px; font-size: 0.82rem;">@req.Initials</div>
+                    <div class="min-w-0">
+                        <div class="fw-bold small text-truncate">@req.Name</div>
+                        <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="@req.UserId"
+                           class="text-muted text-decoration-none" style="font-size: 0.72rem;">
+                            View Profile &bull; @req.Mbti
+                        </a>
+                    </div>
+                </div>
+
+                @if (req.Status == "Pending")
+                {
+                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                        <form asp-controller="Rides" asp-action="HandleRequest" method="post">
+                            <input type="hidden" name="requestId" value="@req.Id" />
+                            <input type="hidden" name="decision" value="Accept" />
+                            <button type="submit" class="btn btn-wafer-dark btn-sm rounded-pill px-3 wafer-tap" style="font-size: 0.72rem;">
+                                Accept
+                            </button>
+                        </form>
+                        <form asp-controller="Rides" asp-action="HandleRequest" method="post">
+                            <input type="hidden" name="requestId" value="@req.Id" />
+                            <input type="hidden" name="decision" value="Reject" />
+                            <button type="submit" class="btn btn-sm rounded-pill px-3 wafer-tap"
+                                    style="background: var(--wafer-cream); color: var(--wafer-dark); font-size: 0.72rem; font-weight: 600;">
+                                Reject
+                            </button>
+                        </form>
+                    </div>
+                }
+                else
+                {
+                    <span class="wafer-status-badge @(req.Status == "Accepted" ? "urgent" : "upcoming")">
+                        @req.Status
+                    </span>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Party Settings Modal -->
+<div class="modal fade" id="partySettingsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+            <form asp-controller="Rides" asp-action="UpdatePartySettings" method="post">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold">Party Settings</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body d-flex flex-column gap-3">
+                    <div>
+                        <label class="wafer-field-label">Seater Tier</label>
+                        <select name="maxPassengers" class="form-select wafer-sand-input">
+                            <option value="4" selected="@(Model.SeaterTier == 4)">4-Seater Grab</option>
+                            <option value="6" selected="@(Model.SeaterTier == 6)">6-Seater Grab</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">Co-passenger Preference</label>
+                        <select name="preference" class="form-select wafer-sand-input">
+                            <option value="Anyone">Anyone</option>
+                            <option value="Only Women">Only Women</option>
+                            <option value="Same age as you">Same age as you</option>
+                            <option value="Same sex as you" selected>Same sex as you</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">Party Notes</label>
+                        <textarea name="notes" rows="2" class="form-control wafer-sand-input">@Model.Notes</textarea>
+                    </div>
+                    <button type="submit" class="btn wafer-primary-btn w-100 wafer-tap">Save Settings</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function showPinInfo(name, dest, dist) {
+            const banner = document.getElementById('mapPinBanner');
+            banner.textContent = `${name} • ${dest}`;
+            banner.classList.remove('d-none');
+            if (window.showWaferToast) window.showWaferToast(`${name} (${dist})`);
+        }
+
+        function recenterMap() {
+            const svg = document.getElementById('mapSvgLayer');
+            svg.style.transform = 'scale(1.06)';
+            setTimeout(() => { svg.style.transform = 'scale(1)'; }, 280);
+            if (window.showWaferToast) window.showWaferToast('Map recentered to your location');
+        }
+    </script>
+}

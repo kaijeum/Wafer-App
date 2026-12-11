@@ -1,0 +1,260 @@
+@model Wafer.Services.ActivePartyRoom
+@{
+    ViewData["Title"] = "Create Ride Room";
+    var currentLocation = ViewBag.CurrentLocation as string ?? "Anonas St, Sta. Mesa, Manila";
+}
+
+<form asp-controller="Rides" asp-action="Create" method="post" id="createRoomForm" class="pb-4">
+    <input type="hidden" name="chosenSeat" id="chosenSeatInput" value="L2" />
+
+    <!-- =====================================================
+         STEP 1: PRIVATE MATCHMAKING (CREATE OWN ROOM)
+         ===================================================== -->
+    <div id="roomStep1" class="wafer-animate-in">
+        <div class="wafer-peach-header mb-3">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <a asp-controller="Home" asp-action="Index" class="btn btn-sm btn-light rounded-circle wafer-tap" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;">
+                    <i class="bi bi-arrow-left"></i>
+                </a>
+                <span class="wafer-status-badge upcoming">Step 1 of 3</span>
+            </div>
+
+            <div class="d-flex flex-column gap-2 mb-3">
+                <input type="text" name="origin" id="originInput"
+                       value="@currentLocation"
+                       class="form-control form-control-sm wafer-sand-input bg-white border-0"
+                       placeholder="Current Destination" required />
+                <input type="text" name="destination" id="destInput"
+                       value="@Model.Destination"
+                       class="form-control form-control-sm wafer-sand-input bg-white border-0"
+                       placeholder="Destination Point" required />
+            </div>
+
+            <h1 class="wafer-page-title mb-0">Create own room</h1>
+            <p class="wafer-page-subtitle mb-0">Create space for other Wayfriends!</p>
+        </div>
+
+        <div class="wafer-glass rounded-4 p-3 d-flex flex-column gap-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-6">
+                    <label class="wafer-field-label">No. of Passengers</label>
+                    <select name="seaterTier" id="seaterTierSelect" class="form-select wafer-sand-input py-2">
+                        <option value="4" selected>4 Passengers</option>
+                        <option value="6">6 Passengers</option>
+                    </select>
+                </div>
+                <div class="col-6">
+                    <label class="wafer-field-label">Seat Availability</label>
+                    <button type="button" onclick="goToStep(2)" class="btn btn-wafer-dark w-100 rounded-3 py-2 wafer-tap">
+                        Check
+                    </button>
+                </div>
+            </div>
+
+            <div class="row g-2">
+                <div class="col-6">
+                    <label class="wafer-field-label">Journey Passcode</label>
+                    <div class="input-group">
+                        <input type="text" name="passcode" id="passcodeInput"
+                               value="@Model.Passcode"
+                               class="form-control wafer-sand-input py-2" readonly />
+                        <button type="button" class="btn btn-outline-secondary" onclick="regenPasscode()" title="Regenerate">
+                            <i class="bi bi-arrow-repeat"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <label class="wafer-field-label">No. of Passenger Luggage</label>
+                    <input type="number" name="luggageCount" id="luggageInput" min="0" max="6" value="1"
+                           class="form-control wafer-sand-input py-2" />
+                </div>
+            </div>
+
+            <div>
+                <label class="wafer-field-label">Co-passenger preference (optional)</label>
+                <select name="preference" id="prefSelect" class="form-select wafer-sand-input py-2">
+                    <option value="Anyone">Anyone</option>
+                    <option value="Only Women">Only Women</option>
+                    <option value="Same age as you">Same age as you</option>
+                    <option value="Same sex as you" selected>Same sex as you</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="wafer-field-label">Other comments</label>
+                <textarea name="notes" id="notesInput" rows="3"
+                          class="form-control wafer-sand-input"
+                          placeholder="Add pickup landmarks, music vibes, or luggage notes..."></textarea>
+            </div>
+
+            <button type="button" onclick="goToStep(2)" class="btn wafer-primary-btn w-100 wafer-tap">
+                Generate Room
+            </button>
+        </div>
+    </div>
+
+    <!-- =====================================================
+         STEP 2: SEAT ARRANGEMENT (4-SEATER & 6-SEATER CABIN)
+         ===================================================== -->
+    <div id="roomStep2" class="d-none wafer-animate-in">
+        <div class="wafer-peach-header mb-3">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <button type="button" onclick="goToStep(1)" class="btn btn-sm btn-light rounded-circle wafer-tap" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;">
+                    <i class="bi bi-arrow-left"></i>
+                </button>
+                <span class="wafer-status-badge upcoming">Step 2 of 3</span>
+            </div>
+            <h1 class="wafer-page-title mb-1">Checking for Available Seat</h1>
+            <p class="wafer-page-subtitle mb-0">Choose according to your own comfortability</p>
+        </div>
+
+        <div class="wafer-glass rounded-4 p-3">
+            <div class="d-flex justify-content-between align-items-center mb-3 small">
+                <span class="fw-bold" id="cabinTitle">4-Seater Grab Layout</span>
+                <span class="text-muted">Selected: <strong id="selectedSeatBadge" style="color: var(--wafer-dark);">L2</strong></span>
+            </div>
+
+            <!-- 4-Seater Cabin -->
+            <div id="cabin4" class="wafer-car-cabin mb-3">
+                <div class="row g-2 mb-2">
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100 is-selected" data-seat="L2" onclick="pickSeat(this)">L2</button></div>
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100" data-seat="M1" onclick="pickSeat(this)">M1</button></div>
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100" data-seat="R2" onclick="pickSeat(this)">R2</button></div>
+                </div>
+                <div class="row g-2 mt-3">
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100" data-seat="L1" onclick="pickSeat(this)">L1</button></div>
+                    <div class="col-4"></div>
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100 is-driver" disabled><i class="bi bi-steering-wheel"></i>Driver</button></div>
+                </div>
+            </div>
+
+            <!-- 6-Seater Cabin -->
+            <div id="cabin6" class="wafer-car-cabin mb-3 d-none">
+                <div class="row g-2 mb-2 justify-content-between">
+                    <div class="col-5"><button type="button" class="wafer-seat-btn w-100" data-seat="L3" onclick="pickSeat(this)">L3</button></div>
+                    <div class="col-5"><button type="button" class="wafer-seat-btn w-100" data-seat="R2" onclick="pickSeat(this)">R2</button></div>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100" data-seat="L2" onclick="pickSeat(this)">L2</button></div>
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100" data-seat="M1" onclick="pickSeat(this)">M1</button></div>
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100" data-seat="R1" onclick="pickSeat(this)">R1</button></div>
+                </div>
+                <div class="row g-2 mt-3">
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100" data-seat="L1" onclick="pickSeat(this)">L1</button></div>
+                    <div class="col-4"></div>
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100 is-driver" disabled>Driver</button></div>
+                </div>
+            </div>
+
+            <button type="button" onclick="goToStep(3)" class="btn wafer-primary-btn w-100 wafer-tap">
+                Confirm Seat
+            </button>
+        </div>
+    </div>
+
+    <!-- =====================================================
+         STEP 3: ROOM CONFIRMATION (WAY TO GO WAFRIEND!)
+         ===================================================== -->
+    <div id="roomStep3" class="d-none wafer-animate-in">
+        <div class="wafer-peach-header mb-3">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <button type="button" onclick="goToStep(2)" class="btn btn-sm btn-light rounded-circle wafer-tap" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;">
+                    <i class="bi bi-arrow-left"></i>
+                </button>
+                <span class="wafer-status-badge urgent">Step 3 of 3</span>
+            </div>
+
+            <div class="d-flex flex-column gap-1 mb-3 small">
+                <div class="bg-white bg-opacity-75 rounded-3 px-3 py-2 fw-semibold text-truncate" id="sumOrigin"></div>
+                <div class="bg-white bg-opacity-75 rounded-3 px-3 py-2 fw-semibold text-truncate" id="sumDest"></div>
+            </div>
+
+            <h1 class="wafer-page-title mb-0">Way to go Wafriend!</h1>
+            <p class="wafer-page-subtitle mb-0">Ready for matching</p>
+        </div>
+
+        <div class="wafer-glass rounded-4 p-3 d-flex flex-column gap-3">
+            <div class="row g-2 text-center">
+                <div class="col-6">
+                    <div class="wafer-field-label">No. of Passengers</div>
+                    <div class="wafer-sand-input py-2 fw-bold" id="sumPassengers">4</div>
+                </div>
+                <div class="col-6">
+                    <div class="wafer-field-label">Seat chosen</div>
+                    <div class="py-2 rounded-3 fw-bold text-white" style="background: var(--wafer-dark);" id="sumSeat">L2</div>
+                </div>
+            </div>
+
+            <div class="row g-2 text-center">
+                <div class="col-6">
+                    <div class="wafer-field-label">Journey Passcode</div>
+                    <div class="wafer-sand-input py-2 fw-bold" id="sumCode">PXYNH2D12</div>
+                </div>
+                <div class="col-6">
+                    <div class="wafer-field-label">No. of Passenger Luggage</div>
+                    <div class="wafer-sand-input py-2 fw-bold" id="sumLuggage">1</div>
+                </div>
+            </div>
+
+            <div>
+                <div class="wafer-field-label text-center">Co-passenger preference (optional)</div>
+                <div class="wafer-sand-input py-2 text-center fw-semibold" id="sumPref">Same sex as you</div>
+            </div>
+
+            <div>
+                <div class="wafer-field-label">Other comments</div>
+                <div class="wafer-sand-input py-2 small" id="sumNotes">No extra comments</div>
+            </div>
+
+            <button type="submit" class="btn wafer-primary-btn w-100 wafer-tap">
+                Find Wayfriends!
+            </button>
+        </div>
+    </div>
+</form>
+
+@section Scripts {
+    <script>
+        function regenPasscode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 8; i++) code += chars[Math.floor(Math.random() * chars.length)];
+            document.getElementById('passcodeInput').value = code;
+        }
+
+        function pickSeat(btn) {
+            document.querySelectorAll('.wafer-seat-btn').forEach(b => b.classList.remove('is-selected'));
+            btn.classList.add('is-selected');
+            const seat = btn.dataset.seat;
+            document.getElementById('chosenSeatInput').value = seat;
+            document.getElementById('selectedSeatBadge').textContent = seat;
+        }
+
+        function goToStep(step) {
+            document.getElementById('roomStep1').classList.toggle('d-none', step !== 1);
+            document.getElementById('roomStep2').classList.toggle('d-none', step !== 2);
+            document.getElementById('roomStep3').classList.toggle('d-none', step !== 3);
+
+            const tier = document.getElementById('seaterTierSelect').value;
+            if (step === 2) {
+                document.getElementById('cabin4').classList.toggle('d-none', tier === '6');
+                document.getElementById('cabin6').classList.toggle('d-none', tier !== '6');
+                document.getElementById('cabinTitle').textContent = `${tier}-Seater Grab Layout`;
+            }
+
+            if (step === 3) {
+                document.getElementById('sumOrigin').textContent = document.getElementById('originInput').value || 'Current Destination';
+                document.getElementById('sumDest').textContent = document.getElementById('destInput').value || 'Destination Point';
+                document.getElementById('sumPassengers').textContent = tier;
+                document.getElementById('sumSeat').textContent = document.getElementById('chosenSeatInput').value;
+                document.getElementById('sumCode').textContent = document.getElementById('passcodeInput').value;
+                document.getElementById('sumLuggage').textContent = document.getElementById('luggageInput').value || '0';
+                document.getElementById('sumPref').textContent = document.getElementById('prefSelect').value;
+                const notes = document.getElementById('notesInput').value.trim();
+                document.getElementById('sumNotes').textContent = notes || 'No additional comments.';
+            }
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    </script>
+}

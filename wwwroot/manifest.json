@@ -1,0 +1,15 @@
+{
+  "name": "WaFer - Commuter Ride-Splitting",
+  "short_name": "WaFer",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7EBD3",
+  "theme_color": "#521908",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64",
+      "type": "image/x-icon"
+    }
+  ]
+}

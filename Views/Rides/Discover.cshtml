@@ -1,0 +1,158 @@
+@model List<Wafer.Services.RidePartyItem>
+@{
+    ViewData["Title"] = "Find Your Wafriends";
+    var selected = ViewBag.SelectedParty as Wafer.Services.RidePartyItem;
+    var query = ViewBag.SearchQuery as string ?? "";
+}
+
+<div class="wafer-animate-in">
+    <!-- Top Sub-navigation Tabs (Discover / My party / Profile) -->
+    <div class="wafer-subtab-bar mb-3">
+        <a asp-controller="Rides" asp-action="Discover" class="wafer-subtab active">Discover</a>
+        <a asp-controller="Rides" asp-action="MyParty" class="wafer-subtab">My party</a>
+        <a asp-controller="Account" asp-action="Profile" class="wafer-subtab">Profile</a>
+    </div>
+
+    <!-- Header -->
+    <header class="mb-3">
+        <h1 class="wafer-page-title mb-0">Find your wafriends</h1>
+        <p class="wafer-page-subtitle mb-0">A shared ride. A new connection.</p>
+    </header>
+
+    <!-- Search + Host a Party Pill -->
+    <form asp-controller="Rides" asp-action="Discover" method="get"
+          class="wafer-search-pill d-flex align-items-center justify-content-between gap-2 mb-4 py-2 pe-2">
+        <input type="text"
+               name="q"
+               value="@query"
+               class="form-control border-0 bg-transparent shadow-none px-2 py-1 small"
+               placeholder="Where are you going?" />
+        <a asp-controller="Rides" asp-action="Create"
+           class="btn btn-wafer-dark rounded-pill px-3 py-2 small flex-shrink-0 wafer-tap"
+           style="font-size: 0.76rem;">
+            + Host a party
+        </a>
+    </form>
+
+    <!-- Nearby Parties Header -->
+    <div class="d-flex align-items-center justify-content-between mb-2 px-1">
+        <h2 class="h6 fw-bold mb-0">Nearby parties</h2>
+        <span class="small text-muted fw-semibold">@Model.Count available</span>
+    </div>
+
+    <!-- Party Cards List -->
+    <div class="d-flex flex-column gap-2 mb-3">
+        @foreach (var party in Model)
+        {
+            var isSelected = selected != null && selected.Id == party.Id;
+            <button type="button"
+                    class="wafer-party-card wafer-tap @(isSelected ? "is-selected" : "")"
+                    onclick="selectParty(@party.Id, '@party.HostId', '@Html.Raw(party.HostName.Replace("'", "\\'"))', '@party.HostInitials', '@Html.Raw(party.Destination.Replace("'", "\\'"))', '@party.VehicleLabel', '@party.DistanceLabel', '@party.BadgeText', @party.SeatsAvailable, '@party.SplitFare.ToString("0")', @(party.Joined ? "true" : "false"), '@party.Preference', '@Html.Raw(party.Notes.Replace("'", "\\'"))')">
+                <div class="d-flex align-items-center gap-3 min-w-0">
+                    <div class="wafer-avatar-pill">@party.HostInitials</div>
+                    <div class="min-w-0">
+                        <div class="fw-bold small text-truncate">@party.HostName</div>
+                        <div class="text-muted text-truncate" style="font-size: 0.74rem;">
+                            @party.Destination &bull; @party.VehicleLabel
+                        </div>
+                        <div class="wafer-distance-label mt-1">@party.DistanceLabel</div>
+                    </div>
+                </div>
+                <div class="text-end flex-shrink-0">
+                    <span class="wafer-status-badge @(party.IsUrgent ? "urgent" : "upcoming")">
+                        @(party.Joined ? "JOINED" : party.BadgeText)
+                    </span>
+                    <div class="small text-muted mt-1" style="font-size: 0.74rem;">
+                        @party.SeatsAvailable @(party.SeatsAvailable == 1 ? "seat" : "seats")
+                    </div>
+                </div>
+            </button>
+        }
+    </div>
+
+    @if (selected != null)
+    {
+        <!-- Sliding Peach Glass Bottom Drawer (Matches Figma Screen 2) -->
+        <section class="wafer-drawer-sheet" id="partyDrawer">
+            <div class="wafer-sheet-handle"></div>
+
+            <!-- Featured Dark Brown Party Card -->
+            <div class="wafer-featured-brown-card mb-3">
+                <div class="d-flex align-items-start justify-content-between gap-2 mb-3">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="wafer-avatar-pill" id="drawerInitials" style="background: #9B5A32; color: #FFF8EC;">
+                            @selected.HostInitials
+                        </div>
+                        <div>
+                            <div class="fw-bold fs-6" id="drawerHostName">@selected.HostName</div>
+                            <div class="small opacity-75" id="drawerDestination">Destination: @selected.Destination</div>
+                            <div class="small opacity-75" id="drawerVehicle">@selected.VehicleLabel &bull; Est. ₱@selected.SplitFare.ToString("0")/pax</div>
+                        </div>
+                    </div>
+                    <span class="wafer-status-badge urgent" id="drawerBadge">@selected.BadgeText</span>
+                </div>
+
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <div>
+                        <div class="fw-bold" style="font-size: 0.7rem; letter-spacing: 0.04em;" id="drawerDistance">
+                            @selected.DistanceLabel
+                        </div>
+                        <div class="opacity-75" style="font-size: 0.72rem;" id="drawerNote">
+                            @selected.Preference &bull; @selected.Notes
+                        </div>
+                    </div>
+
+                    <form asp-controller="Rides" asp-action="JoinParty" method="post" class="flex-shrink-0">
+                        <input type="hidden" name="id" id="drawerPartyId" value="@selected.Id" />
+                        <button type="submit" id="drawerJoinBtn" class="btn wafer-cream-pill-btn wafer-tap">
+                            @(selected.Joined ? "Joined ✓" : "Join Party")
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Get to know your wafriends! -->
+            <h3 class="h6 fw-bold mb-2 px-1" style="color: var(--wafer-dark);">Get to know your wafriends!</h3>
+            <div class="d-flex flex-column gap-2">
+                @foreach (var party in Model.Take(3))
+                {
+                    var profileId = party.HostId == "dev-user-1" ? "cathy" : party.HostId;
+                    <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="@profileId"
+                       class="wafer-wafriend-mini-row wafer-tap">
+                        <div class="d-flex align-items-center gap-2 min-w-0">
+                            <div class="wafer-avatar-pill" style="width: 34px; height: 34px; font-size: 0.75rem;">
+                                @party.HostInitials
+                            </div>
+                            <div class="min-w-0">
+                                <div class="fw-bold small text-truncate">@party.HostName</div>
+                                <div class="text-muted text-truncate" style="font-size: 0.7rem;">
+                                    Destination: @party.Destination
+                                </div>
+                            </div>
+                        </div>
+                        <span class="wafer-mbti-pill">@party.HostMbti</span>
+                    </a>
+                }
+            </div>
+        </section>
+    }
+</div>
+
+@section Scripts {
+    <script>
+        function selectParty(id, hostId, name, initials, dest, vehicle, dist, badge, seats, splitFare, joined, pref, notes) {
+            document.getElementById('drawerPartyId').value = id;
+            document.getElementById('drawerInitials').textContent = initials;
+            document.getElementById('drawerHostName').textContent = name;
+            document.getElementById('drawerDestination').textContent = 'Destination: ' + dest;
+            document.getElementById('drawerVehicle').textContent = vehicle + ' • Est. ₱' + splitFare + '/pax';
+            document.getElementById('drawerBadge').textContent = joined ? 'JOINED' : badge;
+            document.getElementById('drawerDistance').textContent = dist;
+            document.getElementById('drawerNote').textContent = pref + ' • ' + notes;
+            document.getElementById('drawerJoinBtn').textContent = joined ? 'Joined ✓' : 'Join Party';
+
+            document.querySelectorAll('.wafer-party-card').forEach(c => c.classList.remove('is-selected'));
+            event.currentTarget.classList.add('is-selected');
+        }
+    </script>
+}

@@ -1,4 +1,5 @@
 @model Wafer.Models.ViewModels.LoginViewModel
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment HostEnv
 @{
     ViewData["Title"] = "Log In";
 }
@@ -65,6 +66,16 @@
                     Log in
                 </button>
             </form>
+
+            @if (HostEnv.IsDevelopment())
+            {
+                <form asp-controller="Account" asp-action="AutoLogin" method="post" class="mt-2">
+                    <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
+                    <button type="submit" class="btn btn-outline-secondary w-100 rounded-pill py-2 fw-semibold">
+                        Auto Login (Dev)
+                    </button>
+                </form>
+            }
 
             <div class="text-center mt-3 wafer-card-footer-text">
                 No account yet?

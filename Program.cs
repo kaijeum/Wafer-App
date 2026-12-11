@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Wafer.Data;
 using Wafer.Models;
 using Wafer.Hubs;
+using Wafer.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -22,6 +23,7 @@ builder.Services.AddDefaultIdentity<ApplicationUser>(options => options.SignIn.R
 
 builder.Services.AddControllersWithViews();
 builder.Services.AddSignalR();
+builder.Services.AddSingleton<WaferAppState>();
 
 builder.Services.ConfigureApplicationCookie(o =>
 {
