@@ -1,0 +1,431 @@
+@model Wafer.Services.ActivePartyRoom
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Create Ride Room";
+    var currentLocation = ViewBag.CurrentLocation as string ?? "Anonas St, Sta. Mesa, Manila";
+    var pickupLat = (double)(ViewBag.PickupLat ?? 14.5995);
+    var pickupLng = (double)(ViewBag.PickupLng ?? 121.0114);
+    var destLat = (double)(ViewBag.DestLat ?? 14.6095);
+    var destLng = (double)(ViewBag.DestLng ?? 120.9917);
+    var fare4 = ViewBag.Fare4 as Wafer.Services.GrabFareEstimate;
+}
+
+<form asp-controller="Rides" asp-action="Create" method="post" id="createRoomForm" class="pb-4">
+    <input type="hidden" name="chosenSeat" id="chosenSeatInput" value="L2" />
+    <input type="hidden" name="originLat" id="createOriginLat" value="@pickupLat.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+    <input type="hidden" name="originLng" id="createOriginLng" value="@pickupLng.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+    <input type="hidden" name="destLat" id="createDestLat" value="@destLat.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+    <input type="hidden" name="destLng" id="createDestLng" value="@destLng.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+    <input type="hidden" name="distanceKm" id="createDistanceKm" value="@(fare4?.DistanceKm.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "2.60")" />
+    <input type="hidden" name="durationMins" id="createDurationMins" value="@(fare4?.DurationMinutes ?? 10)" />
+
+    <!-- =====================================================
+         STEP 1: PRIVATE MATCHMAKING (CREATE OWN ROOM)
+         ===================================================== -->
+    <div id="roomStep1" class="wafer-animate-in">
+        <div class="wafer-peach-header mb-3 position-relative" style="z-index: 30;">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <a asp-controller="Home" asp-action="Index" class="btn btn-sm btn-light rounded-circle wafer-tap" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;">
+                    <i class="bi bi-arrow-left"></i>
+                </a>
+                <span class="wafer-status-badge upcoming">Step 1 of 3</span>
+            </div>
+
+            <div class="d-flex flex-column gap-2 mb-3">
+                <div class="position-relative" id="createOriginHost">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="wafer-route-badge is-a">A</span>
+                        <input type="text" name="origin" id="originInput"
+                               value="@currentLocation" autocomplete="off"
+                               class="form-control form-control-sm wafer-sand-input bg-white border-0"
+                               placeholder="Pickup Point" required />
+                    </div>
+                </div>
+                <div class="position-relative" id="createDestHost">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="wafer-route-badge is-b">B</span>
+                        <input type="text" name="destination" id="destInput"
+                               value="@Model.Destination" autocomplete="off"
+                               class="form-control form-control-sm wafer-sand-input bg-white border-0"
+                               placeholder="Destination Point" required />
+                    </div>
+                </div>
+            </div>
+
+            <h1 class="wafer-page-title mb-0">Create own room</h1>
+            <p class="wafer-page-subtitle mb-0">Type an address or drag Pin A / Pin B on the map!</p>
+        </div>
+
+        <!-- Interactive Leaflet Map Picker -->
+        <div class="wafer-leaflet-shell mb-3">
+            <div class="wafer-map-hud-top">
+                <div class="wafer-map-tap-group">
+                    <button type="button" class="wafer-tap-mode active" data-mode="auto">Tap: Menu</button>
+                    <button type="button" class="wafer-tap-mode" data-mode="pickup">Move A</button>
+                    <button type="button" class="wafer-tap-mode" data-mode="dest">Move B</button>
+                </div>
+                <button type="button" id="createFitBtn" class="wafer-hud-btn" title="Fit route">
+                    <i class="bi bi-signpost-split"></i>
+                </button>
+            </div>
+            <div id="createLeafletMap" class="wafer-leaflet-canvas" style="height: 205px;"></div>
+        </div>
+
+        <!-- Live Estimated Grab Fare Banner -->
+        <div class="wafer-fare-card mb-3">
+            <div class="d-flex align-items-center justify-content-between">
+                <div>
+                    <div class="wafer-brand-tag" style="letter-spacing: 0.08em;">ESTIMATED GRAB FARE</div>
+                    <div class="d-flex align-items-baseline gap-2">
+                        <span class="h4 fw-bold mb-0" id="createSplitFare">₱@(fare4?.SplitFare.ToString("0") ?? "34")</span>
+                        <span class="small text-muted">/ pax</span>
+                        <span class="wafer-save-pill" id="createTotalFare">Full Grab ₱@(fare4?.EstimatedTotal.ToString("0") ?? "134")</span>
+                    </div>
+                </div>
+                <div class="text-end small">
+                    <div class="fw-bold" id="createDistBadge">@(fare4?.DistanceKm.ToString("0.0") ?? "2.6") km</div>
+                    <div class="text-muted" style="font-size:0.72rem;" id="createEtaBadge">~@(fare4?.DurationMinutes ?? 10) mins</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="wafer-glass rounded-4 p-3 d-flex flex-column gap-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-6">
+                    <label class="wafer-field-label">No. of Passengers</label>
+                    <select name="seaterTier" id="seaterTierSelect" class="form-select wafer-sand-input py-2">
+                        <option value="4" selected>4 Passengers</option>
+                        <option value="6">6 Passengers</option>
+                    </select>
+                </div>
+                <div class="col-6">
+                    <label class="wafer-field-label">Seat Availability</label>
+                    <button type="button" onclick="goToStep(2)" class="btn btn-wafer-dark w-100 rounded-3 py-2 wafer-tap">
+                        Check
+                    </button>
+                </div>
+            </div>
+
+            <div class="row g-2">
+                <div class="col-6">
+                    <label class="wafer-field-label">Journey Passcode</label>
+                    <div class="input-group">
+                        <input type="text" name="passcode" id="passcodeInput"
+                               value="@Model.Passcode"
+                               class="form-control wafer-sand-input py-2" readonly />
+                        <button type="button" class="btn btn-outline-secondary" onclick="regenPasscode()" title="Regenerate">
+                            <i class="bi bi-arrow-repeat"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <label class="wafer-field-label">No. of Passenger Luggage</label>
+                    <input type="number" name="luggageCount" id="luggageInput" min="0" max="6" value="1"
+                           class="form-control wafer-sand-input py-2" />
+                </div>
+            </div>
+
+            <div>
+                <label class="wafer-field-label">Co-passenger preference (optional)</label>
+                <select name="preference" id="prefSelect" class="form-select wafer-sand-input py-2">
+                    <option value="Anyone">Anyone</option>
+                    <option value="Only Women">Only Women</option>
+                    <option value="Same age as you">Same age as you</option>
+                    <option value="Same sex as you" selected>Same sex as you</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="wafer-field-label">Other comments</label>
+                <textarea name="notes" id="notesInput" rows="3"
+                          class="form-control wafer-sand-input"
+                          placeholder="Add pickup landmarks, music vibes, or luggage notes..."></textarea>
+            </div>
+
+            <button type="button" onclick="goToStep(2)" class="btn wafer-primary-btn w-100 wafer-tap">
+                Generate Room
+            </button>
+        </div>
+    </div>
+
+    <!-- =====================================================
+         STEP 2: SEAT ARRANGEMENT (4-SEATER & 6-SEATER CABIN)
+         ===================================================== -->
+    <div id="roomStep2" class="d-none wafer-animate-in">
+        <div class="wafer-peach-header mb-3">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <button type="button" onclick="goToStep(1)" class="btn btn-sm btn-light rounded-circle wafer-tap" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;">
+                    <i class="bi bi-arrow-left"></i>
+                </button>
+                <span class="wafer-status-badge upcoming">Step 2 of 3</span>
+            </div>
+            <h1 class="wafer-page-title mb-1">Checking for Available Seat</h1>
+            <p class="wafer-page-subtitle mb-0">Choose according to your own comfortability</p>
+        </div>
+
+        <div class="wafer-glass rounded-4 p-3">
+            <div class="d-flex justify-content-between align-items-center mb-3 small">
+                <span class="fw-bold" id="cabinTitle">4-Seater Grab Layout</span>
+                <span class="text-muted">Selected: <strong id="selectedSeatBadge" style="color: var(--wafer-dark);">L2</strong></span>
+            </div>
+
+            <!-- 4-Seater Cabin -->
+            <div id="cabin4" class="wafer-car-cabin mb-3">
+                <div class="row g-2 mb-2">
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100 is-selected" data-seat="L2" onclick="pickSeat(this)">L2</button></div>
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100" data-seat="M1" onclick="pickSeat(this)">M1</button></div>
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100" data-seat="R2" onclick="pickSeat(this)">R2</button></div>
+                </div>
+                <div class="row g-2 mt-3">
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100" data-seat="L1" onclick="pickSeat(this)">L1</button></div>
+                    <div class="col-4"></div>
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100 is-driver" disabled><i class="bi bi-steering-wheel"></i>Driver</button></div>
+                </div>
+            </div>
+
+            <!-- 6-Seater Cabin -->
+            <div id="cabin6" class="wafer-car-cabin mb-3 d-none">
+                <div class="row g-2 mb-2 justify-content-between">
+                    <div class="col-5"><button type="button" class="wafer-seat-btn w-100" data-seat="L3" onclick="pickSeat(this)">L3</button></div>
+                    <div class="col-5"><button type="button" class="wafer-seat-btn w-100" data-seat="R2" onclick="pickSeat(this)">R2</button></div>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100" data-seat="L2" onclick="pickSeat(this)">L2</button></div>
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100" data-seat="M1" onclick="pickSeat(this)">M1</button></div>
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100" data-seat="R1" onclick="pickSeat(this)">R1</button></div>
+                </div>
+                <div class="row g-2 mt-3">
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100" data-seat="L1" onclick="pickSeat(this)">L1</button></div>
+                    <div class="col-4"></div>
+                    <div class="col-4"><button type="button" class="wafer-seat-btn w-100 is-driver" disabled>Driver</button></div>
+                </div>
+            </div>
+
+            <button type="button" onclick="goToStep(3)" class="btn wafer-primary-btn w-100 wafer-tap">
+                Confirm Seat
+            </button>
+        </div>
+    </div>
+
+    <!-- =====================================================
+         STEP 3: ROOM CONFIRMATION (WAY TO GO WAFRIEND!)
+         ===================================================== -->
+    <div id="roomStep3" class="d-none wafer-animate-in">
+        <div class="wafer-peach-header mb-3">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <button type="button" onclick="goToStep(2)" class="btn btn-sm btn-light rounded-circle wafer-tap" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;">
+                    <i class="bi bi-arrow-left"></i>
+                </button>
+                <span class="wafer-status-badge urgent">Step 3 of 3</span>
+            </div>
+
+            <div class="d-flex flex-column gap-1 mb-3 small">
+                <div class="bg-white bg-opacity-75 rounded-3 px-3 py-2 fw-semibold text-truncate" id="sumOrigin"></div>
+                <div class="bg-white bg-opacity-75 rounded-3 px-3 py-2 fw-semibold text-truncate" id="sumDest"></div>
+            </div>
+
+            <h1 class="wafer-page-title mb-0">Way to go Wafriend!</h1>
+            <p class="wafer-page-subtitle mb-0">Ready for matching</p>
+        </div>
+
+        <div class="wafer-glass rounded-4 p-3 d-flex flex-column gap-3">
+            <div class="wafer-fare-card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="wafer-brand-tag" style="letter-spacing:0.08em;">GRAB FARE ESTIMATE</div>
+                        <div class="h4 fw-bold mb-0" id="sumSplitFare">₱34 / pax</div>
+                    </div>
+                    <div class="text-end small">
+                        <div class="fw-bold" id="sumTotalFare">Full Grab ₱134</div>
+                        <div class="text-muted" id="sumTripInfo" style="font-size:0.72rem;">2.6 km • ~10 mins</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-2 text-center">
+                <div class="col-6">
+                    <div class="wafer-field-label">No. of Passengers</div>
+                    <div class="wafer-sand-input py-2 fw-bold" id="sumPassengers">4</div>
+                </div>
+                <div class="col-6">
+                    <div class="wafer-field-label">Seat chosen</div>
+                    <div class="py-2 rounded-3 fw-bold text-white" style="background: var(--wafer-dark);" id="sumSeat">L2</div>
+                </div>
+            </div>
+
+            <div class="row g-2 text-center">
+                <div class="col-6">
+                    <div class="wafer-field-label">Journey Passcode</div>
+                    <div class="wafer-sand-input py-2 fw-bold" id="sumCode">PXYNH2D12</div>
+                </div>
+                <div class="col-6">
+                    <div class="wafer-field-label">No. of Passenger Luggage</div>
+                    <div class="wafer-sand-input py-2 fw-bold" id="sumLuggage">1</div>
+                </div>
+            </div>
+
+            <div>
+                <div class="wafer-field-label text-center">Co-passenger preference (optional)</div>
+                <div class="wafer-sand-input py-2 text-center fw-semibold" id="sumPref">Same sex as you</div>
+            </div>
+
+            <div>
+                <div class="wafer-field-label">Other comments</div>
+                <div class="wafer-sand-input py-2 small" id="sumNotes">No extra comments</div>
+            </div>
+
+            <button type="submit" class="btn wafer-primary-btn w-100 wafer-tap">
+                Find Wayfriends!
+            </button>
+        </div>
+    </div>
+</form>
+
+@section Scripts {
+    <script>
+        let createLatestRoute = null;
+        let createMapMgr = null;
+
+        function regenPasscode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 8; i++) code += chars[Math.floor(Math.random() * chars.length)];
+            document.getElementById('passcodeInput').value = code;
+        }
+
+        function pickSeat(btn) {
+            document.querySelectorAll('.wafer-seat-btn').forEach(b => b.classList.remove('is-selected'));
+            btn.classList.add('is-selected');
+            const seat = btn.dataset.seat;
+            document.getElementById('chosenSeatInput').value = seat;
+            document.getElementById('selectedSeatBadge').textContent = seat;
+        }
+
+        function updateCreateFareBanner(routeInfo) {
+            if (!routeInfo) return;
+            createLatestRoute = routeInfo;
+            const tier = Number(document.getElementById('seaterTierSelect').value);
+            const f = tier === 6 ? routeInfo.fare6 : routeInfo.fare4;
+            if (!f) return;
+
+            document.getElementById('createDistanceKm').value = f.distanceKm;
+            document.getElementById('createDurationMins').value = f.durationMinutes;
+            document.getElementById('createSplitFare').textContent = `₱${Math.round(f.splitFare)}`;
+            document.getElementById('createTotalFare').textContent = `Full Grab ₱${Math.round(f.estimatedTotal)}`;
+            document.getElementById('createDistBadge').textContent = `${f.distanceKm.toFixed(1)} km`;
+            document.getElementById('createEtaBadge').textContent = `~${f.durationMinutes} mins`;
+        }
+
+        function goToStep(step) {
+            document.getElementById('roomStep1').classList.toggle('d-none', step !== 1);
+            document.getElementById('roomStep2').classList.toggle('d-none', step !== 2);
+            document.getElementById('roomStep3').classList.toggle('d-none', step !== 3);
+
+            const tier = document.getElementById('seaterTierSelect').value;
+            if (step === 1 && createMapMgr) {
+                createMapMgr.invalidateSize();
+            }
+            if (step === 2) {
+                document.getElementById('cabin4').classList.toggle('d-none', tier === '6');
+                document.getElementById('cabin6').classList.toggle('d-none', tier !== '6');
+                document.getElementById('cabinTitle').textContent = `${tier}-Seater Grab Layout`;
+            }
+
+            if (step === 3) {
+                document.getElementById('sumOrigin').textContent = document.getElementById('originInput').value || 'Pickup Point';
+                document.getElementById('sumDest').textContent = document.getElementById('destInput').value || 'Destination Point';
+                document.getElementById('sumPassengers').textContent = tier;
+                document.getElementById('sumSeat').textContent = document.getElementById('chosenSeatInput').value;
+                document.getElementById('sumCode').textContent = document.getElementById('passcodeInput').value;
+                document.getElementById('sumLuggage').textContent = document.getElementById('luggageInput').value || '0';
+                document.getElementById('sumPref').textContent = document.getElementById('prefSelect').value;
+                const notes = document.getElementById('notesInput').value.trim();
+                document.getElementById('sumNotes').textContent = notes || 'No additional comments.';
+
+                if (createLatestRoute) {
+                    const f = Number(tier) === 6 ? createLatestRoute.fare6 : createLatestRoute.fare4;
+                    if (f) {
+                        document.getElementById('sumSplitFare').textContent = `₱${Math.round(f.splitFare)} / pax`;
+                        document.getElementById('sumTotalFare').textContent = `Full Grab ₱${Math.round(f.estimatedTotal)}`;
+                        document.getElementById('sumTripInfo').textContent = `${f.distanceKm.toFixed(1)} km • ~${f.durationMinutes} mins`;
+                    }
+                }
+            }
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const originInput = document.getElementById('originInput');
+            const destInput = document.getElementById('destInput');
+
+            createMapMgr = WaferMapManager.create({
+                container: '#createLeafletMap',
+                pickupLat: @pickupLat.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                pickupLng: @pickupLng.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                pickupLabel: @Html.Raw(JsonSerializer.Serialize(currentLocation)),
+                destLat: @destLat.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                destLng: @destLng.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                destLabel: @Html.Raw(JsonSerializer.Serialize(Model.Destination)),
+                radiusKm: 1.8,
+                onPickupTextChange(p) {
+                    originInput.value = p.label;
+                    document.getElementById('createOriginLat').value = p.lat;
+                    document.getElementById('createOriginLng').value = p.lng;
+                },
+                onDestTextChange(d) {
+                    destInput.value = d.label;
+                    document.getElementById('createDestLat').value = d.lat;
+                    document.getElementById('createDestLng').value = d.lng;
+                },
+                onRouteUpdated(info) {
+                    updateCreateFareBanner(info);
+                }
+            });
+
+            WaferAutocomplete.attach({
+                input: originInput,
+                latInput: '#createOriginLat',
+                lonInput: '#createOriginLng',
+                dropdownHost: '#createOriginHost',
+                showGps: true,
+                getBiasCoords: () => ({
+                    lat: Number(document.getElementById('createOriginLat').value),
+                    lon: Number(document.getElementById('createOriginLng').value)
+                }),
+                onSelect: (place) => {
+                    createMapMgr.setPoint('pickup', place.lat, place.lon, place.fullAddress || place.name, true);
+                }
+            });
+
+            WaferAutocomplete.attach({
+                input: destInput,
+                latInput: '#createDestLat',
+                lonInput: '#createDestLng',
+                dropdownHost: '#createDestHost',
+                showGps: false,
+                getBiasCoords: () => ({
+                    lat: Number(document.getElementById('createOriginLat').value),
+                    lon: Number(document.getElementById('createOriginLng').value)
+                }),
+                onSelect: (place) => {
+                    createMapMgr.setPoint('dest', place.lat, place.lon, place.fullAddress || place.name, true);
+                }
+            });
+
+            document.getElementById('seaterTierSelect').addEventListener('change', () => {
+                updateCreateFareBanner(createLatestRoute);
+            });
+
+            document.querySelectorAll('.wafer-tap-mode').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.wafer-tap-mode').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    createMapMgr.setTapMode(btn.dataset.mode);
+                });
+            });
+
+            document.getElementById('createFitBtn').addEventListener('click', () => createMapMgr.fitRoute());
+        });
+    </script>
+}

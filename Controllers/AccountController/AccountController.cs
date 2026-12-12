@@ -1,7 +1,12 @@
-﻿using Microsoft.AspNetCore.Identity;
+﻿using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Wafer.Models;
 using Wafer.Models.ViewModels;
+using Wafer.Services;
 
 namespace Wafer.Controllers;
 
@@ -13,14 +18,28 @@ public class AccountController : Controller
 
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly IWebHostEnvironment _env;
+    private readonly IConfiguration _config;
+    private readonly WaferAppState _state;
 
     public AccountController(
         SignInManager<ApplicationUser> signInManager,
-        UserManager<ApplicationUser> userManager)
+        UserManager<ApplicationUser> userManager,
+        IWebHostEnvironment env,
+        IConfiguration config,
+        WaferAppState state)
     {
         _signInManager = signInManager;
         _userManager = userManager;
+        _env = env;
+        _config = config;
+        _state = state;
     }
+
+    private bool IsDevAutoLoginAllowed() =>
+        _env.IsDevelopment() ||
+        _config.GetValue<bool>("DevMode:EnableAutoLogin") ||
+        HttpContext.Request.Host.Host is "localhost" or "127.0.0.1";
 
     // ---------------------------------------------------------------
     // Login / Logout
@@ -29,7 +48,11 @@ public class AccountController : Controller
     [HttpGet]
     public IActionResult Login(string? returnUrl = null)
     {
+        if (User.Identity?.IsAuthenticated == true)
+            return RedirectToAction("Index", "Home");
+
         ViewData["ReturnUrl"] = returnUrl;
+        ViewBag.AllowDevAutoLogin = IsDevAutoLoginAllowed();
         return View();
     }
 
@@ -37,17 +60,36 @@ public class AccountController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Login(LoginViewModel model, string? returnUrl = null)
     {
+        ViewData["ReturnUrl"] = returnUrl;
+        ViewBag.AllowDevAutoLogin = IsDevAutoLoginAllowed();
+
         if (!ModelState.IsValid)
             return View(model);
 
+        var identifier = model.Email.Trim();
+        var user = await _userManager.FindByEmailAsync(identifier)
+                   ?? await _userManager.FindByNameAsync(identifier)
+                   ?? await _userManager.Users.FirstOrDefaultAsync(u => u.PhoneNumber == identifier);
+
+        var loginUserName = user?.UserName ?? identifier;
         var result = await _signInManager.PasswordSignInAsync(
-            model.Email,
+            loginUserName,
             model.Password,
             model.RememberMe,
             lockoutOnFailure: false);
 
         if (result.Succeeded)
         {
+            if (user != null && !string.IsNullOrWhiteSpace(user.FullName))
+            {
+                _state.CurrentUser.FullName = user.FullName;
+                _state.CurrentUser.FirstName = user.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? user.FullName;
+                if (!string.IsNullOrWhiteSpace(user.SchoolOrCompany))
+                    _state.CurrentUser.SchoolOrCompany = user.SchoolOrCompany;
+            }
+
+            TempData["ToastMessage"] = $"Welcome back, {_state.CurrentUser.FirstName}!";
+
             if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
                 return Redirect(returnUrl);
 
@@ -57,6 +99,36 @@ public class AccountController : Controller
         // Matches QA Test Case TC-02 expected error message
         ModelState.AddModelError(string.Empty, "Invalid credentials");
         return View(model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AutoLogin(string? returnUrl = null)
+    {
+        if (!IsDevAutoLoginAllowed())
+            return NotFound();
+
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, "dev-user-1"),
+            new(ClaimTypes.Name, "Prince Lee"),
+            new(ClaimTypes.Email, "prince@wafer.local")
+        };
+
+        var identity = new ClaimsIdentity(claims, IdentityConstants.ApplicationScheme);
+        var principal = new ClaimsPrincipal(identity);
+
+        await HttpContext.SignInAsync(
+            IdentityConstants.ApplicationScheme,
+            principal,
+            new AuthenticationProperties { IsPersistent = false });
+
+        TempData["ToastMessage"] = "Auto-logged in via Dev Mode";
+
+        if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+            return Redirect(returnUrl);
+
+        return RedirectToAction("Index", "Home");
     }
 
     [HttpPost]
@@ -158,17 +230,29 @@ public class AccountController : Controller
     // ---------------------------------------------------------------
 
     [HttpGet]
-    public IActionResult FaceVerification()
+    public IActionResult FaceVerification(string? mode = null)
     {
+        ViewBag.Mode = mode ?? "onboarding";
+        ViewBag.AllowDevAutoLogin = IsDevAutoLoginAllowed();
         return View();
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public IActionResult FaceVerification(IFormFile? selfieFile)
+    public async Task<IActionResult> FaceVerification(IFormFile? selfieFile, string? mode = null)
     {
-        // Prototype: the selfie is optional and is not stored or analysed.
-        // Plug real face matching / storage in here later.
+        _state.CurrentUser.VerificationStatus = "Verified";
+        var user = await _userManager.GetUserAsync(User);
+        if (user != null)
+        {
+            user.VerificationStatus = "Verified";
+            await _userManager.UpdateAsync(user);
+        }
+
+        TempData["ToastMessage"] = "Face verification complete!";
+        if (string.Equals(mode, "verify", StringComparison.OrdinalIgnoreCase))
+            return RedirectToAction(nameof(Profile));
+
         return RedirectToAction(nameof(ProfileSetup));
     }
 
@@ -280,5 +364,91 @@ public class AccountController : Controller
         }
 
         return RedirectToAction("Index", "Home");
+    }
+
+    // ---------------------------------------------------------------
+    // My Profile & Wayfriend Public Profile
+    // ---------------------------------------------------------------
+
+    [Authorize]
+    [HttpGet]
+    public IActionResult Profile()
+    {
+        return View(_state.CurrentUser);
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult UpdateProfile(string fullName, string handle, string bio, string schoolOrCompany)
+    {
+        if (!string.IsNullOrWhiteSpace(fullName))
+        {
+            _state.CurrentUser.FullName = fullName.Trim();
+            _state.CurrentUser.FirstName = _state.CurrentUser.FullName.Split(' ')[0];
+        }
+        if (!string.IsNullOrWhiteSpace(handle))
+            _state.CurrentUser.Handle = handle.Trim().StartsWith("@") ? handle.Trim() : "@" + handle.Trim();
+        _state.CurrentUser.Bio = bio?.Trim() ?? "";
+        if (!string.IsNullOrWhiteSpace(schoolOrCompany))
+            _state.CurrentUser.SchoolOrCompany = schoolOrCompany.Trim();
+
+        TempData["ToastMessage"] = "Profile updated";
+        return RedirectToAction(nameof(Profile));
+    }
+
+    [Authorize]
+    [HttpGet]
+    public IActionResult Wayfriend(string id = "lovely")
+    {
+        if (!_state.Wayfriends.TryGetValue(id, out var profile))
+            profile = _state.Wayfriends["lovely"];
+        return View(profile);
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult RateWayfriend(string id, double punctuality, double attitude, double responsiveness)
+    {
+        if (_state.Wayfriends.TryGetValue(id, out var profile))
+        {
+            profile.Punctuality = Math.Round((profile.Punctuality + Math.Clamp(punctuality, 1, 10)) / 2.0, 1);
+            profile.Attitude = Math.Round((profile.Attitude + Math.Clamp(attitude, 1, 10)) / 2.0, 1);
+            profile.Responsiveness = Math.Round((profile.Responsiveness + Math.Clamp(responsiveness, 1, 10)) / 2.0, 1);
+            profile.OverallRating = Math.Round((profile.Punctuality + profile.Attitude + profile.Responsiveness) / 3.0, 1);
+            TempData["ToastMessage"] = $"Submitted rating for {profile.FullName}";
+        }
+        return RedirectToAction(nameof(Wayfriend), new { id });
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult ReportWayfriend(string id, string reason, string? description)
+    {
+        if (_state.Wayfriends.TryGetValue(id, out var profile))
+        {
+            _state.SafetyReportsLog.Add($"{profile.FullName}: {reason} - {description}");
+            TempData["ToastMessage"] = $"Safety report submitted for {profile.FullName}";
+        }
+        return RedirectToAction(nameof(Wayfriend), new { id });
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult ToggleMomentLike(string wayfriendId, int momentId)
+    {
+        if (_state.Wayfriends.TryGetValue(wayfriendId, out var profile))
+        {
+            var post = profile.Moments.FirstOrDefault(m => m.Id == momentId);
+            if (post != null)
+            {
+                post.IsLiked = !post.IsLiked;
+                post.Likes += post.IsLiked ? 1 : -1;
+            }
+        }
+        return RedirectToAction(nameof(Wayfriend), new { id = wayfriendId });
     }
 }

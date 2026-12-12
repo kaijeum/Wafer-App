@@ -1,0 +1,299 @@
+@model Wafer.Services.ActivePartyRoom
+@using System.Text.Json
+@{
+    ViewData["Title"] = "My Party";
+    var pins = ViewBag.NearbyPins as List<Wafer.Services.RidePartyItem> ?? new List<Wafer.Services.RidePartyItem>();
+    var radiusKm = (double)(ViewBag.RadiusKm ?? 1.8);
+    var fare = ViewBag.FareEstimate as Wafer.Services.GrabFareEstimate;
+
+    var pinsJson = JsonSerializer.Serialize(pins.Select(p => new
+    {
+        id = p.Id,
+        hostId = p.HostId,
+        hostName = p.HostName,
+        hostInitials = p.HostInitials,
+        originLat = p.OriginLat,
+        originLng = p.OriginLng,
+        destination = p.Destination,
+        splitFare = p.SplitFare,
+        joined = p.Joined
+    }));
+}
+
+<div class="wafer-animate-in pb-3">
+    <!-- Sub-tabs (Discover / My party / Profile) -->
+    <div class="wafer-subtab-bar mb-3">
+        <a asp-controller="Rides" asp-action="Discover" class="wafer-subtab">Discover</a>
+        <a asp-controller="Rides" asp-action="MyParty" class="wafer-subtab active">My party</a>
+        <a asp-controller="Account" asp-action="Profile" class="wafer-subtab">Profile</a>
+    </div>
+
+    <header class="mb-3">
+        <h1 class="wafer-page-title mb-0">Your next shared ride</h1>
+        <p class="wafer-page-subtitle mb-0">Live route tracker, editable pins &amp; Grab fare split.</p>
+    </header>
+
+    <!-- Editable Route A -> B Glass Card with Location Autocomplete -->
+    <div class="wafer-glass rounded-4 p-3 mb-3 wafer-animate-in wafer-delay-1 position-relative" style="z-index: 30;">
+        <div class="d-flex flex-column gap-2 mb-2">
+            <div class="position-relative" id="mpOriginHost">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="wafer-route-badge is-a">A</span>
+                    <input type="text" id="mpOriginInput" value="@Model.Origin" autocomplete="off"
+                           class="form-control form-control-sm wafer-sand-input py-2 small fw-semibold"
+                           placeholder="Edit pickup location..." />
+                </div>
+            </div>
+            <div class="position-relative" id="mpDestHost">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="wafer-route-badge is-b">B</span>
+                    <input type="text" id="mpDestInput" value="@Model.Destination" autocomplete="off"
+                           class="form-control form-control-sm wafer-sand-input py-2 small fw-semibold"
+                           placeholder="Edit destination..." />
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2 pt-2 border-top small"
+             style="border-color: var(--glass-hairline) !important;">
+            <span class="text-muted">Seat <strong>@Model.ChosenSeat</strong> &bull; @Model.SeaterTier-Seater &bull; Code <strong>@Model.Passcode</strong></span>
+            <span class="fw-bold" id="mpFareBadge" style="color: var(--wafer-accent);">
+                Est. ₱@((fare?.SplitFare ?? Model.SplitFare).ToString("0"))/pax (Grab ₱@((fare?.EstimatedTotal ?? Model.EstimatedFare).ToString("0")))
+            </span>
+        </div>
+    </div>
+
+    <!-- Real Interactive Leaflet.js Map (Replaces Dummy SVG Map) -->
+    <div class="wafer-leaflet-shell mb-4 wafer-animate-in wafer-delay-2" id="mpMapShell">
+        <div class="wafer-map-hud-top">
+            <div class="wafer-map-tap-group">
+                <button type="button" class="wafer-tap-mode active" data-mode="auto">Tap: Menu</button>
+                <button type="button" class="wafer-tap-mode" data-mode="pickup">Move A</button>
+                <button type="button" class="wafer-tap-mode" data-mode="dest">Move B</button>
+            </div>
+            <div class="d-flex gap-1">
+                <select id="mpLayerSelect" class="wafer-map-layer-select" aria-label="Map layer">
+                    <option value="street">Street</option>
+                    <option value="osm">OSM</option>
+                    <option value="satellite">Satellite</option>
+                    <option value="night">Night</option>
+                </select>
+                <button type="button" id="mpExpandBtn" class="wafer-hud-btn" title="Expand map">
+                    <i class="bi bi-arrows-fullscreen"></i>
+                </button>
+            </div>
+        </div>
+
+        <div id="myPartyLeafletMap" class="wafer-leaflet-canvas" style="height: 265px;"></div>
+
+        <div class="wafer-map-hud-bottom">
+            <div class="d-flex flex-wrap gap-1">
+                <button type="button" class="wafer-tracker-chip active" data-tracker="wayfriends">
+                    <i class="bi bi-people-fill me-1"></i>Wafriends
+                </button>
+                <button type="button" class="wafer-tracker-chip active" data-tracker="car">
+                    <i class="bi bi-car-front-fill me-1"></i>GrabCar
+                </button>
+                <button type="button" class="wafer-tracker-chip active" data-tracker="transit">
+                    <i class="bi bi-train-front-fill me-1"></i>Hubs
+                </button>
+            </div>
+            <div class="d-flex gap-1">
+                <button type="button" id="mpZoomInBtn" class="wafer-hud-btn"><i class="bi bi-plus-lg"></i></button>
+                <button type="button" id="mpZoomOutBtn" class="wafer-hud-btn"><i class="bi bi-dash-lg"></i></button>
+                <button type="button" id="mpFitBtn" class="wafer-hud-btn" title="Fit route"><i class="bi bi-signpost-split"></i></button>
+                <button type="button" id="mpLocateBtn" class="wafer-hud-btn is-accent" title="Locate me"><i class="bi bi-crosshair"></i></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Finding your wafriends! Requests Section -->
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-3 wafer-animate-in wafer-delay-3">
+        <div>
+            <h2 class="h6 fw-bold mb-0">Finding your wafriends!</h2>
+            <p class="text-muted mb-0" style="font-size: 0.74rem;">Review requests for your party</p>
+        </div>
+        <button type="button"
+                class="btn btn-sm rounded-pill px-3 fw-semibold wafer-tap"
+                style="background: var(--wafer-peach); color: var(--wafer-dark); font-size: 0.74rem;"
+                data-bs-toggle="modal"
+                data-bs-target="#partySettingsModal">
+            Change party settings
+        </button>
+    </div>
+
+    <div class="d-flex flex-column gap-2 wafer-animate-in wafer-delay-4">
+        @foreach (var req in Model.Requests)
+        {
+            <div class="wafer-glass rounded-4 p-2 px-3 d-flex align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <div class="wafer-avatar-pill" style="width: 40px; height: 40px; font-size: 0.82rem;">@req.Initials</div>
+                    <div class="min-w-0">
+                        <div class="fw-bold small text-truncate">@req.Name</div>
+                        <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="@req.UserId"
+                           class="text-muted text-decoration-none" style="font-size: 0.72rem;">
+                            View Profile &bull; @req.Mbti
+                        </a>
+                    </div>
+                </div>
+
+                @if (req.Status == "Pending")
+                {
+                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                        <form asp-controller="Rides" asp-action="HandleRequest" method="post">
+                            <input type="hidden" name="requestId" value="@req.Id" />
+                            <input type="hidden" name="decision" value="Accept" />
+                            <button type="submit" class="btn btn-wafer-dark btn-sm rounded-pill px-3 wafer-tap" style="font-size: 0.72rem;">
+                                Accept
+                            </button>
+                        </form>
+                        <form asp-controller="Rides" asp-action="HandleRequest" method="post">
+                            <input type="hidden" name="requestId" value="@req.Id" />
+                            <input type="hidden" name="decision" value="Reject" />
+                            <button type="submit" class="btn btn-sm rounded-pill px-3 wafer-tap"
+                                    style="background: var(--wafer-cream); color: var(--wafer-dark); font-size: 0.72rem; font-weight: 600;">
+                                Reject
+                            </button>
+                        </form>
+                    </div>
+                }
+                else
+                {
+                    <span class="wafer-status-badge @(req.Status == "Accepted" ? "urgent" : "upcoming")">
+                        @req.Status
+                    </span>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Party Settings Modal -->
+<div class="modal fade" id="partySettingsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+            <form asp-controller="Rides" asp-action="UpdatePartySettings" method="post">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold">Party Settings</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body d-flex flex-column gap-3">
+                    <div>
+                        <label class="wafer-field-label">Seater Tier</label>
+                        <select name="maxPassengers" class="form-select wafer-sand-input">
+                            <option value="4" selected="@(Model.SeaterTier == 4)">4-Seater Grab</option>
+                            <option value="6" selected="@(Model.SeaterTier == 6)">6-Seater Grab</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">Co-passenger Preference</label>
+                        <select name="preference" class="form-select wafer-sand-input">
+                            <option value="Anyone">Anyone</option>
+                            <option value="Only Women">Only Women</option>
+                            <option value="Same age as you">Same age as you</option>
+                            <option value="Same sex as you" selected>Same sex as you</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">Party Notes</label>
+                        <textarea name="notes" rows="2" class="form-control wafer-sand-input">@Model.Notes</textarea>
+                    </div>
+                    <button type="submit" class="btn wafer-primary-btn w-100 wafer-tap">Save Settings</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const originInput = document.getElementById('mpOriginInput');
+            const destInput = document.getElementById('mpDestInput');
+            const seaterTier = @Model.SeaterTier;
+            const pinsData = @Html.Raw(pinsJson);
+
+            const mapMgr = WaferMapManager.create({
+                container: '#myPartyLeafletMap',
+                pickupLat: @Model.OriginLat.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                pickupLng: @Model.OriginLng.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                pickupLabel: @Html.Raw(JsonSerializer.Serialize(Model.Origin)),
+                destLat: @Model.DestLat.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                destLng: @Model.DestLng.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                destLabel: @Html.Raw(JsonSerializer.Serialize(Model.Destination)),
+                radiusKm: @radiusKm.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture),
+                seaterTier,
+                parties: pinsData,
+                onPickupTextChange(p) {
+                    originInput.value = p.label;
+                },
+                onDestTextChange(d) {
+                    destInput.value = d.label;
+                },
+                onRouteUpdated(info) {
+                    const f = seaterTier === 6 ? info.fare6 : info.fare4;
+                    if (f) {
+                        document.getElementById('mpFareBadge').textContent =
+                            `Est. ₱${Math.round(f.splitFare)}/pax (Grab ₱${Math.round(f.estimatedTotal)}) • ${f.distanceKm.toFixed(1)} km`;
+                    }
+                    fetch('/Rides/UpdateRoute', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            pickup: originInput.value,
+                            pickupLat: info.pickup.lat,
+                            pickupLng: info.pickup.lng,
+                            destination: destInput.value,
+                            destLat: info.dest.lat,
+                            destLng: info.dest.lng,
+                            radiusKm: info.radiusKm,
+                            distanceKm: info.distanceKm,
+                            durationMinutes: info.durationMinutes
+                        })
+                    }).catch(() => {});
+                }
+            });
+
+            WaferAutocomplete.attach({
+                input: originInput,
+                dropdownHost: '#mpOriginHost',
+                showGps: true,
+                getBiasCoords: () => ({ lat: mapMgr.state.pickup.lat, lon: mapMgr.state.pickup.lng }),
+                onSelect: (place) => mapMgr.setPoint('pickup', place.lat, place.lon, place.fullAddress || place.name, true)
+            });
+
+            WaferAutocomplete.attach({
+                input: destInput,
+                dropdownHost: '#mpDestHost',
+                showGps: false,
+                getBiasCoords: () => ({ lat: mapMgr.state.pickup.lat, lon: mapMgr.state.pickup.lng }),
+                onSelect: (place) => mapMgr.setPoint('dest', place.lat, place.lon, place.fullAddress || place.name, true)
+            });
+
+            document.querySelectorAll('.wafer-tap-mode').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.wafer-tap-mode').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    mapMgr.setTapMode(btn.dataset.mode);
+                });
+            });
+
+            document.getElementById('mpLayerSelect').addEventListener('change', e => mapMgr.setTileLayer(e.target.value));
+            document.querySelectorAll('.wafer-tracker-chip').forEach(btn => {
+                btn.addEventListener('click', () => btn.classList.toggle('active', mapMgr.toggleTracker(btn.dataset.tracker)));
+            });
+
+            document.getElementById('mpZoomInBtn').addEventListener('click', () => mapMgr.zoomIn());
+            document.getElementById('mpZoomOutBtn').addEventListener('click', () => mapMgr.zoomOut());
+            document.getElementById('mpFitBtn').addEventListener('click', () => mapMgr.fitRoute());
+            document.getElementById('mpLocateBtn').addEventListener('click', () => mapMgr.locateUser());
+            document.getElementById('mpExpandBtn').addEventListener('click', () => {
+                const shell = document.getElementById('mpMapShell');
+                const canvas = document.getElementById('myPartyLeafletMap');
+                const expanded = shell.classList.toggle('is-expanded');
+                canvas.style.height = expanded ? '62dvh' : '265px';
+                mapMgr.invalidateSize();
+            });
+        })();
+    </script>
+}

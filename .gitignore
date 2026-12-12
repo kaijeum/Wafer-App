@@ -482,3 +482,8 @@ $RECYCLE.BIN/
 *.swp
 
 appsettings.Development.json
+
+# Local SQLite dev database
+app.db
+app.db-shm
+app.db-wal

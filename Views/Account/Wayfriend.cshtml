@@ -1,0 +1,188 @@
+@model Wafer.Services.WayfriendPublicProfile
+@{
+    ViewData["Title"] = Model.FullName;
+}
+
+<div class="wafer-animate-in pb-3">
+    <!-- Top Header Card (Figma Screen 6 Left) -->
+    <div class="d-flex align-items-center gap-3 mb-3">
+        <div class="wafer-avatar-pill" style="width: 72px; height: 72px; font-size: 1.4rem; background: linear-gradient(135deg, #CA7B42, #521908); color: #FFF8EC;">
+            @Model.Initials
+        </div>
+        <div class="min-w-0 flex-grow-1">
+            <h1 class="h4 fw-bold mb-0">@Model.FullName</h1>
+            <div class="small text-muted">@Model.Handle</div>
+            <div class="small text-muted mb-2">@Model.Bio</div>
+            <div class="d-flex gap-2">
+                <a asp-controller="Messages" asp-action="Chat" asp-route-id="lovely-group"
+                   class="btn btn-wafer-dark btn-sm rounded-pill px-4 wafer-tap">
+                    Message
+                </a>
+                <button type="button"
+                        class="btn btn-sm rounded-pill px-4 fw-semibold wafer-tap"
+                        style="background: var(--wafer-sand); color: var(--wafer-dark);"
+                        data-bs-toggle="modal"
+                        data-bs-target="#reportModal">
+                    Report
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Details Card -->
+    <section class="wafer-glass rounded-4 p-3 mb-3 wafer-animate-in wafer-delay-1">
+        <h2 class="h6 fw-bold mb-1" style="border-left: 3px solid var(--wafer-brown); padding-left: 8px;">Details</h2>
+        <div class="small text-muted mb-2">@Model.AccountAge</div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <span class="wafer-chip">@Model.Zodiac</span>
+            <span class="wafer-chip">@Model.Mbti</span>
+            <span class="small text-muted">@Model.SchoolOrCompany</span>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mb-2">
+            @foreach (var tag in Model.Interests)
+            {
+                <span class="wafer-chip">@tag</span>
+            }
+        </div>
+        <div class="small text-muted" style="font-size: 0.74rem;">@Model.Location</div>
+    </section>
+
+    <!-- Ratings Card -->
+    <section class="wafer-glass rounded-4 p-3 mb-3 wafer-animate-in wafer-delay-2">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+            <h2 class="h6 fw-bold mb-0">Ratings</h2>
+            <span class="h5 fw-bold mb-0">@Model.OverallRating.ToString("0.0")/10</span>
+        </div>
+        <div class="wafer-rating-track mb-3">
+            <div class="wafer-rating-fill" style="width: @((Model.OverallRating * 10).ToString("0"))%;"></div>
+        </div>
+
+        <div class="row g-2 text-center mb-2">
+            <div class="col-4">
+                <div class="text-muted" style="font-size: 0.68rem;">Punctuality</div>
+                <div class="fw-bold small">@Model.Punctuality.ToString("0.0")/10</div>
+                <div class="wafer-rating-track mt-1"><div class="wafer-rating-fill" style="width: @((Model.Punctuality * 10).ToString("0"))%;"></div></div>
+            </div>
+            <div class="col-4">
+                <div class="text-muted" style="font-size: 0.68rem;">Attitude</div>
+                <div class="fw-bold small">@Model.Attitude.ToString("0.0")/10</div>
+                <div class="wafer-rating-track mt-1"><div class="wafer-rating-fill" style="width: @((Model.Attitude * 10).ToString("0"))%;"></div></div>
+            </div>
+            <div class="col-4">
+                <div class="text-muted" style="font-size: 0.68rem;">Responsiveness</div>
+                <div class="fw-bold small">@Model.Responsiveness.ToString("0.0")/10</div>
+                <div class="wafer-rating-track mt-1"><div class="wafer-rating-fill" style="width: @((Model.Responsiveness * 10).ToString("0"))%;"></div></div>
+            </div>
+        </div>
+
+        <div class="text-end">
+            <button type="button"
+                    class="btn btn-wafer-dark btn-sm rounded-pill px-3 wafer-tap"
+                    style="font-size: 0.72rem;"
+                    data-bs-toggle="modal"
+                    data-bs-target="#rateModal">
+                Rate &nbsp;|&nbsp; +
+            </button>
+        </div>
+    </section>
+
+    <!-- Moments Feed -->
+    <h2 class="h6 fw-bold mb-2 px-1">Moments</h2>
+    <div class="d-flex flex-column gap-2 wafer-animate-in wafer-delay-3">
+        @if (!Model.Moments.Any())
+        {
+            <div class="wafer-glass rounded-4 p-3 small text-muted text-center">
+                No moments shared yet.
+            </div>
+        }
+        else
+        {
+            @foreach (var post in Model.Moments)
+            {
+                <div class="wafer-glass rounded-4 p-3">
+                    <div class="d-flex gap-3">
+                        <div class="wafer-avatar-pill rounded-3 flex-shrink-0" style="width: 54px; height: 54px; font-size: 1.5rem;">
+                            @post.AccentEmoji
+                        </div>
+                        <div class="min-w-0 flex-grow-1">
+                            <div class="fw-bold small">@post.AuthorHandle</div>
+                            <div class="small text-muted mb-2">@post.Content</div>
+                            <div class="d-flex justify-content-between align-items-center text-muted" style="font-size: 0.72rem;">
+                                <form asp-controller="Account" asp-action="ToggleMomentLike" method="post" class="d-inline">
+                                    <input type="hidden" name="wayfriendId" value="@Model.Id" />
+                                    <input type="hidden" name="momentId" value="@post.Id" />
+                                    <button type="submit" class="btn btn-link p-0 text-decoration-none small fw-semibold" style="color: @(post.IsLiked ? "var(--wafer-accent)" : "var(--wafer-muted)");">
+                                        <i class="bi @(post.IsLiked ? "bi-heart-fill" : "bi-heart") me-1"></i>@post.Likes Like
+                                    </button>
+                                </form>
+                                <span>@post.Comments comments</span>
+                                <span>@post.Shares shares</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+<!-- Rate Wayfriend Modal -->
+<div class="modal fade" id="rateModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+            <form asp-controller="Account" asp-action="RateWayfriend" method="post">
+                <input type="hidden" name="id" value="@Model.Id" />
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold">Rate @Model.FullName</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body d-flex flex-column gap-3">
+                    <div>
+                        <label class="wafer-field-label">Punctuality (1–10)</label>
+                        <input type="number" name="punctuality" min="1" max="10" value="9" class="form-control wafer-sand-input" />
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">Attitude (1–10)</label>
+                        <input type="number" name="attitude" min="1" max="10" value="9" class="form-control wafer-sand-input" />
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">Responsiveness (1–10)</label>
+                        <input type="number" name="responsiveness" min="1" max="10" value="9" class="form-control wafer-sand-input" />
+                    </div>
+                    <button type="submit" class="btn wafer-primary-btn w-100 wafer-tap">Submit Rating</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Safety Report Modal -->
+<div class="modal fade" id="reportModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+            <form asp-controller="Account" asp-action="ReportWayfriend" method="post">
+                <input type="hidden" name="id" value="@Model.Id" />
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold">Report @Model.FullName</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body d-flex flex-column gap-3">
+                    <div>
+                        <label class="wafer-field-label">Reason</label>
+                        <select name="reason" class="form-select wafer-sand-input">
+                            <option value="No-show at pickup">No-show at pickup</option>
+                            <option value="Inappropriate behavior">Inappropriate behavior</option>
+                            <option value="Fare dispute">Fare dispute</option>
+                            <option value="Safety concern">Safety concern</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">Details (optional)</label>
+                        <textarea name="description" rows="2" class="form-control wafer-sand-input" placeholder="Describe what happened..."></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-danger w-100 rounded-pill py-2 fw-bold wafer-tap">Submit Safety Report</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

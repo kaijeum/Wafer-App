@@ -1,88 +1,32 @@
-﻿@{
+﻿@model Wafer.Services.UserProfileData
+@{
     ViewData["Title"] = "Home";
     var isAuthenticated = User.Identity != null && User.Identity.IsAuthenticated;
-    var firstName = User.Identity?.Name?.Split(' ', '@')[0] ?? "Commuter";
+    var firstName = !string.IsNullOrWhiteSpace(Model?.FirstName)
+        ? Model.FirstName
+        : (User.Identity?.Name?.Split(' ', '@')[0] ?? "Prince");
+    var pickupLabel = !string.IsNullOrWhiteSpace(Model?.Location)
+        ? Model.Location
+        : "Anonas St, Sta. Mesa, Manila, Philippines";
+    var pickupLat = Model?.PickupLat ?? 14.5995;
+    var pickupLng = Model?.PickupLng ?? 121.0114;
 }
-
-<!-- =========================================================
-     SPLASH LAUNCH ANIMATION (Figma Frame 1: Stages 1–7)
-     ========================================================= -->
-<div id="wafer-splash" class="wafer-splash-overlay d-xl-none" aria-hidden="true">
-    <div class="wafer-splash-grid"></div>
-    <div class="wafer-splash-wafer">
-        <div class="wafer-biscuit-3d"></div>
-    </div>
-    <div class="wafer-splash-caramel">
-        <span class="wafer-splash-title">WAYFER</span>
-    </div>
-</div>
 
 @if (!isAuthenticated)
 {
-    <!-- =========================================================
-         GUEST VIEW: LOG IN PHOTO HERO
-         ========================================================= -->
-    <div class="wafer-adaptive-screen">
-        <div class="wafer-photo-backdrop">
-            <img src="~/images/LOG IN.jpg"
-                 alt="Wayfer Login"
-                 class="wafer-hero-img"
-                 onerror="this.style.display='none';" />
-            <div class="wafer-photo-fade"></div>
+    <!-- SPLASH LAUNCH ANIMATION (Guest Opening Entry) -->
+    <div id="wafer-splash" class="wafer-splash-overlay" aria-hidden="true">
+        <div class="wafer-splash-grid"></div>
+        <div class="wafer-splash-wafer">
+            <div class="wafer-biscuit-3d"></div>
         </div>
-
-        <div class="wafer-screen-inner">
-            <header class="wafer-hero-header text-center">
-                <h1 class="wafer-wordmark mb-1">WAYFER</h1>
-                <p class="wafer-tagline mb-0">
-                    Fixed-fare rides &amp; smart carpooling built for your daily route.
-                </p>
-            </header>
-
-            <section class="wafer-figma-card shadow-lg">
-                <form asp-controller="Account" asp-action="Login" method="post" class="d-flex flex-column gap-3">
-                    <div>
-                        <label for="HomeMobileNumber" class="wafer-field-label">Mobile number</label>
-                        <input id="HomeMobileNumber"
-                               name="MobileNumber"
-                               type="tel"
-                               inputmode="tel"
-                               autocomplete="tel"
-                               class="form-control wafer-sand-input"
-                               placeholder="Mobile number"
-                               required />
-                    </div>
-
-                    <div>
-                        <label for="HomePassword" class="wafer-field-label">Password</label>
-                        <div class="position-relative">
-                            <input id="HomePassword"
-                                   name="Password"
-                                   type="password"
-                                   autocomplete="current-password"
-                                   class="form-control wafer-sand-input pe-5"
-                                   placeholder="Password"
-                                   required />
-                            <button type="button"
-                                    class="btn btn-link wafer-show-btn"
-                                    onclick="toggleWaferPassword('HomePassword', this)">
-                                Show
-                            </button>
-                        </div>
-                    </div>
-
-                    <button type="submit" class="btn wafer-primary-btn w-100 mt-1">
-                        Log in
-                    </button>
-                </form>
-
-                <div class="text-center mt-3 wafer-card-footer-text">
-                    No account yet?
-                    <a asp-controller="Account" asp-action="Register" class="wafer-inline-link">Sign up</a>
-                </div>
-            </section>
+        <div class="wafer-splash-caramel">
+            <span class="wafer-splash-title">WAYFER</span>
         </div>
     </div>
+
+    <!-- GUEST LOGIN OPENING PAGE -->
+    <partial name="_LoginScreenPartial" model="null" />
 }
 else
 {
@@ -91,10 +35,10 @@ else
          ========================================================= -->
     <div class="wafer-booking-home">
         <!-- Top Greeting & Location Header -->
-        <header class="d-flex align-items-start justify-content-between mb-3">
-            <div>
-                <div class="wafer-brand-tag mb-1">WAYFER</div>
-                <h1 class="fw-bold mb-1" style="font-size: clamp(1.65rem, 5.5vw, 2.15rem); color: #1E1611;">
+        <header class="d-flex align-items-start justify-content-between mb-3 wafer-animate-in">
+            <div class="min-w-0 pe-2">
+                <div class="wafer-brand-tag mb-1" style="letter-spacing: 0.16em;">WAYFER</div>
+                <h1 class="fw-bold mb-1" style="font-size: clamp(1.75rem, 6vw, 2.15rem); letter-spacing: -0.025em;">
                     Hey, @firstName!
                 </h1>
                 <button type="button"
@@ -102,150 +46,233 @@ else
                         data-bs-toggle="modal"
                         data-bs-target="#pickupLocationModal">
                     <i class="bi bi-geo-alt-fill" style="color: var(--wafer-accent);"></i>
-                    <span id="current-pickup-label" class="text-truncate" style="max-width: 245px;">
-                        Anonas St, Sta. Mesa, Manila, Philippines
+                    <span id="current-pickup-label" class="text-truncate" style="max-width: 240px;">
+                        @pickupLabel
                     </span>
                     <i class="bi bi-chevron-down small"></i>
                 </button>
             </div>
 
-            <a asp-controller="Account" asp-action="Profile" class="wafer-menu-circle" aria-label="Quick Menu">
+            <a asp-controller="Rides" asp-action="MyParty" class="wafer-menu-circle wafer-tap flex-shrink-0" title="My Party & Map">
                 <i class="bi bi-list fs-5"></i>
             </a>
         </header>
 
-        <!-- Search Pill ("Where are you going? | +") -->
-        <div class="wafer-search-pill d-flex align-items-center mb-4">
-            <a asp-controller="Rides" asp-action="Create"
-               class="d-flex align-items-center gap-2 flex-grow-1 text-decoration-none text-muted py-1">
-                <i class="bi bi-search fs-6"></i>
-                <span class="fw-medium">Where are you going?</span>
-            </a>
-            <span class="wafer-pill-divider mx-2"></span>
-            <a asp-controller="Rides" asp-action="Create"
-               class="btn btn-link p-1 text-decoration-none"
-               style="color: var(--wafer-accent);"
-               title="Add destination or post ride">
-                <i class="bi bi-plus-lg fs-5"></i>
-            </a>
-        </div>
+        <!-- Search Pill with Live Location Autocomplete ("Where are you going? | +") -->
+        <form asp-controller="Rides" asp-action="Discover" method="get" id="homeQuickSearchForm"
+              class="position-relative mb-3 wafer-animate-in wafer-delay-1" style="z-index: 25;">
+            <input type="hidden" name="destLat" id="homeDestLat" />
+            <input type="hidden" name="destLng" id="homeDestLng" />
+            <div class="wafer-search-pill d-flex align-items-center">
+                <i class="bi bi-search fs-6 text-muted me-2"></i>
+                <input type="text"
+                       name="destination"
+                       id="homeDestInput"
+                       autocomplete="off"
+                       class="form-control border-0 bg-transparent shadow-none p-0 small fw-medium"
+                       placeholder="Where are you going?" />
+                <span class="wafer-pill-divider mx-2"></span>
+                <a asp-controller="Rides" asp-action="Create"
+                   class="btn btn-link p-1 text-decoration-none flex-shrink-0"
+                   style="color: var(--wafer-accent);"
+                   title="Host a party">
+                    <i class="bi bi-plus-lg fs-5"></i>
+                </a>
+            </div>
+        </form>
 
-        <!-- Main Responsive Grid (Single-Column on Phones, 2-Column on Foldables/Tablets) -->
-        <div class="row g-3 g-md-4 align-items-start">
-            <!-- Left Column: Welcome Banner Card -->
-            <div class="col-12 col-md-6">
-                <section class="wafer-welcome-card position-relative overflow-hidden shadow-sm">
-                    <div class="position-relative" style="z-index: 2; max-width: 72%;">
-                        <h2 class="h3 fw-bold mb-1 text-white">Welcome!</h2>
-                        <p class="small mb-3" style="color: rgba(255, 255, 255, 0.85);">
-                            Your next stop starts here.
-                        </p>
-                        <a asp-controller="Rides" asp-action="Create" class="btn wafer-book-pill">
-                            Book a ride <i class="bi bi-arrow-right ms-1"></i>
-                        </a>
-                    </div>
-
-                    <!-- Decorative Dotted Route Path Graphic -->
-                    <svg class="wafer-route-art" viewBox="0 0 140 130" fill="none" aria-hidden="true">
-                        <circle cx="105" cy="18" r="14" fill="rgba(255,255,255,0.14)" />
-                        <path d="M105 32 C105 64, 48 52, 48 86 L48 102"
-                              stroke="rgba(255,255,255,0.28)"
-                              stroke-width="2"
-                              stroke-dasharray="4 4"
-                              stroke-linecap="round" />
-                        <circle cx="48" cy="108" r="12" fill="rgba(255,255,255,0.18)" />
-                    </svg>
-                </section>
+        <!-- Welcome Banner Card -->
+        <section class="wafer-welcome-card position-relative overflow-hidden mb-4 wafer-animate-in wafer-delay-2">
+            <div class="position-relative" style="z-index: 2; max-width: 78%;">
+                <div class="d-inline-flex align-items-center gap-1 px-2 py-1 rounded-pill mb-2"
+                     style="background: rgba(255,255,255,0.16); color: #FFDBAF; font-size: 0.66rem; font-weight: 700;">
+                    <i class="bi bi-lightning-charge-fill"></i> LIVE GRAB FARE SPLITS
+                </div>
+                <h2 class="h3 fw-bold mb-1 text-white">Welcome!</h2>
+                <p class="small mb-3" style="color: rgba(255, 255, 255, 0.86);">
+                    Pin your route on Leaflet Maps, find Wafriends &amp; split fares fairly.
+                </p>
+                <a asp-controller="Rides" asp-action="Discover" class="btn wafer-book-pill wafer-tap">
+                    Book a ride <i class="bi bi-arrow-right ms-1"></i>
+                </a>
             </div>
 
-            <!-- Right Column: Your Shortcuts & What's New -->
-            <div class="col-12 col-md-6">
-                <!-- Your Shortcuts -->
-                <section class="mb-4">
-                    <h2 class="h5 fw-bold mb-3" style="color: #1E1611;">Your shortcuts</h2>
-                    <div class="row g-2">
-                        <div class="col-6">
-                            <a asp-controller="Account" asp-action="Profile" class="wafer-shortcut-card">
-                                <span class="wafer-shortcut-icon">
-                                    <i class="bi bi-house-door"></i>
-                                </span>
-                                <span class="flex-grow-1 min-w-0">
-                                    <span class="d-block fw-bold small text-dark text-truncate">Home</span>
-                                    <span class="d-block text-muted text-truncate" style="font-size: 0.72rem;">Add address</span>
-                                </span>
-                                <i class="bi bi-chevron-right text-muted small"></i>
-                            </a>
-                        </div>
+            <!-- Decorative Dotted Route Path Graphic -->
+            <svg class="wafer-route-art" viewBox="0 0 140 130" fill="none" aria-hidden="true">
+                <circle cx="105" cy="18" r="14" fill="rgba(255,255,255,0.14)" />
+                <path d="M105 32 C105 64, 48 52, 48 86 L48 102"
+                      stroke="rgba(255,255,255,0.28)"
+                      stroke-width="2"
+                      stroke-dasharray="4 4"
+                      stroke-linecap="round" />
+                <circle cx="48" cy="108" r="12" fill="rgba(255,255,255,0.18)" />
+            </svg>
+        </section>
 
-                        <div class="col-6">
-                            <a asp-controller="Account" asp-action="Profile" class="wafer-shortcut-card">
-                                <span class="wafer-shortcut-icon">
-                                    <i class="bi bi-briefcase"></i>
-                                </span>
-                                <span class="flex-grow-1 min-w-0">
-                                    <span class="d-block fw-bold small text-dark text-truncate">Work</span>
-                                    <span class="d-block text-muted text-truncate" style="font-size: 0.72rem;">Add address</span>
-                                </span>
-                                <i class="bi bi-chevron-right text-muted small"></i>
-                            </a>
-                        </div>
+        <!-- Your Shortcuts -->
+        <section class="mb-4 wafer-animate-in wafer-delay-3">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <h2 class="h5 fw-bold mb-0">Your shortcuts</h2>
+                <a asp-controller="Rides" asp-action="Discover" class="small text-decoration-none fw-bold" style="color: var(--wafer-accent);">
+                    Open Map &rarr;
+                </a>
+            </div>
+            <div class="row g-2">
+                <div class="col-6">
+                    <button type="button"
+                            class="wafer-shortcut-card wafer-tap w-100 text-start"
+                            onclick="openShortcutModal('Home', '@Html.Raw((Model?.HomeAddress ?? "").Replace("'", "\\'"))')">
+                        <span class="wafer-shortcut-icon">
+                            <i class="bi bi-house-door"></i>
+                        </span>
+                        <span class="flex-grow-1 min-w-0">
+                            <span class="d-block fw-bold small text-dark text-truncate">Home</span>
+                            <span class="d-block text-muted text-truncate" style="font-size: 0.72rem;">
+                                @(string.IsNullOrWhiteSpace(Model?.HomeAddress) ? "Add address" : Model.HomeAddress)
+                            </span>
+                        </span>
+                        <i class="bi bi-chevron-right text-muted small"></i>
+                    </button>
+                </div>
 
-                        <div class="col-12">
-                            <a asp-controller="Account" asp-action="Profile" class="wafer-shortcut-card">
-                                <span class="wafer-shortcut-icon">
-                                    <i class="bi bi-bookmark-star"></i>
-                                </span>
-                                <span class="flex-grow-1 min-w-0">
-                                    <span class="d-block fw-bold small text-dark text-truncate">Saved Place</span>
-                                    <span class="d-block text-muted text-truncate" style="font-size: 0.72rem;">Add address</span>
-                                </span>
-                                <i class="bi bi-chevron-right text-muted small"></i>
-                            </a>
-                        </div>
+                <div class="col-6">
+                    <button type="button"
+                            class="wafer-shortcut-card wafer-tap w-100 text-start"
+                            onclick="openShortcutModal('Work', '@Html.Raw((Model?.WorkAddress ?? "").Replace("'", "\\'"))')">
+                        <span class="wafer-shortcut-icon">
+                            <i class="bi bi-briefcase"></i>
+                        </span>
+                        <span class="flex-grow-1 min-w-0">
+                            <span class="d-block fw-bold small text-dark text-truncate">Work</span>
+                            <span class="d-block text-muted text-truncate" style="font-size: 0.72rem;">
+                                @(string.IsNullOrWhiteSpace(Model?.WorkAddress) ? "Add address" : Model.WorkAddress)
+                            </span>
+                        </span>
+                        <i class="bi bi-chevron-right text-muted small"></i>
+                    </button>
+                </div>
+
+                <div class="col-12">
+                    <button type="button"
+                            class="wafer-shortcut-card wafer-tap w-100 text-start"
+                            onclick="openShortcutModal('Saved', '@Html.Raw((Model?.SavedPlaceAddress ?? "").Replace("'", "\\'"))')">
+                        <span class="wafer-shortcut-icon">
+                            <i class="bi bi-bookmark-star"></i>
+                        </span>
+                        <span class="flex-grow-1 min-w-0">
+                            <span class="d-block fw-bold small text-dark text-truncate">Saved Place</span>
+                            <span class="d-block text-muted text-truncate" style="font-size: 0.72rem;">
+                                @(string.IsNullOrWhiteSpace(Model?.SavedPlaceAddress) ? "Add address" : Model.SavedPlaceAddress)
+                            </span>
+                        </span>
+                        <i class="bi bi-chevron-right text-muted small"></i>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- What's New! -->
+        <section class="wafer-animate-in wafer-delay-4">
+            <h2 class="h5 fw-bold mb-3">What’s new!</h2>
+            <div class="wafer-whatsnew-card d-flex align-items-center justify-content-between gap-2 wafer-tap">
+                <div class="d-flex align-items-center gap-3 min-w-0">
+                    <div class="wafer-sparkle-box flex-shrink-0">
+                        <i class="bi bi-stars fs-5"></i>
                     </div>
-                </section>
-
-                <!-- What's New! -->
-                <section>
-                    <h2 class="h5 fw-bold mb-3" style="color: #1E1611;">What’s new!</h2>
-                    <div class="wafer-whatsnew-card d-flex align-items-center justify-content-between gap-2">
-                        <div class="d-flex align-items-center gap-3 min-w-0">
-                            <div class="wafer-sparkle-box flex-shrink-0">
-                                <i class="bi bi-stars fs-5"></i>
-                            </div>
-                            <div class="min-w-0">
-                                <div class="fw-bold small text-dark text-truncate">Make yourself at home</div>
-                                <div class="text-muted text-truncate" style="font-size: 0.74rem;">A quick look around WAYFER.</div>
-                            </div>
-                        </div>
-                        <a asp-controller="Rides" asp-action="Create" class="btn wafer-getstarted-btn flex-shrink-0">
-                            Get started
-                        </a>
+                    <div class="min-w-0">
+                        <div class="fw-bold small text-dark text-truncate">Make yourself at home</div>
+                        <div class="text-muted text-truncate" style="font-size: 0.74rem;">Interactive maps, radius control &amp; live Grab fares.</div>
                     </div>
-                </section>
+                </div>
+                <button type="button"
+                        class="btn wafer-getstarted-btn flex-shrink-0 wafer-tap"
+                        data-bs-toggle="modal"
+                        data-bs-target="#quickTourModal">
+                    Get started
+                </button>
+            </div>
+        </section>
+    </div>
+
+    <!-- Pickup Location Quick-Selector Modal (With Live Location API Autocomplete) -->
+    <div class="modal fade" id="pickupLocationModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+                <form asp-controller="Home" asp-action="UpdatePickup" method="post">
+                    <input type="hidden" name="pickupLat" id="modalPickupLat" value="@pickupLat" />
+                    <input type="hidden" name="pickupLng" id="modalPickupLng" value="@pickupLng" />
+                    <div class="modal-header border-0 pb-0">
+                        <h5 class="modal-title fw-bold">Set Pickup Location</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="position-relative mb-3" id="modalPickupHost">
+                            <input name="location"
+                                   id="modalPickupInput"
+                                   type="text"
+                                   autocomplete="off"
+                                   class="form-control wafer-sand-input"
+                                   placeholder="Search street, campus, or landmark..."
+                                   value="@pickupLabel"
+                                   required />
+                        </div>
+                        <button type="submit" class="btn wafer-primary-btn w-100 wafer-tap">
+                            Confirm Pickup Point
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
 
-    <!-- Pickup Location Quick-Selector Modal -->
-    <div class="modal fade" id="pickupLocationModal" tabindex="-1" aria-hidden="true">
+    <!-- Shortcut Address Modal (With Live Location API Autocomplete) -->
+    <div class="modal fade" id="shortcutModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content rounded-4 border-0" style="background-color: var(--wafer-cream-soft);">
-                <div class="modal-header border-0 pb-0">
-                    <h5 class="modal-title fw-bold" style="color: var(--wafer-dark);">Set Pickup Location</h5>
+            <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+                <form asp-controller="Home" asp-action="SaveShortcut" method="post">
+                    <div class="modal-header border-0 pb-0">
+                        <h5 class="modal-title fw-bold" id="shortcutModalTitle">Save Address</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" name="slot" id="shortcutSlotInput" />
+                        <div class="position-relative mb-3" id="shortcutHost">
+                            <input type="text" name="address" id="shortcutAddressInput"
+                                   autocomplete="off"
+                                   class="form-control wafer-sand-input"
+                                   placeholder="Enter campus, condo, or street address" required />
+                        </div>
+                        <button type="submit" class="btn wafer-primary-btn w-100 wafer-tap">Save Shortcut</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Look Around WAFER Tour Modal -->
+    <div class="modal fade" id="quickTourModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-4 border-0 wafer-glass-strong p-2">
+                <div class="modal-header border-0 pb-1">
+                    <h5 class="modal-title fw-bold">Welcome to WAYFER ✨</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body">
-                    <input id="manual-pickup-input"
-                           type="text"
-                           class="form-control wafer-sand-input mb-3"
-                           value="Anonas St, Sta. Mesa, Manila, Philippines" />
-                    <button type="button"
-                            class="btn wafer-primary-btn w-100"
-                            data-bs-dismiss="modal"
-                            onclick="document.getElementById('current-pickup-label').textContent = document.getElementById('manual-pickup-input').value;">
-                        Confirm Pickup Point
-                    </button>
+                <div class="modal-body d-flex flex-column gap-2 small">
+                    <div class="p-3 rounded-4 wafer-glass">
+                        <div class="fw-bold mb-1"><i class="bi bi-map-fill me-2 text-danger"></i>Live Leaflet Map &amp; Pin Dragging</div>
+                        <div class="text-muted">Drag or tap pins on the real Manila map and see live GPS &amp; car trackers.</div>
+                    </div>
+                    <div class="p-3 rounded-4 wafer-glass">
+                        <div class="fw-bold mb-1"><i class="bi bi-bullseye me-2" style="color: var(--wafer-brown);"></i>Smart Dynamic Radius</div>
+                        <div class="text-muted">Defaults to 1.5–2.0 km and scales up for farther destinations or manual widening.</div>
+                    </div>
+                    <div class="p-3 rounded-4 wafer-glass">
+                        <div class="fw-bold mb-1"><i class="bi bi-cash-coin me-2 text-success"></i>Grab-Accurate Fare Splitting</div>
+                        <div class="text-muted">Transparent upfront GrabCar 4-seater &amp; 6-seater fare estimates split by seat.</div>
+                    </div>
+                    <a asp-controller="Rides" asp-action="Discover" class="btn wafer-primary-btn w-100 mt-2 wafer-tap">
+                        Find your wafriends &rarr;
+                    </a>
                 </div>
             </div>
         </div>
@@ -254,28 +281,64 @@ else
 
 @section Scripts {
     <script>
-        function toggleWaferPassword(inputId, btn) {
-            const input = document.getElementById(inputId);
-            if (!input) return;
-            const isHidden = input.type === 'password';
-            input.type = isHidden ? 'text' : 'password';
-            btn.textContent = isHidden ? 'Hide' : 'Show';
+        function openShortcutModal(slot, currentVal) {
+            document.getElementById('shortcutSlotInput').value = slot;
+            document.getElementById('shortcutModalTitle').textContent = `Edit ${slot} Address`;
+            document.getElementById('shortcutAddressInput').value = currentVal || '';
+            new bootstrap.Modal(document.getElementById('shortcutModal')).show();
         }
 
         (function () {
             const splash = document.getElementById('wafer-splash');
-            if (!splash) return;
+            if (splash) {
+                if (sessionStorage.getItem('wafer_splash_played') === '1') {
+                    splash.remove();
+                } else {
+                    sessionStorage.setItem('wafer_splash_played', '1');
+                    setTimeout(() => {
+                        splash.classList.add('is-done');
+                        setTimeout(() => splash.remove(), 450);
+                    }, 1800);
+                }
+            }
 
-            // if (sessionStorage.getItem('wafer_splash_played') === '1') {
-               // splash.remove();
-               // return;
-           // }
+            if (window.WaferAutocomplete) {
+                const shortcuts = [
+                    { label: 'Home', address: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model?.HomeAddress ?? "")), icon: 'bi-house-door-fill' },
+                    { label: 'Work', address: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model?.WorkAddress ?? "")), icon: 'bi-briefcase-fill' },
+                    { label: 'Saved Place', address: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model?.SavedPlaceAddress ?? "")), icon: 'bi-bookmark-star-fill' }
+                ];
 
-            // sessionStorage.setItem('wafer_splash_played', '1');
-            setTimeout(() => {
-                splash.classList.add('is-done');
-                setTimeout(() => splash.remove(), 450);
-            }, 2200);
+                WaferAutocomplete.attach({
+                    input: '#homeDestInput',
+                    latInput: '#homeDestLat',
+                    lonInput: '#homeDestLng',
+                    dropdownHost: '#homeQuickSearchForm',
+                    showGps: false,
+                    shortcuts,
+                    getBiasCoords: () => ({ lat: @pickupLat, lon: @pickupLng }),
+                    onSelect: () => {
+                        document.getElementById('homeQuickSearchForm').submit();
+                    }
+                });
+
+                WaferAutocomplete.attach({
+                    input: '#modalPickupInput',
+                    latInput: '#modalPickupLat',
+                    lonInput: '#modalPickupLng',
+                    dropdownHost: '#modalPickupHost',
+                    showGps: true,
+                    shortcuts,
+                    getBiasCoords: () => ({ lat: @pickupLat, lon: @pickupLng })
+                });
+
+                WaferAutocomplete.attach({
+                    input: '#shortcutAddressInput',
+                    dropdownHost: '#shortcutHost',
+                    showGps: true,
+                    getBiasCoords: () => ({ lat: @pickupLat, lon: @pickupLng })
+                });
+            }
         })();
     </script>
 }

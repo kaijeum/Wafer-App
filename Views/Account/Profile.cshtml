@@ -1,0 +1,134 @@
+@model Wafer.Services.UserProfileData
+@{
+    ViewData["Title"] = "My Profile";
+}
+
+<div class="wafer-animate-in pb-3">
+    <header class="mb-3">
+        <div class="wafer-brand-tag mb-1" style="color: var(--wafer-brown);">WAFER</div>
+        <h1 class="wafer-page-title mb-0">My Profile</h1>
+        <p class="wafer-page-subtitle mb-0">Your details, preferences, and peace of mind.</p>
+    </header>
+
+    <!-- Profile Identity Card (Figma Screen 6 Right) -->
+    <section class="wafer-glass rounded-4 p-3 mb-3 d-flex align-items-center gap-3 wafer-animate-in wafer-delay-1">
+        <div class="wafer-avatar-pill" style="width: 64px; height: 64px; font-size: 1.25rem; background: linear-gradient(135deg, #CA7B42, #521908); color: #FFF8EC;">
+            @(string.Join("", Model.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => w[0])))
+        </div>
+        <div class="min-w-0 flex-grow-1">
+            <div class="fw-bold fs-6 text-truncate">@Model.FullName</div>
+            <div class="text-muted small">@Model.Handle</div>
+            <div class="small mt-1" style="font-size: 0.76rem; color: var(--wafer-muted);">@Model.Bio</div>
+            <button type="button"
+                    class="btn btn-link p-0 mt-1 text-decoration-none fw-bold small"
+                    style="color: var(--wafer-brown);"
+                    data-bs-toggle="modal"
+                    data-bs-target="#editProfileModal">
+                <i class="bi bi-pencil me-1"></i>Edit profile
+            </button>
+        </div>
+        <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="lovely"
+           class="btn btn-sm rounded-pill px-2 py-1"
+           style="background: var(--wafer-peach); color: var(--wafer-dark); font-size: 0.68rem; font-weight: 700;">
+            Sample Public
+        </a>
+    </section>
+
+    <!-- Account Details -->
+    <div class="small fw-bold mb-2 px-1" style="color: var(--wafer-brown);">Account Details</div>
+    <div class="wafer-ios-group mb-3 wafer-animate-in wafer-delay-2">
+        <button type="button" class="wafer-ios-row" data-bs-toggle="modal" data-bs-target="#editProfileModal">
+            <span><i class="bi bi-person me-2"></i>Personal information</span>
+            <i class="bi bi-chevron-right text-muted small"></i>
+        </button>
+        <button type="button" class="wafer-ios-row" onclick="showWaferToast('GCash & Cash Split enabled')">
+            <span><i class="bi bi-credit-card me-2"></i>Payment methods</span>
+            <i class="bi bi-chevron-right text-muted small"></i>
+        </button>
+        <a asp-controller="Home" asp-action="Index" class="wafer-ios-row">
+            <span><i class="bi bi-geo-alt me-2"></i>Saved places</span>
+            <i class="bi bi-chevron-right text-muted small"></i>
+        </a>
+    </div>
+
+    <!-- Security and Privacy -->
+    <div class="small fw-bold mb-2 px-1" style="color: var(--wafer-brown);">Security and Privacy</div>
+    <div class="wafer-ios-group mb-3 wafer-animate-in wafer-delay-3">
+        <a asp-controller="Account" asp-action="FaceVerification" asp-route-mode="verify" class="wafer-ios-row">
+            <span><i class="bi bi-person-bounding-box me-2"></i>Face verification</span>
+            <span class="d-flex align-items-center gap-2">
+                <span class="wafer-status-badge urgent">@Model.VerificationStatus</span>
+                <i class="bi bi-chevron-right text-muted small"></i>
+            </span>
+        </a>
+        <button type="button" class="wafer-ios-row" onclick="showWaferToast('2FA & Biometric sign-in active')">
+            <span><i class="bi bi-lock me-2"></i>Password and sign-in</span>
+            <i class="bi bi-chevron-right text-muted small"></i>
+        </button>
+        <button type="button" class="wafer-ios-row" onclick="showWaferToast('Campus-only ride visibility enabled')">
+            <span><i class="bi bi-shield-check me-2"></i>Privacy controls</span>
+            <i class="bi bi-chevron-right text-muted small"></i>
+        </button>
+    </div>
+
+    <!-- Settings -->
+    <div class="small fw-bold mb-2 px-1" style="color: var(--wafer-brown);">Settings</div>
+    <div class="wafer-ios-group mb-4 wafer-animate-in wafer-delay-4">
+        <div class="wafer-ios-row">
+            <span><i class="bi bi-circle-half me-2"></i>Theme</span>
+            <div class="wafer-theme-pill">
+                <button type="button" class="wafer-theme-btn" data-theme-choice="light" onclick="setWaferTheme('light')">Light</button>
+                <button type="button" class="wafer-theme-btn" data-theme-choice="dark" onclick="setWaferTheme('dark')">Dark</button>
+                <button type="button" class="wafer-theme-btn" data-theme-choice="system" onclick="setWaferTheme('system')">System</button>
+            </div>
+        </div>
+        <button type="button" class="wafer-ios-row" onclick="showWaferToast('Push ride alerts are on')">
+            <span><i class="bi bi-bell me-2"></i>Notifications</span>
+            <i class="bi bi-chevron-right text-muted small"></i>
+        </button>
+        <button type="button" class="wafer-ios-row" onclick="showWaferToast('24/7 Campus Safety Desk ready')">
+            <span><i class="bi bi-question-circle me-2"></i>Help &amp; support</span>
+            <i class="bi bi-chevron-right text-muted small"></i>
+        </button>
+    </div>
+
+    <!-- Sign Out Button -->
+    <form asp-controller="Account" asp-action="Logout" method="post" class="wafer-animate-in wafer-delay-5">
+        <button type="submit" class="btn wafer-primary-btn w-100 wafer-tap">
+            <i class="bi bi-box-arrow-right me-2"></i>Sign out
+        </button>
+    </form>
+</div>
+
+<!-- Edit Profile Modal -->
+<div class="modal fade" id="editProfileModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+            <form asp-controller="Account" asp-action="UpdateProfile" method="post">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold">Edit Profile</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body d-flex flex-column gap-3">
+                    <div>
+                        <label class="wafer-field-label">Full Name</label>
+                        <input type="text" name="fullName" value="@Model.FullName" class="form-control wafer-sand-input" required />
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">Handle</label>
+                        <input type="text" name="handle" value="@Model.Handle" class="form-control wafer-sand-input" required />
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">Bio</label>
+                        <input type="text" name="bio" value="@Model.Bio" class="form-control wafer-sand-input" />
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">School / Company</label>
+                        <input type="text" name="schoolOrCompany" value="@Model.SchoolOrCompany" class="form-control wafer-sand-input" />
+                    </div>
+                    <button type="submit" class="btn wafer-primary-btn w-100 wafer-tap">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

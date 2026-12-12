@@ -1,0 +1,63 @@
+@model List<Wafer.Services.ChatThreadItem>
+@{
+    ViewData["Title"] = "Messages";
+    var activeTab = ViewBag.ActiveTab as string ?? "primary";
+}
+
+<div class="wafer-animate-in">
+    <header class="text-center mb-3 pt-1">
+        <h1 class="wafer-page-title mb-0">Messages</h1>
+        <p class="wafer-page-subtitle mb-0">Communicate with your Wayfriends!</p>
+    </header>
+
+    <section class="wafer-glass rounded-4 p-3">
+        <!-- Primary / Spam Segmented Toggle (Figma Screen 5) -->
+        <div class="wafer-segmented mb-3">
+            <button type="button" class="wafer-seg-btn @(activeTab == "primary" ? "active" : "")" onclick="switchInboxTab('primary', this)">
+                Primary
+            </button>
+            <button type="button" class="wafer-seg-btn @(activeTab == "spam" ? "active" : "")" onclick="switchInboxTab('spam', this)">
+                Spam
+            </button>
+        </div>
+
+        <div class="d-flex flex-column gap-2" id="threadsContainer">
+            @foreach (var thread in Model)
+            {
+                var lastMsg = thread.Messages.LastOrDefault();
+                var preview = lastMsg != null ? $"{lastMsg.SenderName.Split(' ')[0]}: {lastMsg.Content}" : "No messages yet";
+                var hiddenByTab = (activeTab == "primary" && thread.IsSpam) || (activeTab == "spam" && !thread.IsSpam);
+
+                <a asp-controller="Messages" asp-action="Chat" asp-route-id="@thread.Id"
+                   data-spam="@(thread.IsSpam ? "true" : "false")"
+                   class="wafer-thread-row wafer-tap @(thread.IsHighlighted ? "is-highlighted" : "") @(hiddenByTab ? "d-none" : "")">
+                    <div class="wafer-avatar-pill" style="background: @thread.AvatarBg; color: #FFF8EC;">
+                        @thread.AvatarInitials
+                    </div>
+                    <div class="min-w-0 flex-grow-1">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="fw-bold small text-truncate">@thread.Title</span>
+                            <span class="text-muted" style="font-size: 0.68rem;">@(lastMsg?.TimeLabel ?? "")</span>
+                        </div>
+                        <div class="text-muted text-truncate" style="font-size: 0.72rem; line-height: 1.35;">
+                            @preview
+                        </div>
+                    </div>
+                </a>
+            }
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+    <script>
+        function switchInboxTab(tab, btn) {
+            document.querySelectorAll('.wafer-seg-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.querySelectorAll('#threadsContainer .wafer-thread-row').forEach(row => {
+                const isSpam = row.dataset.spam === 'true';
+                row.classList.toggle('d-none', (tab === 'primary' && isSpam) || (tab === 'spam' && !isSpam));
+            });
+        }
+    </script>
+}
