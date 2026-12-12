@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -21,8 +20,13 @@ public class RideHub : Hub
         var userId = UserId;
         var allowed = await _db.RideSessions.AnyAsync(r => r.Id == rideId &&
             (r.HostUserId == userId ||
-             r.Participants.Any(p => p.PassengerUserId == userId)));
+             r.Participants.Any(p => p.PassengerUserId == userId && p.Status != "Rejected")));
         if (!allowed) throw new HubException("You are not part of this ride.");
+    }
+
+    public Task JoinDiscoverLobby()
+    {
+        return Groups.AddToGroupAsync(Context.ConnectionId, "discover-lobby");
     }
 
     public async Task JoinRideGroup(int rideSessionId)
@@ -32,9 +36,16 @@ public class RideHub : Hub
 
         var cutoff = DateTime.UtcNow.AddHours(-48);
         var history = await _db.ChatMessages
+            .Include(m => m.SenderUser)
             .Where(m => m.RideSessionId == rideSessionId && m.SentAt >= cutoff)
             .OrderBy(m => m.SentAt)
-            .Select(m => new { m.SenderUserId, m.Content, m.SentAt })
+            .Select(m => new
+            {
+                senderUserId = m.SenderUserId,
+                senderName = m.SenderUser != null ? m.SenderUser.FullName : "Wayfriend",
+                content = m.Content,
+                sentAt = m.SentAt
+            })
             .ToListAsync();
 
         await Clients.Caller.SendAsync("LoadHistory", history);
@@ -47,6 +58,10 @@ public class RideHub : Hub
         if (content.Length is 0 or > 1000)
             throw new HubException("Message must be 1 to 1000 characters.");
 
+        var sender = await _db.Users.FirstOrDefaultAsync(u => u.Id == UserId);
+        var senderName = sender?.FullName ?? "Wayfriend";
+        var initials = string.Join("", senderName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => w[0])).ToUpperInvariant();
+
         var message = new ChatMessage
         {
             RideSessionId = rideSessionId,
@@ -56,7 +71,14 @@ public class RideHub : Hub
         _db.ChatMessages.Add(message);
         await _db.SaveChangesAsync();
 
-        await Clients.Group(Group(rideSessionId)).SendAsync("ReceiveMessage",
-            new { message.SenderUserId, message.Content, message.SentAt });
+        await Clients.Group(Group(rideSessionId)).SendAsync("ReceiveMessage", new
+        {
+            senderUserId = message.SenderUserId,
+            senderName,
+            initials = string.IsNullOrWhiteSpace(initials) ? "WF" : initials,
+            content = message.Content,
+            sentAt = message.SentAt,
+            timeLabel = message.SentAt.ToLocalTime().ToString("h:mm tt")
+        });
     }
 }

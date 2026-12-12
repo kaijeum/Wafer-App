@@ -6,7 +6,7 @@
 }
 
 <div class="wafer-face-screen d-flex flex-column justify-content-between flex-grow-1 p-4">
-    <!-- Top Bar: Back Button + Dev Mode Simulator -->
+    <!-- Top Bar: Back Button + Dev Mode Bypass -->
     <div class="d-flex align-items-center justify-content-between">
         @if (mode == "verify")
         {
@@ -25,15 +25,27 @@
 
         @if (allowDev)
         {
-            <button type="button" id="simulateScanBtn" class="wafer-face-dev-pill wafer-tap">
-                <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Simulate Scan
-            </button>
+            <form asp-controller="Account" asp-action="FaceVerification" method="post" class="m-0">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="mode" value="@mode" />
+                <input type="hidden" name="devBypass" value="true" />
+                <button type="submit" class="wafer-face-dev-pill wafer-tap" title="Skip only in Dev Mode when no camera is attached">
+                    <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Dev Bypass
+                </button>
+            </form>
         }
     </div>
 
-    <!-- Center Portrait Oval + Progress (Matches Reference Figma Pic) -->
+    @if (TempData["ErrorMessage"] is string err && !string.IsNullOrWhiteSpace(err))
+    {
+        <div class="alert alert-danger rounded-4 py-2 px-3 small mt-2 mb-0 border-0 text-center">
+            @err
+        </div>
+    }
+
+    <!-- Center Portrait Oval + Real AI Face Detection Progress -->
     <div class="text-center my-auto py-3 wafer-animate-in">
-        <h1 class="wafer-face-title mb-4">Face verification</h1>
+        <h1 class="wafer-face-title mb-3">Face verification</h1>
 
         <div class="wafer-face-stage mx-auto mb-3">
             <!-- Animated SVG Face ID Progress Ring -->
@@ -49,14 +61,15 @@
                 <video id="faceCamera" autoplay playsinline muted></video>
                 <img id="faceSnapshot" alt="Captured selfie preview" class="d-none" />
 
-                <!-- Graceful Fallback Preview when browser has no webcam -->
+                <!-- Fallback when camera is blocked/missing -->
                 <div id="faceFallback" class="wafer-face-fallback d-none">
                     <div class="wafer-face-silhouette">
-                        <i class="bi bi-person-bounding-box"></i>
+                        <i class="bi bi-camera-video-off"></i>
                     </div>
-                    <div class="small fw-bold mt-2" style="color: var(--wafer-brown);">Biometric Preview</div>
+                    <div class="small fw-bold mt-2" style="color: var(--wafer-brown);">Camera Required</div>
+                    <div class="text-muted mt-1" style="font-size:0.7rem;">Allow camera or upload a clear selfie</div>
                     <button type="button" id="retryCameraBtn" class="btn btn-sm rounded-pill mt-2 px-3"
-                            style="background: rgba(255,255,255,0.85); color: var(--wafer-dark); font-size: 0.72rem; font-weight: 700;">
+                            style="background: rgba(255,255,255,0.88); color: var(--wafer-dark); font-size: 0.72rem; font-weight: 700;">
                         <i class="bi bi-camera-video me-1"></i>Enable Camera
                     </button>
                 </div>
@@ -64,35 +77,37 @@
                 <!-- Animated Scan Beam -->
                 <div id="faceScanLine" class="wafer-face-scanline"></div>
 
-                <!-- Live Status Badge -->
+                <!-- Live AI Face Detection Status Badge -->
                 <div id="faceLiveBadge" class="wafer-face-live-badge">
-                    <i class="bi bi-broadcast me-1"></i> Align face in oval
+                    <i class="bi bi-cpu me-1"></i> Loading AI detector...
                 </div>
             </div>
         </div>
 
-        <!-- Percentage + Sleek Brown Progress Track (Reference Pic) -->
+        <!-- Percentage + Sleek Brown Progress Track -->
         <div id="verifyPercent" class="wafer-face-pct">0%</div>
         <div class="wafer-progress-track">
             <div id="verifyBar" class="wafer-progress-fill" style="width: 0%;"></div>
         </div>
     </div>
 
-    <!-- Bottom Espresso Verification Complete Card (Reference Pic) -->
+    <!-- Bottom Espresso Verification Status Card -->
     <form asp-controller="Account" asp-action="FaceVerification" method="post"
           enctype="multipart/form-data"
           class="wafer-status-box-brown wafer-animate-in wafer-delay-1">
         @Html.AntiForgeryToken()
         <input type="hidden" name="mode" value="@mode" />
+        <input type="hidden" name="faceVerified" id="faceVerifiedInput" value="false" />
         <input type="file" name="selfieFile" id="selfieFileInput" accept="image/*" capture="user" hidden />
 
-        <p id="verifyStatusTitle" class="fw-bold mb-1 fs-5">Detecting face geometry...</p>
+        <p id="verifyStatusTitle" class="fw-bold mb-1 fs-5">Looking for a face...</p>
         <p id="verifyStatusSub" class="small mb-3" style="color: rgba(255, 240, 220, 0.78);">
-            Keep your face centered inside the frame
+            No face detected yet. Look directly at the camera.
         </p>
 
         <button type="submit"
                 id="faceSubmitBtn"
+                disabled
                 class="btn wafer-btn-cream d-flex align-items-center justify-content-center gap-2 w-100 wafer-tap">
             <span>Get started!</span>
             <i class="bi bi-arrow-right"></i>
@@ -100,12 +115,13 @@
 
         <div class="mt-2">
             <label for="selfieFileInput" class="wafer-face-upload-link">
-                <i class="bi bi-image me-1"></i>Or upload a selfie photo
+                <i class="bi bi-image me-1"></i>Or upload a selfie photo (AI checked)
             </label>
         </div>
     </form>
 </div>
 
 @section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/@@vladmandic/face-api/dist/face-api.js" crossorigin="anonymous"></script>
     <script src="~/js/wafer-face.js" asp-append-version="true"></script>
 }

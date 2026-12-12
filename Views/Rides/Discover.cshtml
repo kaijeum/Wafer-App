@@ -230,10 +230,10 @@
 
         <div class="collapse mt-2" id="fareBreakdownCollapse">
             <div class="p-2 rounded-3 small d-flex flex-column gap-1" style="background: rgba(130, 57, 25, 0.06); font-size: 0.72rem;">
-                <div class="d-flex justify-content-between"><span>GrabCar Flag-down Base</span><strong id="fbBase">₱@(fare4?.BaseFare.ToString("0") ?? "65")</strong></div>
-                <div class="d-flex justify-content-between"><span>Distance Rate (<span id="fbRateKm">₱15/km</span>)</span><strong id="fbDist">₱@(fare4?.DistanceFee.ToString("0") ?? "39")</strong></div>
-                <div class="d-flex justify-content-between"><span>Travel Time (₱2/min)</span><strong id="fbTime">₱@(fare4?.TimeFee.ToString("0") ?? "20")</strong></div>
-                <div class="d-flex justify-content-between"><span>Booking Fee</span><strong id="fbBook">₱@(fare4?.BookingFee.ToString("0") ?? "10")</strong></div>
+                <div class="d-flex justify-content-between"><span>GrabCar Flag-down Base</span><strong id="fbBase">₱@(fare4?.BaseFare.ToString("0") ?? "70")</strong></div>
+                <div class="d-flex justify-content-between"><span>Distance Rate (<span id="fbRateKm">₱22/km</span>)</span><strong id="fbDist">₱@(fare4?.DistanceFee.ToString("0") ?? "57")</strong></div>
+                <div class="d-flex justify-content-between"><span>Traffic &amp; Time (<span id="fbRateMin">₱2.50/min</span>)</span><strong id="fbTime">₱@(fare4?.TimeFee.ToString("0") ?? "28")</strong></div>
+                <div class="d-flex justify-content-between"><span>Platform &amp; Booking Fee</span><strong id="fbBook">₱@(fare4?.BookingFee.ToString("0") ?? "20")</strong></div>
             </div>
         </div>
     </section>
@@ -294,72 +294,83 @@
         }
     </div>
 
-    @if (selected != null)
-    {
-        <!-- Sliding Peach Glass Bottom Drawer -->
-        <section class="wafer-drawer-sheet" id="partyDrawer">
-            <div class="wafer-sheet-handle"></div>
-
-            <!-- Featured Dark Brown Party Card -->
-            <div class="wafer-featured-brown-card mb-3">
-                <div class="d-flex align-items-start justify-content-between gap-2 mb-3">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="wafer-avatar-pill" id="drawerInitials" style="background: #9B5A32; color: #FFF8EC;">
-                            @selected.HostInitials
+    <!-- Floating Apple Glass Party Preview Modal (Pops up on screen when clicking any party or map pin) -->
+    <div class="modal fade" id="partyPreviewModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-4 border-0 wafer-glass-strong overflow-hidden">
+                <div class="wafer-featured-brown-card rounded-0 p-3">
+                    <div class="d-flex align-items-start justify-content-between gap-2 mb-3">
+                        <div class="d-flex align-items-center gap-3 min-w-0">
+                            <div class="wafer-avatar-pill" id="drawerInitials" style="background: #9B5A32; color: #FFF8EC;">
+                                @(selected?.HostInitials ?? "WF")
+                            </div>
+                            <div class="min-w-0">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="fw-bold fs-6 text-truncate" id="drawerHostName">@(selected?.HostName ?? "Wayfriend")</span>
+                                    <span class="wafer-mbti-pill" id="drawerMbti">@(selected?.HostMbti ?? "ENFP")</span>
+                                </div>
+                                <div class="small opacity-75 text-truncate" id="drawerOrigin">From: @(selected?.Origin ?? "")</div>
+                                <div class="small opacity-75 text-truncate" id="drawerDestination">To: @(selected?.Destination ?? "")</div>
+                            </div>
                         </div>
-                        <div>
-                            <div class="fw-bold fs-6" id="drawerHostName">@selected.HostName</div>
-                            <div class="small opacity-75" id="drawerDestination">Destination: @selected.Destination</div>
-                            <div class="small opacity-75" id="drawerVehicle">@selected.VehicleLabel &bull; Est. ₱@selected.SplitFare.ToString("0")/pax</div>
-                        </div>
+                        <button type="button" class="btn-close btn-close-white flex-shrink-0" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
-                    <span class="wafer-status-badge urgent" id="drawerBadge">@selected.BadgeText</span>
+
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-2 border-top"
+                         style="border-color: rgba(255,255,255,0.16) !important;">
+                        <div>
+                            <div class="fw-bold" style="font-size: 0.72rem; letter-spacing: 0.04em;" id="drawerDistance">
+                                @(selected?.DistanceLabel ?? "")
+                            </div>
+                            <div class="opacity-75" style="font-size: 0.72rem;" id="drawerVehicle">
+                                @(selected?.VehicleLabel ?? "4-Seater GrabCar") &bull; Est. ₱@(selected?.SplitFare.ToString("0") ?? "45")/pax
+                            </div>
+                        </div>
+                        <span class="wafer-status-badge urgent" id="drawerBadge">@(selected?.BadgeText ?? "OPEN")</span>
+                    </div>
                 </div>
 
-                <div class="d-flex align-items-center justify-content-between gap-2">
-                    <div>
-                        <div class="fw-bold" style="font-size: 0.7rem; letter-spacing: 0.04em;" id="drawerDistance">
-                            @selected.DistanceLabel
-                        </div>
-                        <div class="opacity-75" style="font-size: 0.72rem;" id="drawerNote">
-                            @selected.Preference &bull; @selected.Notes
-                        </div>
+                <div class="modal-body p-3 d-flex flex-column gap-3">
+                    <div class="p-2 px-3 rounded-3 small d-flex align-items-center justify-content-between"
+                         style="background: rgba(130,57,25,0.06);">
+                        <span class="text-muted text-truncate" id="drawerNote">@(selected?.Preference ?? "Anyone") &bull; @(selected?.Notes ?? "")</span>
+                        <a id="drawerProfileLink" asp-controller="Account" asp-action="Wayfriend" asp-route-id="@(selected?.HostId ?? "lovely")"
+                           class="fw-bold text-decoration-none flex-shrink-0 ms-2" style="color: var(--wafer-accent); font-size: 0.74rem;">
+                            Profile &rarr;
+                        </a>
                     </div>
 
-                    <form asp-controller="Rides" asp-action="JoinParty" method="post" class="flex-shrink-0">
-                        <input type="hidden" name="id" id="drawerPartyId" value="@selected.Id" />
-                        <button type="submit" id="drawerJoinBtn" class="btn wafer-cream-pill-btn wafer-tap">
-                            @(selected.Joined ? "Joined ✓" : "Join Party")
-                        </button>
+                    <form asp-controller="Rides" asp-action="JoinParty" method="post" id="joinPartyModalForm" class="d-flex flex-column gap-3">
+                        <input type="hidden" name="id" id="drawerPartyId" value="@(selected?.Id ?? 1)" />
+                        <input type="hidden" name="seat" id="drawerChosenSeat" value="R2" />
+
+                        <div>
+                            <label class="wafer-field-label">Pick your available seat</label>
+                            <div class="d-flex flex-wrap gap-2" id="drawerSeatChips"></div>
+                        </div>
+
+                        <div>
+                            <label class="wafer-field-label">Payment Method (Wallet Bal: ₱@(((decimal)(ViewBag.WalletBalance ?? 0m)).ToString("N2")))</label>
+                            <select name="paymentMethod" class="form-select wafer-sand-input py-2 small">
+                                <option value="Wallet" selected>Wayfer E-Wallet (Instant Split)</option>
+                                <option value="Cash">Cash on Ride</option>
+                            </select>
+                        </div>
+
+                        <div class="d-flex gap-2">
+                            <button type="submit" id="drawerJoinBtn" class="btn wafer-primary-btn flex-grow-1 wafer-tap">
+                                Join Party &amp; Reserve Seat
+                            </button>
+                            <a id="drawerChatBtn" asp-controller="Messages" asp-action="Chat" asp-route-id="ride-@(selected?.Id ?? 1)"
+                               class="btn btn-outline-dark rounded-pill px-3 d-flex align-items-center justify-content-center d-none">
+                                <i class="bi bi-chat-dots-fill"></i>
+                            </a>
+                        </div>
                     </form>
                 </div>
             </div>
-
-            <!-- Get to know your wafriends! -->
-            <h3 class="h6 fw-bold mb-2 px-1" style="color: var(--wafer-dark);">Get to know your wafriends!</h3>
-            <div class="d-flex flex-column gap-2">
-                @foreach (var party in Model.Take(3))
-                {
-                    var profileId = party.HostId == "dev-user-1" ? "cathy" : party.HostId;
-                    <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="@profileId"
-                       class="wafer-wafriend-mini-row wafer-tap">
-                        <div class="d-flex align-items-center gap-2 min-w-0">
-                            <div class="wafer-avatar-pill" style="width: 34px; height: 34px; font-size: 0.75rem;">
-                                @party.HostInitials
-                            </div>
-                            <div class="min-w-0">
-                                <div class="fw-bold small text-truncate">@party.HostName</div>
-                                <div class="text-muted text-truncate" style="font-size: 0.7rem;">
-                                    Destination: @party.Destination
-                                </div>
-                            </div>
-                        </div>
-                        <span class="wafer-mbti-pill">@party.HostMbti</span>
-                    </a>
-                }
-            </div>
-        </section>
-    }
+        </div>
+    </div>
 </div>
 
 @section Scripts {
@@ -397,7 +408,8 @@
                 document.getElementById('fareRangeMain').textContent = `(₱${Math.round(f.estimatedTotal)} – ₱${Math.round(f.peakHighTotal)})`;
 
                 document.getElementById('fbBase').textContent = `₱${Math.round(f.baseFare)}`;
-                document.getElementById('fbRateKm').textContent = activeTier === 6 ? '₱18/km' : '₱15/km';
+                document.getElementById('fbRateKm').textContent = activeTier === 6 ? '₱26/km' : '₱22/km';
+                document.getElementById('fbRateMin').textContent = activeTier === 6 ? '₱3.00/min' : '₱2.50/min';
                 document.getElementById('fbDist').textContent = `₱${Math.round(f.distanceFee)}`;
                 document.getElementById('fbTime').textContent = `₱${Math.round(f.timeFee)}`;
                 document.getElementById('fbBook').textContent = `₱${Math.round(f.bookingFee)}`;
@@ -472,12 +484,32 @@
                 document.getElementById('drawerPartyId').value = p.id;
                 document.getElementById('drawerInitials').textContent = p.hostInitials;
                 document.getElementById('drawerHostName').textContent = p.hostName;
-                document.getElementById('drawerDestination').textContent = 'Destination: ' + p.destination;
-                document.getElementById('drawerVehicle').textContent = p.vehicleLabel + ' • Est. ₱' + Math.round(p.splitFare) + '/pax';
+                document.getElementById('drawerMbti').textContent = p.hostMbti || 'ENFP';
+                document.getElementById('drawerOrigin').textContent = 'From: ' + p.origin;
+                document.getElementById('drawerDestination').textContent = 'To: ' + p.destination;
+                document.getElementById('drawerVehicle').textContent = p.vehicleLabel + ' • Est. ₱' + Math.round(p.splitFare) + '/pax (' + p.departureLabel + ')';
                 document.getElementById('drawerBadge').textContent = p.joined ? 'JOINED' : p.badgeText;
                 document.getElementById('drawerDistance').textContent = distLabel;
                 document.getElementById('drawerNote').textContent = p.preference + ' • ' + p.notes;
-                document.getElementById('drawerJoinBtn').textContent = p.joined ? 'Joined ✓' : 'Join Party';
+                document.getElementById('drawerProfileLink').href = '/Account/Wayfriend?id=' + encodeURIComponent(p.hostId);
+                document.getElementById('drawerChatBtn').href = '/Messages/Chat?id=ride-' + p.id;
+                document.getElementById('drawerChatBtn').classList.toggle('d-none', !p.joined);
+
+                const joinBtn = document.getElementById('drawerJoinBtn');
+                joinBtn.textContent = p.joined ? 'Already in Party ✓' : `Join Party • ₱${Math.round(p.splitFare)}`;
+                joinBtn.disabled = Boolean(p.joined);
+
+                // Populate interactive seat picker chips
+                const allSeats = p.seaterTier === 6 ? ['L1', 'L2', 'M1', 'R1', 'L3', 'R2'] : ['L1', 'L2', 'M1', 'R2'];
+                const taken = new Set(p.takenSeats || []);
+                let firstFree = allSeats.find(s => !taken.has(s)) || 'R2';
+                document.getElementById('drawerChosenSeat').value = firstFree;
+                const chipsHost = document.getElementById('drawerSeatChips');
+                chipsHost.innerHTML = allSeats.map(s => {
+                    const isTaken = taken.has(s);
+                    const isPicked = s === firstFree && !isTaken;
+                    return `<button type="button" class="wafer-radius-chip ${isPicked ? 'active' : ''}" ${isTaken ? 'disabled style="opacity:0.4;text-decoration:line-through;"' : ''} onclick="pickPopupSeat('${s}', this)">${s}${isTaken ? ' (Taken)' : ''}</button>`;
+                }).join('');
 
                 document.querySelectorAll('.wafer-party-card').forEach(c => c.classList.remove('is-selected'));
                 if (btnEl) btnEl.classList.add('is-selected');
@@ -485,6 +517,18 @@
                     const target = document.querySelector(`.wafer-party-card[data-party-id="${id}"]`);
                     if (target) target.classList.add('is-selected');
                 }
+
+                // Pop up the floating preview modal on screen!
+                const modalEl = document.getElementById('partyPreviewModal');
+                if (modalEl) {
+                    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                }
+            };
+
+            window.pickPopupSeat = function (seat, btn) {
+                document.getElementById('drawerChosenSeat').value = seat;
+                document.querySelectorAll('#drawerSeatChips .wafer-radius-chip').forEach(c => c.classList.remove('active'));
+                btn.classList.add('active');
             };
 
             async function syncRouteToServer(info) {
@@ -542,8 +586,6 @@
                 },
                 onPartyMarkerClick(p) {
                     window.selectPartyById(p.id);
-                    document.getElementById('partyDrawer')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                    if (window.showWaferToast) window.showWaferToast(`${p.hostName} • ₱${Math.round(p.splitFare)}/pax`);
                 }
             });
 

@@ -106,5 +106,44 @@ public static class FareCalculator
             RecommendedRadiusKm: recommendedRadius);
     }
 
+    /// <summary>
+    /// Computes a 0-100 route compatibility score combining pickup proximity,
+    /// destination proximity, and travel-direction alignment (cosine similarity).
+    /// </summary>
+    public static int CalculateRouteMatchScore(
+        double userPickupLat, double userPickupLon,
+        double userDestLat, double userDestLon,
+        double partyOriginLat, double partyOriginLon,
+        double partyDestLat, double partyDestLon,
+        double searchRadiusKm)
+    {
+        var pickupDist = CalculateHaversineKm(userPickupLat, userPickupLon, partyOriginLat, partyOriginLon);
+        var destDist = CalculateHaversineKm(userDestLat, userDestLon, partyDestLat, partyDestLon);
+
+        // Pickup score (0..45): closer to user pickup = higher score
+        var radius = Math.Max(0.5, searchRadiusKm);
+        var pickupScore = Math.Max(0.0, 45.0 * (1.0 - (pickupDist / (radius * 1.4))));
+
+        // Destination proximity score (0..35)
+        var destScore = Math.Max(0.0, 35.0 * (1.0 - (destDist / 8.0)));
+
+        // Direction vector cosine similarity (0..20)
+        var uDx = userDestLon - userPickupLon;
+        var uDy = userDestLat - userPickupLat;
+        var pDx = partyDestLon - partyOriginLon;
+        var pDy = partyDestLat - partyOriginLat;
+        var uMag = Math.Sqrt(uDx * uDx + uDy * uDy);
+        var pMag = Math.Sqrt(pDx * pDx + pDy * pDy);
+
+        double dirScore = 10.0;
+        if (uMag > 1e-5 && pMag > 1e-5)
+        {
+            var cos = ((uDx * pDx) + (uDy * pDy)) / (uMag * pMag);
+            dirScore = Math.Max(0.0, (cos + 1.0) * 10.0); // maps [-1, 1] -> [0, 20]
+        }
+
+        return Math.Clamp((int)Math.Round(pickupScore + destScore + dirScore), 5, 99);
+    }
+
     private static double ToRadians(double deg) => deg * (Math.PI / 180.0);
 }

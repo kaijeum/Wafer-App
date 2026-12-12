@@ -5,7 +5,7 @@
 }
 
 <div class="wafer-login-stage">
-    <!-- Left / Top Atmospheric Hero (Figma LOG IN reference + Apple Liquid Glass) -->
+    <!-- Left / Top Atmospheric Hero -->
     <div class="wafer-login-hero">
         <img src="~/images/LOG IN.jpg"
              alt="Wayfer Commuter Map"
@@ -13,47 +13,52 @@
              onerror="this.style.display='none';" />
         <div class="wafer-login-hero-fade"></div>
 
-        <!-- Desktop-only Apple Liquid Glass Floating Preview Pills -->
+        <!-- Desktop Apple Liquid Glass Floating Preview -->
         <div class="wafer-login-hero-overlay d-none d-xl-flex flex-column justify-content-between p-5">
             <div class="d-flex align-items-center justify-content-between">
                 <span class="wafer-glass-pill">
-                    <span class="wafer-live-dot"></span> Metro Manila Carpool Network
+                    <span class="wafer-live-dot"></span> Metro Manila Live Carpool
                 </span>
                 <a asp-controller="Account" asp-action="FaceVerification" asp-route-mode="verify"
                    class="wafer-glass-pill text-decoration-none wafer-tap" style="color: #FFF8EC;">
-                    <i class="bi bi-person-bounding-box me-1"></i> Face ID UI
+                    <i class="bi bi-person-bounding-box me-1"></i> Face ID Check
                 </a>
             </div>
 
             <div class="d-flex flex-column gap-3">
                 <div class="wafer-floating-preview-card wafer-animate-in">
                     <div class="d-flex align-items-center justify-content-between mb-2">
-                        <span class="badge rounded-pill" style="background: rgba(255,219,175,0.22); color: #FFDBAF;">GRAB 4-SEATER SPLIT</span>
-                        <span class="fw-bold text-white">₱34 <span class="small fw-normal opacity-75">/ wayfriend</span></span>
+                        <span class="badge rounded-pill" style="background: rgba(255,219,175,0.22); color: #FFDBAF;">
+                            <i class="bi bi-car-front-fill me-1"></i>GRAB 4-SEATER SPLIT
+                        </span>
+                        <span class="fw-bold text-white">₱70 <span class="small fw-normal opacity-75">/ wayfriend</span></span>
                     </div>
                     <div class="text-white fw-semibold small mb-1">
-                        <i class="bi bi-geo-alt-fill text-warning me-1"></i> Anonas St, Sta. Mesa &rarr; Sampaloc, Manila
+                        <i class="bi bi-geo-alt-fill text-warning me-1"></i> Sta. Mesa, Manila &rarr; Makati CBD
                     </div>
                     <div class="text-white-50" style="font-size: 0.74rem;">
-                        2.6 km &bull; ~10 mins &bull; 3 verified commuters nearby
+                        6.2 km &bull; ~22 mins &bull; Wayfer Pay Wallet ready
                     </div>
                 </div>
 
                 <div class="text-white">
-                    <h2 class="fw-bold mb-1" style="font-size: 2rem; letter-spacing: -0.02em;">WAYFER</h2>
-                    <p class="mb-0 opacity-75 small" style="max-width: 340px;">
-                        Verified peers, real Leaflet route tracking, seat selection, and upfront Grab-accurate fare splitting.
+                    <h2 class="fw-bold mb-1" style="font-size: 2.1rem; letter-spacing: -0.03em;">WAYFER</h2>
+                    <p class="mb-0 opacity-75 small" style="max-width: 350px;">
+                        Verified peers, AI face liveness, real-time Leaflet route tracking, and Wayfer E-Wallet fare splitting.
                     </p>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Right / Bottom Login Card (Matches Figma Reference Pic) -->
+    <!-- Right / Bottom Login Card -->
     <div class="wafer-login-panel">
         <div class="wafer-login-panel-inner">
             <header class="text-center mb-3 wafer-animate-in">
-                <div class="wafer-brand-tag mb-1" style="letter-spacing: 0.18em;">WAYFER</div>
+                <div class="d-inline-flex align-items-center gap-1 px-3 py-1 rounded-pill mb-2"
+                     style="background: rgba(82,25,8,0.1); color: var(--wafer-dark); font-size: 0.68rem; font-weight: 800; letter-spacing: 0.14em;">
+                    <i class="bi bi-shield-fill-check text-danger"></i> VERIFIED RIDESHARE
+                </div>
                 <h1 class="wafer-wordmark mb-1">WAYFER</h1>
                 <p class="wafer-tagline mb-0">
                     Fixed-fare rides &amp; smart carpooling built for your daily route.
@@ -61,27 +66,41 @@
             </header>
 
             <section class="wafer-login-card wafer-animate-in wafer-delay-1">
+                <!-- Password / SMS OTP Mode Switcher -->
+                <div class="wafer-segmented mb-3" style="background: rgba(130, 57, 25, 0.12);">
+                    <button type="button" class="wafer-seg-btn active" id="tabPassLogin" onclick="switchLoginMode('password')">
+                        <i class="bi bi-key-fill me-1"></i>Password
+                    </button>
+                    <button type="button" class="wafer-seg-btn" id="tabOtpLogin" onclick="switchLoginMode('otp')">
+                        <i class="bi bi-chat-dots-fill me-1"></i>SMS OTP
+                    </button>
+                </div>
+
+                @if (!ViewData.ModelState.IsValid && ViewData.ModelState.ErrorCount > 0)
+                {
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger rounded-4 py-2 px-3 small mb-3 border-0"></div>
+                }
+
+                <!-- Password Login Form -->
                 <form asp-controller="Account" asp-action="Login" method="post" class="d-flex flex-column gap-3" id="waferLoginForm">
                     @if (!string.IsNullOrEmpty(returnUrl))
                     {
                         <input type="hidden" name="returnUrl" value="@returnUrl" />
                     }
 
-                    @if (!ViewData.ModelState.IsValid && ViewData.ModelState.ErrorCount > 0)
-                    {
-                        <div asp-validation-summary="ModelOnly" class="alert alert-danger rounded-4 py-2 px-3 small mb-0 border-0"></div>
-                    }
-
                     <div>
                         <label for="LoginEmail" class="wafer-field-label">Mobile number or Email</label>
-                        <input id="LoginEmail"
-                               name="Email"
-                               value="@(Model?.Email ?? "")"
-                               type="text"
-                               autocomplete="username"
-                               class="form-control wafer-sand-input"
-                               placeholder="0917 123 4567 or prince@wafer.local"
-                               required />
+                        <div class="wafer-input-icon-wrap">
+                            <i class="bi bi-person-fill wafer-input-lead-icon"></i>
+                            <input id="LoginEmail"
+                                   name="Email"
+                                   value="@(Model?.Email ?? "")"
+                                   type="text"
+                                   autocomplete="username"
+                                   class="form-control wafer-sand-input wafer-has-lead-icon"
+                                   placeholder="09171234567 or prince@wayfer.local"
+                                   required />
+                        </div>
                         @if (ViewData.ModelState.ContainsKey("Email") && ViewData.ModelState["Email"]?.Errors.Count > 0)
                         {
                             <span class="text-danger small d-block mt-1">@ViewData.ModelState["Email"]!.Errors[0].ErrorMessage</span>
@@ -93,15 +112,16 @@
                             <label for="LoginPassword" class="wafer-field-label mb-0">Password</label>
                             <a asp-controller="Account" asp-action="FaceVerification" asp-route-mode="verify"
                                class="small text-decoration-none fw-semibold" style="color: var(--wafer-brown); font-size: 0.74rem;">
-                                <i class="bi bi-person-bounding-box me-1"></i>Face Verification UI
+                                <i class="bi bi-person-bounding-box me-1"></i>Face ID UI
                             </a>
                         </div>
-                        <div class="position-relative">
+                        <div class="wafer-input-icon-wrap">
+                            <i class="bi bi-lock-fill wafer-input-lead-icon"></i>
                             <input id="LoginPassword"
                                    name="Password"
                                    type="password"
                                    autocomplete="current-password"
-                                   class="form-control wafer-sand-input pe-5"
+                                   class="form-control wafer-sand-input wafer-has-lead-icon pe-5"
                                    placeholder="Password"
                                    required />
                             <button type="button"
@@ -124,21 +144,47 @@
                             <button type="button"
                                     class="btn btn-link p-0 small fw-semibold text-decoration-none"
                                     style="color: var(--wafer-brown); font-size: 0.76rem;"
-                                    onclick="fillWaferDemoCreds()">
-                                Fill demo creds
+                                    onclick="fillWayferDemoCreds()">
+                                <i class="bi bi-magic me-1"></i>Fill demo
                             </button>
                         }
                     </div>
 
                     <button type="submit" class="btn wafer-primary-btn w-100 wafer-tap">
-                        Log in
+                        <i class="bi bi-box-arrow-in-right me-2"></i>Log in
+                    </button>
+                </form>
+
+                <!-- SMS OTP Login Form -->
+                <form asp-controller="Account" asp-action="SendLoginOtp" method="post" class="d-flex flex-column gap-3 d-none" id="wayferOtpLoginForm">
+                    @if (!string.IsNullOrEmpty(returnUrl))
+                    {
+                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                    }
+                    <div>
+                        <label for="OtpIdentifier" class="wafer-field-label">Registered Mobile or Email</label>
+                        <div class="wafer-input-icon-wrap">
+                            <i class="bi bi-phone-fill wafer-input-lead-icon"></i>
+                            <input id="OtpIdentifier"
+                                   name="identifier"
+                                   type="text"
+                                   class="form-control wafer-sand-input wafer-has-lead-icon"
+                                   placeholder="e.g., 09171234567"
+                                   required />
+                        </div>
+                        <div class="text-muted mt-1" style="font-size: 0.72rem;">
+                            We'll send an exact 6-digit one-time verification code to your device.
+                        </div>
+                    </div>
+                    <button type="submit" class="btn wafer-primary-btn w-100 wafer-tap">
+                        <i class="bi bi-send-check-fill me-2"></i>Send 6-Digit OTP
                     </button>
                 </form>
 
                 @if (allowDevAutoLogin)
                 {
                     <div class="wafer-dev-divider my-3">
-                        <span>DEV MODE TESTING</span>
+                        <span>DEV MODE MULTI-DEVICE LOGIN</span>
                     </div>
 
                     <form asp-controller="Account" asp-action="AutoLogin" method="post">
@@ -150,10 +196,26 @@
                             <span class="d-flex align-items-center justify-content-center gap-2">
                                 <i class="bi bi-lightning-charge-fill text-warning"></i>
                                 <span>Auto Login (Dev Mode)</span>
-                                <span class="wafer-dev-badge">INSTANT</span>
+                                <span class="wafer-dev-badge">PRINCE</span>
                             </span>
                         </button>
                     </form>
+
+                    <!-- Quick account switchers for testing 2 devices (PC + Phone) -->
+                    <div class="d-flex justify-content-center gap-1 mt-2 flex-wrap">
+                        <form asp-controller="Account" asp-action="AutoLogin" method="post">
+                            <input type="hidden" name="accountEmail" value="cathy@wayfer.local" />
+                            <button type="submit" class="wafer-radius-chip">As Cathy</button>
+                        </form>
+                        <form asp-controller="Account" asp-action="AutoLogin" method="post">
+                            <input type="hidden" name="accountEmail" value="malou@wayfer.local" />
+                            <button type="submit" class="wafer-radius-chip">As Malou</button>
+                        </form>
+                        <form asp-controller="Account" asp-action="AutoLogin" method="post">
+                            <input type="hidden" name="accountEmail" value="tina@wayfer.local" />
+                            <button type="submit" class="wafer-radius-chip">As Tina</button>
+                        </form>
+                    </div>
                 }
 
                 <div class="text-center mt-3 wafer-card-footer-text">
@@ -166,11 +228,25 @@
 </div>
 
 <script>
-    function fillWaferDemoCreds() {
+    function switchLoginMode(mode) {
+        const passForm = document.getElementById('waferLoginForm');
+        const otpForm = document.getElementById('wayferOtpLoginForm');
+        const tabPass = document.getElementById('tabPassLogin');
+        const tabOtp = document.getElementById('tabOtpLogin');
+        if (!passForm || !otpForm) return;
+
+        const isOtp = mode === 'otp';
+        passForm.classList.toggle('d-none', isOtp);
+        otpForm.classList.toggle('d-none', !isOtp);
+        tabPass.classList.toggle('active', !isOtp);
+        tabOtp.classList.toggle('active', isOtp);
+    }
+
+    function fillWayferDemoCreds() {
         const email = document.getElementById('LoginEmail');
         const pw = document.getElementById('LoginPassword');
-        if (email) email.value = 'prince@wafer.local';
-        if (pw) pw.value = 'Wafer123';
+        if (email) email.value = 'prince@wayfer.local';
+        if (pw) pw.value = 'Wayfer123';
         if (window.showWaferToast) window.showWaferToast('Demo credentials filled! Tap Log in.');
     }
 </script>

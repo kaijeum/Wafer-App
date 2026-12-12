@@ -36,6 +36,10 @@ namespace Wafer.Models.ViewModels
 
         public string? ReturnUrl { get; set; }
 
+        public string? ChallengeId { get; set; }
+
+        public string? Target { get; set; }
+
         [Required(ErrorMessage = "Please enter the 6-digit verification code.")]
         [RegularExpression(@"^\d{6}$", ErrorMessage = "Verification code must be 6 digits.")]
         public string OtpCode { get; set; } = string.Empty;
