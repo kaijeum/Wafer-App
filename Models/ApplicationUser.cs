@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 using Microsoft.AspNetCore.Identity;
 
 namespace Wafer.Models;
@@ -41,6 +42,46 @@ public class ApplicationUser : IdentityUser
     public string VerificationStatus { get; set; } = "Pending";
 
     public double TrustRating { get; set; } = 5.0;
+
+    [Column(TypeName = "decimal(10,2)")]
+    public decimal WalletBalance { get; set; } = 1250m;
+
+    public bool AutoPaySplits { get; set; } = true;
+
+    [StringLength(50)]
+    public string Handle { get; set; } = "@wayfer";
+
+    [StringLength(160)]
+    public string Bio { get; set; } = "Daily Wayfer commuter";
+
+    [StringLength(10)]
+    public string Mbti { get; set; } = "ENFP";
+
+    [StringLength(20)]
+    public string Zodiac { get; set; } = "Gemini";
+
+    [StringLength(160)]
+    public string Location { get; set; } = "Anonas St, Sta. Mesa, Manila";
+
+    public double PickupLat { get; set; } = 14.5995;
+    public double PickupLng { get; set; } = 121.0114;
+
+    [StringLength(160)]
+    public string Destination { get; set; } = "Sampaloc, Manila";
+
+    public double DestLat { get; set; } = 14.6095;
+    public double DestLng { get; set; } = 120.9917;
+
+    public double SearchRadiusKm { get; set; } = 1.8;
+
+    [StringLength(160)]
+    public string HomeAddress { get; set; } = string.Empty;
+
+    [StringLength(160)]
+    public string WorkAddress { get; set; } = string.Empty;
+
+    [StringLength(160)]
+    public string SavedPlaceAddress { get; set; } = string.Empty;
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

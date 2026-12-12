@@ -59,6 +59,14 @@ public class RideSession
 
     public int SeaterTier { get; set; } = 4;
 
+    [StringLength(10)]
+    public string HostSeat { get; set; } = "L2";
+
+    public int LuggageCount { get; set; } = 1;
+
+    [StringLength(250)]
+    public string? Notes { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public ICollection<MatchParticipant> Participants { get; set; } = new List<MatchParticipant>();

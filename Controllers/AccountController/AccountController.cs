@@ -1,9 +1,8 @@
-﻿using System.Security.Claims;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Wafer.Data;
 using Wafer.Models;
 using Wafer.Models.ViewModels;
 using Wafer.Services;
@@ -13,6 +12,7 @@ namespace Wafer.Controllers;
 public class AccountController : Controller
 {
     private const string RegisterPurpose = "Register";
+    private const string LoginPurpose = "Login";
     private const long MaxAvatarBytes = 5 * 1024 * 1024;
     private static readonly string[] AllowedAvatarExtensions = { ".jpg", ".jpeg", ".png", ".webp", ".gif" };
 
@@ -20,29 +20,65 @@ public class AccountController : Controller
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IWebHostEnvironment _env;
     private readonly IConfiguration _config;
-    private readonly WaferAppState _state;
+    private readonly ApplicationDbContext _db;
+    private readonly OtpService _otp;
 
     public AccountController(
         SignInManager<ApplicationUser> signInManager,
         UserManager<ApplicationUser> userManager,
         IWebHostEnvironment env,
         IConfiguration config,
-        WaferAppState state)
+        ApplicationDbContext db,
+        OtpService otp)
     {
         _signInManager = signInManager;
         _userManager = userManager;
         _env = env;
         _config = config;
-        _state = state;
+        _db = db;
+        _otp = otp;
     }
+
+    private static UserProfileData MapToProfileData(ApplicationUser user) => new()
+    {
+        Id = user.Id,
+        FullName = string.IsNullOrWhiteSpace(user.FullName) ? "Wayfer Commuter" : user.FullName,
+        FirstName = (string.IsNullOrWhiteSpace(user.FullName) ? "Wayfer" : user.FullName).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Wayfer",
+        Handle = string.IsNullOrWhiteSpace(user.Handle) ? "@wayfer" : user.Handle,
+        Bio = user.Bio ?? "",
+        SchoolOrCompany = user.SchoolOrCompany,
+        Mbti = string.IsNullOrWhiteSpace(user.Mbti) ? "ENFP" : user.Mbti,
+        Zodiac = string.IsNullOrWhiteSpace(user.Zodiac) ? "Gemini" : user.Zodiac,
+        Location = user.Location,
+        PickupLat = user.PickupLat,
+        PickupLng = user.PickupLng,
+        Destination = user.Destination,
+        DestLat = user.DestLat,
+        DestLng = user.DestLng,
+        SearchRadiusKm = user.SearchRadiusKm,
+        HomeAddress = user.HomeAddress,
+        WorkAddress = user.WorkAddress,
+        SavedPlaceAddress = user.SavedPlaceAddress,
+        VerificationStatus = user.VerificationStatus,
+        TrustRating = user.TrustRating,
+        AvatarUrl = user.AvatarUrl
+    };
 
     private bool IsDevAutoLoginAllowed() =>
         _env.IsDevelopment() ||
         _config.GetValue<bool>("DevMode:EnableAutoLogin") ||
         HttpContext.Request.Host.Host is "localhost" or "127.0.0.1";
 
+    private async Task<ApplicationUser?> FindUserByIdentifierAsync(string identifier)
+    {
+        var clean = identifier.Trim();
+        return await _userManager.FindByEmailAsync(clean)
+               ?? await _userManager.FindByNameAsync(clean)
+               ?? await _userManager.Users.FirstOrDefaultAsync(u => u.PhoneNumber == clean);
+    }
+
     // ---------------------------------------------------------------
-    // Login / Logout
+    // Login / OTP Login / Logout
     // ---------------------------------------------------------------
 
     [HttpGet]
@@ -66,12 +102,9 @@ public class AccountController : Controller
         if (!ModelState.IsValid)
             return View(model);
 
-        var identifier = model.Email.Trim();
-        var user = await _userManager.FindByEmailAsync(identifier)
-                   ?? await _userManager.FindByNameAsync(identifier)
-                   ?? await _userManager.Users.FirstOrDefaultAsync(u => u.PhoneNumber == identifier);
+        var user = await FindUserByIdentifierAsync(model.Email);
+        var loginUserName = user?.UserName ?? model.Email.Trim();
 
-        var loginUserName = user?.UserName ?? identifier;
         var result = await _signInManager.PasswordSignInAsync(
             loginUserName,
             model.Password,
@@ -80,15 +113,8 @@ public class AccountController : Controller
 
         if (result.Succeeded)
         {
-            if (user != null && !string.IsNullOrWhiteSpace(user.FullName))
-            {
-                _state.CurrentUser.FullName = user.FullName;
-                _state.CurrentUser.FirstName = user.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? user.FullName;
-                if (!string.IsNullOrWhiteSpace(user.SchoolOrCompany))
-                    _state.CurrentUser.SchoolOrCompany = user.SchoolOrCompany;
-            }
-
-            TempData["ToastMessage"] = $"Welcome back, {_state.CurrentUser.FirstName}!";
+            var firstName = (user?.FullName ?? "Commuter").Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Commuter";
+            TempData["ToastMessage"] = $"Welcome back, {firstName}!";
 
             if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
                 return Redirect(returnUrl);
@@ -103,27 +129,53 @@ public class AccountController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> AutoLogin(string? returnUrl = null)
+    public async Task<IActionResult> SendLoginOtp(string identifier, string? returnUrl = null)
+    {
+        ViewData["ReturnUrl"] = returnUrl;
+        ViewBag.AllowDevAutoLogin = IsDevAutoLoginAllowed();
+
+        var clean = (identifier ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(clean))
+        {
+            ModelState.AddModelError(string.Empty, "Enter your registered mobile number or email for SMS OTP.");
+            return View("Login");
+        }
+
+        var user = await FindUserByIdentifierAsync(clean);
+        if (user == null)
+        {
+            ModelState.AddModelError(string.Empty, "No Wayfer account found for that mobile number or email.");
+            return View("Login");
+        }
+
+        var target = string.IsNullOrWhiteSpace(user.PhoneNumber) ? (user.Email ?? clean) : user.PhoneNumber;
+        var challenge = _otp.CreateChallenge(target, LoginPurpose, user.Id);
+
+        return RedirectToAction(nameof(VerifyOtp), new
+        {
+            purpose = LoginPurpose,
+            challengeId = challenge.ChallengeId,
+            returnUrl
+        });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AutoLogin(string? returnUrl = null, string? accountEmail = null)
     {
         if (!IsDevAutoLoginAllowed())
             return NotFound();
 
-        var claims = new List<Claim>
-        {
-            new(ClaimTypes.NameIdentifier, "dev-user-1"),
-            new(ClaimTypes.Name, "Prince Lee"),
-            new(ClaimTypes.Email, "prince@wafer.local")
-        };
+        var email = string.IsNullOrWhiteSpace(accountEmail) ? "prince@wayfer.local" : accountEmail.Trim();
+        var user = await _userManager.FindByEmailAsync(email)
+                   ?? await _userManager.Users.FirstOrDefaultAsync();
 
-        var identity = new ClaimsIdentity(claims, IdentityConstants.ApplicationScheme);
-        var principal = new ClaimsPrincipal(identity);
+        if (user == null)
+            return RedirectToAction(nameof(Login));
 
-        await HttpContext.SignInAsync(
-            IdentityConstants.ApplicationScheme,
-            principal,
-            new AuthenticationProperties { IsPersistent = false });
+        await _signInManager.SignInAsync(user, isPersistent: false);
 
-        TempData["ToastMessage"] = "Auto-logged in via Dev Mode";
+        TempData["ToastMessage"] = $"Dev Mode: Signed in as {user.FullName}";
 
         if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
             return Redirect(returnUrl);
@@ -158,13 +210,15 @@ public class AccountController : Controller
 
         var user = new ApplicationUser
         {
-            UserName = model.Email,
-            Email = model.Email,
-            FullName = model.FullName,
+            UserName = model.Email.Trim(),
+            Email = model.Email.Trim(),
+            FullName = model.FullName.Trim(),
             Gender = model.Gender,
-            SchoolOrCompany = model.InstitutionName,
-            PhoneNumber = model.MobileNumber,
-            IdNumber = model.IdNumber
+            SchoolOrCompany = model.InstitutionName.Trim(),
+            PhoneNumber = model.MobileNumber.Trim(),
+            IdNumber = model.IdNumber.Trim(),
+            Handle = "@" + model.FullName.Trim().ToLowerInvariant().Replace(" ", ""),
+            WalletBalance = 500m
         };
 
         var result = await _userManager.CreateAsync(user, model.Password);
@@ -172,7 +226,8 @@ public class AccountController : Controller
         if (result.Succeeded)
         {
             await _signInManager.SignInAsync(user, isPersistent: false);
-            return RedirectToAction(nameof(VerifyOtp), new { purpose = RegisterPurpose });
+            var challenge = _otp.CreateChallenge(user.PhoneNumber ?? user.Email!, RegisterPurpose, user.Id);
+            return RedirectToAction(nameof(VerifyOtp), new { purpose = RegisterPurpose, challengeId = challenge.ChallengeId });
         }
 
         foreach (var error in result.Errors)
@@ -184,15 +239,29 @@ public class AccountController : Controller
     }
 
     // ---------------------------------------------------------------
-    // Onboarding step 2: OTP verification (prototype: any 6-digit code)
+    // Onboarding / Login step 2: Strict OTP Verification
     // ---------------------------------------------------------------
 
     [HttpGet]
-    public IActionResult VerifyOtp(string purpose = "Register", string? returnUrl = null)
+    public IActionResult VerifyOtp(string purpose = "Register", string? challengeId = null, string? returnUrl = null)
     {
+        var challenge = _otp.GetChallenge(challengeId);
+        if (challenge == null)
+        {
+            var fallbackTarget = User.Identity?.Name ?? "09171234567";
+            challenge = _otp.CreateChallenge(fallbackTarget, purpose);
+        }
+
+        if (IsDevAutoLoginAllowed())
+        {
+            ViewBag.DevSmsCode = challenge.Code;
+        }
+
         var model = new VerifyOtpViewModel
         {
-            Purpose = purpose,
+            Purpose = challenge.Purpose,
+            ChallengeId = challenge.ChallengeId,
+            Target = challenge.Target,
             ReturnUrl = returnUrl
         };
 
@@ -201,12 +270,40 @@ public class AccountController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public IActionResult VerifyOtp(VerifyOtpViewModel model)
+    public async Task<IActionResult> VerifyOtp(VerifyOtpViewModel model)
     {
+        var existing = _otp.GetChallenge(model.ChallengeId);
+        if (IsDevAutoLoginAllowed() && existing != null)
+        {
+            ViewBag.DevSmsCode = existing.Code;
+        }
+        model.Target = existing?.Target ?? model.Target;
+
         if (!ModelState.IsValid)
             return View(model);
 
-        // Prototype: any 6-digit code is accepted (format enforced by the ViewModel).
+        var (success, errorMessage, challenge) = _otp.Verify(model.ChallengeId, model.OtpCode);
+        if (!success)
+        {
+            ModelState.AddModelError(string.Empty, errorMessage ?? "Invalid verification code.");
+            return View(model);
+        }
+
+        if (string.Equals(model.Purpose, LoginPurpose, StringComparison.OrdinalIgnoreCase) && challenge?.UserId != null)
+        {
+            var user = await _userManager.FindByIdAsync(challenge.UserId);
+            if (user != null)
+            {
+                await _signInManager.SignInAsync(user, isPersistent: true);
+                TempData["ToastMessage"] = $"OTP verified! Welcome, {user.FullName.Split(' ')[0]}.";
+            }
+
+            if (!string.IsNullOrEmpty(model.ReturnUrl) && Url.IsLocalUrl(model.ReturnUrl))
+                return Redirect(model.ReturnUrl);
+
+            return RedirectToAction("Index", "Home");
+        }
+
         if (string.Equals(model.Purpose, RegisterPurpose, StringComparison.OrdinalIgnoreCase))
             return RedirectToAction(nameof(FaceVerification));
 
@@ -218,15 +315,23 @@ public class AccountController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public IActionResult ResendOtp(string purpose = "Register", string? returnUrl = null)
+    public IActionResult ResendOtp(string purpose = "Register", string? challengeId = null, string? returnUrl = null)
     {
-        // Prototype: no SMS is actually sent.
-        TempData["StatusMessage"] = "A new 6-digit verification code has been sent.";
-        return RedirectToAction(nameof(VerifyOtp), new { purpose, returnUrl });
+        var old = _otp.GetChallenge(challengeId);
+        var target = old?.Target ?? User.Identity?.Name ?? "09171234567";
+        var fresh = _otp.CreateChallenge(target, old?.Purpose ?? purpose, old?.UserId);
+
+        TempData["StatusMessage"] = $"A new 6-digit verification code has been sent to {target}.";
+        return RedirectToAction(nameof(VerifyOtp), new
+        {
+            purpose = fresh.Purpose,
+            challengeId = fresh.ChallengeId,
+            returnUrl
+        });
     }
 
     // ---------------------------------------------------------------
-    // Onboarding step 3: Face verification
+    // Onboarding step 3: Accurate Face Verification
     // ---------------------------------------------------------------
 
     [HttpGet]
@@ -239,9 +344,21 @@ public class AccountController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> FaceVerification(IFormFile? selfieFile, string? mode = null)
+    public async Task<IActionResult> FaceVerification(
+        IFormFile? selfieFile,
+        string? mode = null,
+        string? faceVerified = null,
+        string? devBypass = null)
     {
-        _state.CurrentUser.VerificationStatus = "Verified";
+        var isBypass = string.Equals(devBypass, "true", StringComparison.OrdinalIgnoreCase) && IsDevAutoLoginAllowed();
+        var isRealFaceVerified = string.Equals(faceVerified, "true", StringComparison.OrdinalIgnoreCase);
+
+        if (!isRealFaceVerified && !isBypass)
+        {
+            TempData["ErrorMessage"] = "No face detected. Please position your face clearly inside the oval or upload a clear selfie.";
+            return RedirectToAction(nameof(FaceVerification), new { mode });
+        }
+
         var user = await _userManager.GetUserAsync(User);
         if (user != null)
         {
@@ -367,31 +484,40 @@ public class AccountController : Controller
     }
 
     // ---------------------------------------------------------------
-    // My Profile & Wayfriend Public Profile
+    // My Profile & Wayfriend Public Profile (100% DB-backed)
     // ---------------------------------------------------------------
 
     [Authorize]
     [HttpGet]
-    public IActionResult Profile()
+    public async Task<IActionResult> Profile()
     {
-        return View(_state.CurrentUser);
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return RedirectToAction(nameof(Login));
+
+        ViewBag.WalletBalance = user.WalletBalance;
+        return View(MapToProfileData(user));
     }
 
     [Authorize]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public IActionResult UpdateProfile(string fullName, string handle, string bio, string schoolOrCompany)
+    public async Task<IActionResult> UpdateProfile(string fullName, string handle, string bio, string schoolOrCompany)
     {
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return RedirectToAction(nameof(Login));
+
         if (!string.IsNullOrWhiteSpace(fullName))
-        {
-            _state.CurrentUser.FullName = fullName.Trim();
-            _state.CurrentUser.FirstName = _state.CurrentUser.FullName.Split(' ')[0];
-        }
+            user.FullName = fullName.Trim();
+
         if (!string.IsNullOrWhiteSpace(handle))
-            _state.CurrentUser.Handle = handle.Trim().StartsWith("@") ? handle.Trim() : "@" + handle.Trim();
-        _state.CurrentUser.Bio = bio?.Trim() ?? "";
+            user.Handle = handle.Trim().StartsWith("@") ? handle.Trim() : "@" + handle.Trim();
+
+        user.Bio = bio?.Trim() ?? "";
+
         if (!string.IsNullOrWhiteSpace(schoolOrCompany))
-            _state.CurrentUser.SchoolOrCompany = schoolOrCompany.Trim();
+            user.SchoolOrCompany = schoolOrCompany.Trim();
+
+        await _userManager.UpdateAsync(user);
 
         TempData["ToastMessage"] = "Profile updated";
         return RedirectToAction(nameof(Profile));
@@ -399,55 +525,145 @@ public class AccountController : Controller
 
     [Authorize]
     [HttpGet]
-    public IActionResult Wayfriend(string id = "lovely")
+    public async Task<IActionResult> Wayfriend(string id = "me")
     {
-        if (!_state.Wayfriends.TryGetValue(id, out var profile))
-            profile = _state.Wayfriends["lovely"];
+        var currentUser = await _userManager.GetUserAsync(User);
+        if (currentUser == null) return RedirectToAction(nameof(Login));
+
+        var isOwn = string.Equals(id, "me", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(id, currentUser.Id, StringComparison.OrdinalIgnoreCase);
+
+        var target = isOwn ? currentUser : await _userManager.FindByIdAsync(id);
+        if (target == null)
+        {
+            TempData["ToastMessage"] = "Wayfriend profile not found.";
+            return RedirectToAction(nameof(Profile));
+        }
+
+        var moments = await _db.UserMoments
+            .Where(m => m.UserId == target.Id)
+            .OrderByDescending(m => m.CreatedAt)
+            .Select(m => new MomentPost
+            {
+                Id = m.Id,
+                AuthorHandle = string.IsNullOrWhiteSpace(target.Handle) ? "@wayfer" : target.Handle.TrimStart('@'),
+                Content = m.Content,
+                Likes = m.Likes,
+                AccentEmoji = m.AccentEmoji
+            })
+            .ToListAsync();
+
+        var initials = string.Join("", target.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => w[0])).ToUpperInvariant();
+        var profile = new WayfriendPublicProfile
+        {
+            Id = target.Id,
+            IsOwnProfile = isOwn,
+            FullName = target.FullName,
+            Handle = string.IsNullOrWhiteSpace(target.Handle) ? "@wayfer" : target.Handle,
+            Bio = target.Bio,
+            Initials = string.IsNullOrWhiteSpace(initials) ? "WF" : initials,
+            AccountAge = $"Member since {target.CreatedAt:MMM yyyy}",
+            Zodiac = target.Zodiac,
+            Mbti = target.Mbti,
+            SchoolOrCompany = target.SchoolOrCompany,
+            Location = target.Location,
+            Interests = new List<string> { "Carpooling", "Commuting" },
+            OverallRating = target.TrustRating,
+            Punctuality = Math.Round(target.TrustRating, 1),
+            Attitude = Math.Round(target.TrustRating, 1),
+            Responsiveness = Math.Round(target.TrustRating, 1),
+            Moments = moments
+        };
+
         return View(profile);
     }
 
     [Authorize]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public IActionResult RateWayfriend(string id, double punctuality, double attitude, double responsiveness)
+    public async Task<IActionResult> AddMoment(string content, string accentEmoji = "✨")
     {
-        if (_state.Wayfriends.TryGetValue(id, out var profile))
-        {
-            profile.Punctuality = Math.Round((profile.Punctuality + Math.Clamp(punctuality, 1, 10)) / 2.0, 1);
-            profile.Attitude = Math.Round((profile.Attitude + Math.Clamp(attitude, 1, 10)) / 2.0, 1);
-            profile.Responsiveness = Math.Round((profile.Responsiveness + Math.Clamp(responsiveness, 1, 10)) / 2.0, 1);
-            profile.OverallRating = Math.Round((profile.Punctuality + profile.Attitude + profile.Responsiveness) / 3.0, 1);
-            TempData["ToastMessage"] = $"Submitted rating for {profile.FullName}";
-        }
-        return RedirectToAction(nameof(Wayfriend), new { id });
-    }
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return RedirectToAction(nameof(Login));
 
-    [Authorize]
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public IActionResult ReportWayfriend(string id, string reason, string? description)
-    {
-        if (_state.Wayfriends.TryGetValue(id, out var profile))
+        var clean = (content ?? string.Empty).Trim();
+        if (!string.IsNullOrWhiteSpace(clean))
         {
-            _state.SafetyReportsLog.Add($"{profile.FullName}: {reason} - {description}");
-            TempData["ToastMessage"] = $"Safety report submitted for {profile.FullName}";
-        }
-        return RedirectToAction(nameof(Wayfriend), new { id });
-    }
-
-    [Authorize]
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public IActionResult ToggleMomentLike(string wayfriendId, int momentId)
-    {
-        if (_state.Wayfriends.TryGetValue(wayfriendId, out var profile))
-        {
-            var post = profile.Moments.FirstOrDefault(m => m.Id == momentId);
-            if (post != null)
+            _db.UserMoments.Add(new UserMoment
             {
-                post.IsLiked = !post.IsLiked;
-                post.Likes += post.IsLiked ? 1 : -1;
-            }
+                UserId = user.Id,
+                Content = clean.Length > 400 ? clean[..400] : clean,
+                AccentEmoji = string.IsNullOrWhiteSpace(accentEmoji) ? "✨" : accentEmoji.Trim()
+            });
+            await _db.SaveChangesAsync();
+            TempData["ToastMessage"] = "Moment posted to your profile!";
+        }
+
+        return RedirectToAction(nameof(Wayfriend), new { id = "me" });
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RateWayfriend(string id, double punctuality, double attitude, double responsiveness)
+    {
+        var currentUser = await _userManager.GetUserAsync(User);
+        if (string.Equals(id, "me", StringComparison.OrdinalIgnoreCase) ||
+            (currentUser != null && string.Equals(id, currentUser.Id, StringComparison.OrdinalIgnoreCase)))
+        {
+            TempData["ToastMessage"] = "You cannot rate your own profile.";
+            return RedirectToAction(nameof(Wayfriend), new { id = "me" });
+        }
+
+        var target = await _userManager.FindByIdAsync(id);
+        if (target != null)
+        {
+            var avg = Math.Round((Math.Clamp(punctuality, 1, 10) + Math.Clamp(attitude, 1, 10) + Math.Clamp(responsiveness, 1, 10)) / 3.0, 1);
+            target.TrustRating = Math.Round((target.TrustRating + avg) / 2.0, 1);
+            await _userManager.UpdateAsync(target);
+            TempData["ToastMessage"] = $"Submitted rating for {target.FullName}";
+        }
+        return RedirectToAction(nameof(Wayfriend), new { id });
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReportWayfriend(string id, string reason, string? description)
+    {
+        var currentUser = await _userManager.GetUserAsync(User);
+        if (string.Equals(id, "me", StringComparison.OrdinalIgnoreCase) ||
+            (currentUser != null && string.Equals(id, currentUser.Id, StringComparison.OrdinalIgnoreCase)))
+        {
+            TempData["ToastMessage"] = "You cannot report your own profile.";
+            return RedirectToAction(nameof(Wayfriend), new { id = "me" });
+        }
+
+        var target = await _userManager.FindByIdAsync(id);
+        if (target != null && currentUser != null)
+        {
+            _db.SafetyReports.Add(new SafetyReport
+            {
+                ReporterUserId = currentUser.Id,
+                ReportedUserId = target.Id,
+                Reason = $"{reason}: {description}".Trim()
+            });
+            await _db.SaveChangesAsync();
+            TempData["ToastMessage"] = $"Safety report submitted for {target.FullName}";
+        }
+        return RedirectToAction(nameof(Wayfriend), new { id });
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ToggleMomentLike(string wayfriendId, int momentId)
+    {
+        var dbMoment = await _db.UserMoments.FirstOrDefaultAsync(m => m.Id == momentId);
+        if (dbMoment != null)
+        {
+            dbMoment.Likes += 1;
+            await _db.SaveChangesAsync();
         }
         return RedirectToAction(nameof(Wayfriend), new { id = wayfriendId });
     }

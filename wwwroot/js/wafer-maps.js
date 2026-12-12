@@ -25,8 +25,8 @@
         },
 
         estimateDurationMins(roadKm) {
-            if (!roadKm || roadKm <= 0.1) return 3;
-            return Math.max(3, Math.round((roadKm / 21.0) * 60 + 2));
+            if (!roadKm || roadKm <= 0.1) return 4;
+            return Math.max(4, Math.round((roadKm / 18.0) * 60 + 2));
         },
 
         // Default radius is 1.5km - 2.0km for local trips and scales up for longer trips
@@ -38,24 +38,24 @@
             return Math.round(Math.min(12.0, 2.0 + (tripKm - 5.0) * 0.25) * 10) / 10;
         },
 
-        // GrabCar Metro Manila baseline rates:
-        // 4-Seater: Base ₱65 + ₱15/km + ₱2/min + ₱10 booking (min ₱85)
-        // 6-Seater: Base ₱75 + ₱18/km + ₱2/min + ₱10 booking (min ₱100)
+        // Calibrated to real Metro Manila GrabCar upfront pricing (~₱280 for ~6.2 km)
+        // 4-Seater: Base ₱70 + ₱22/km + ₱2.50/min + ₱20 platform/booking (min ₱110)
+        // 6-Seater: Base ₱85 + ₱26/km + ₱3.00/min + ₱20 platform/booking (min ₱135)
         calcGrabFare(roadKm, durationMins, seaterTier, splitWays) {
             const tier = Number(seaterTier) === 6 ? 6 : 4;
             const km = Math.max(0.2, Math.round((Number(roadKm) || 0.2) * 100) / 100);
             const mins = durationMins && durationMins > 0
-                ? Math.max(3, Math.round(durationMins))
+                ? Math.max(4, Math.round(durationMins))
                 : this.estimateDurationMins(km);
 
-            const baseFare = tier === 6 ? 75 : 65;
-            const perKm = tier === 6 ? 18 : 15;
-            const perMin = 2;
-            const bookingFee = 10;
-            const minFare = tier === 6 ? 100 : 85;
+            const baseFare = tier === 6 ? 85 : 70;
+            const perKm = tier === 6 ? 26 : 22;
+            const perMin = tier === 6 ? 3.0 : 2.5;
+            const bookingFee = 20;
+            const minFare = tier === 6 ? 135 : 110;
 
             const distanceFee = Math.round(km * perKm);
-            const timeFee = mins * perMin;
+            const timeFee = Math.round(mins * perMin);
             const total = Math.max(minFare, Math.round(baseFare + distanceFee + timeFee + bookingFee));
             const peakHigh = Math.round(total * 1.18);
 

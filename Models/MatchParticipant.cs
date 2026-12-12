@@ -20,6 +20,12 @@ public class MatchParticipant
     [Required, StringLength(20)]
     public string Status { get; set; } = "Pending";
 
+    [StringLength(10)]
+    public string ChosenSeat { get; set; } = "R2";
+
+    [StringLength(20)]
+    public string PaymentMethod { get; set; } = "Wallet";
+
     public double? CurrentCrumbLat { get; set; }
     public double? CurrentCrumbLng { get; set; }
 

@@ -2,19 +2,43 @@
 @{
     Layout = "_AuthLayout";
     ViewData["Title"] = Model.Purpose == "Register" ? "OTP - Sign Up" : "OTP - Log In";
+    var devSmsCode = ViewBag.DevSmsCode as string;
 }
 
 <div class="wafer-otp-screen">
     <div>
+        @if (!string.IsNullOrWhiteSpace(devSmsCode))
+        {
+            <!-- Simulated iOS SMS Banner for local testing -->
+            <div class="wafer-sms-banner mb-3 wafer-animate-in" id="devSmsBanner">
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                        <span class="wafer-sms-icon"><i class="bi bi-chat-fill"></i></span>
+                        <div class="min-w-0">
+                            <div class="fw-bold" style="font-size: 0.72rem;">MESSAGES &bull; NOW</div>
+                            <div class="small text-truncate">
+                                WAYFER code: <strong class="font-monospace">@devSmsCode</strong> (expires in 5m)
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-light rounded-pill px-2 py-1 fw-bold flex-shrink-0"
+                            style="font-size: 0.68rem;"
+                            onclick="autoFillOtp('@devSmsCode')">
+                        Auto-fill
+                    </button>
+                </div>
+            </div>
+        }
+
         <div class="wafer-eyebrow">SMS VERIFICATION</div>
-        <h1 class="wafer-heading mb-2">We just sent an SMS</h1>
+        <h1 class="wafer-heading mb-2">Enter 6-digit code</h1>
         <p class="wafer-subtitle mb-0">
-            Please check your messages for the OTP verification!
+            Sent to <strong>@(string.IsNullOrWhiteSpace(Model.Target) ? "your mobile" : Model.Target)</strong>. Valid for 5 minutes.
         </p>
 
         @if (TempData["StatusMessage"] != null)
         {
-            <div class="alert alert-success py-2 px-3 small mt-3 mb-0">
+            <div class="alert alert-success py-2 px-3 small mt-3 mb-0 rounded-4">
                 @TempData["StatusMessage"]
             </div>
         }
@@ -22,6 +46,8 @@
         <form asp-controller="Account" asp-action="VerifyOtp" method="post" id="otpForm">
             <input type="hidden" asp-for="Purpose" />
             <input type="hidden" asp-for="ReturnUrl" />
+            <input type="hidden" asp-for="ChallengeId" />
+            <input type="hidden" asp-for="Target" />
             <input type="hidden" asp-for="OtpCode" id="otpHiddenInput" />
 
             <div class="wafer-otp-card">
@@ -36,15 +62,16 @@
                     <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="wafer-otp-box" />
                 </div>
 
-                <div asp-validation-summary="ModelOnly" class="text-danger small mt-2"></div>
+                <div asp-validation-summary="ModelOnly" class="text-danger small mt-2 fw-semibold"></div>
                 <span asp-validation-for="OtpCode" class="text-danger small d-block mt-2"></span>
             </div>
 
-            <button type="submit" class="wafer-btn-brown">Submit</button>
+            <button type="submit" class="wafer-btn-brown wafer-tap">Verify &amp; Continue</button>
         </form>
 
         <form asp-controller="Account" asp-action="ResendOtp" method="post" class="text-center small mt-3">
             <input type="hidden" name="purpose" value="@Model.Purpose" />
+            <input type="hidden" name="challengeId" value="@Model.ChallengeId" />
             <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
             <span style="color: #3D2312;">Didn't receive it yet?</span>
             <button type="submit" class="wafer-resend-btn">Re-send</button>
@@ -55,6 +82,15 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script>
+        function autoFillOtp(code) {
+            const boxes = Array.from(document.querySelectorAll('#otpGrid .wafer-otp-box'));
+            const hidden = document.getElementById('otpHiddenInput');
+            if (!boxes.length || !hidden) return;
+            String(code || '').split('').slice(0, boxes.length).forEach((d, i) => { boxes[i].value = d; });
+            hidden.value = boxes.map(b => b.value).join('');
+            boxes[boxes.length - 1].focus();
+        }
+
         (function () {
             const boxes = Array.from(document.querySelectorAll('#otpGrid .wafer-otp-box'));
             const hidden = document.getElementById('otpHiddenInput');
@@ -82,9 +118,7 @@
                 });
             });
 
-            // Restore boxes if the page is redisplayed with a value.
             (hidden.value || '').split('').slice(0, boxes.length).forEach((d, i) => { boxes[i].value = d; });
-
             form.addEventListener('submit', sync);
         })();
     </script>

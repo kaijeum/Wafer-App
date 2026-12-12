@@ -1,0 +1,239 @@
+@model Wafer.Models.ApplicationUser
+@{
+    ViewData["Title"] = "Wallet";
+    var filter = ViewBag.Filter as string ?? "all";
+    var transactions = ViewBag.Transactions as List<Wafer.Models.WalletTransaction> ?? new List<Wafer.Models.WalletTransaction>();
+    var recipients = ViewBag.Recipients as List<Wafer.Models.ApplicationUser> ?? new List<Wafer.Models.ApplicationUser>();
+    var totalSpent = (decimal)(ViewBag.TotalSpentOnRides ?? 0m);
+}
+
+<div class="wafer-animate-in pb-3">
+    <header class="d-flex align-items-center justify-content-between mb-3">
+        <div>
+            <div class="wafer-brand-tag mb-1">WAYFER PAY</div>
+            <h1 class="wafer-page-title mb-0">E-Wallet</h1>
+            <p class="wafer-page-subtitle mb-0">Load funds, pay fare splits &amp; send money.</p>
+        </div>
+        <button type="button" class="btn btn-wafer-dark btn-sm rounded-pill px-3 py-2 wafer-tap"
+                data-bs-toggle="modal" data-bs-target="#topUpModal">
+            <i class="bi bi-plus-lg me-1"></i>Load
+        </button>
+    </header>
+
+    <!-- Apple Pay Style Wayfer Balance Card -->
+    <section class="wafer-wallet-card mb-3 wafer-animate-in wafer-delay-1">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+            <span class="badge rounded-pill" style="background: rgba(255,219,175,0.2); color: #FFDBAF; font-size: 0.68rem; letter-spacing: 0.08em;">
+                <i class="bi bi-shield-fill-check me-1"></i>WAYFER PAY
+            </span>
+            <button type="button" id="toggleWalletBalBtn" class="btn btn-link p-0 text-white-50 text-decoration-none small">
+                <i class="bi bi-eye" id="walletEyeIcon"></i>
+            </button>
+        </div>
+
+        <div class="small opacity-75">Available Balance</div>
+        <div class="d-flex align-items-baseline justify-content-between gap-2 mb-3">
+            <div class="fw-bold text-white" id="walletBalanceDisplay"
+                 data-raw="₱@Model.WalletBalance.ToString("N2")"
+                 style="font-size: clamp(1.85rem, 6vw, 2.25rem); letter-spacing: -0.03em; font-variant-numeric: tabular-nums;">
+                ₱@Model.WalletBalance.ToString("N2")
+            </div>
+            <div class="text-end small opacity-75" style="font-size: 0.72rem;">
+                <div>Ride splits paid</div>
+                <strong class="text-white">₱@totalSpent.ToString("N2")</strong>
+            </div>
+        </div>
+
+        <div class="row g-2">
+            <div class="col-4">
+                <button type="button" class="btn wafer-wallet-action w-100 wafer-tap"
+                        data-bs-toggle="modal" data-bs-target="#topUpModal">
+                    <i class="bi bi-wallet2 d-block fs-5 mb-1"></i>
+                    <span>Load</span>
+                </button>
+            </div>
+            <div class="col-4">
+                <button type="button" class="btn wafer-wallet-action w-100 wafer-tap"
+                        data-bs-toggle="modal" data-bs-target="#sendMoneyModal">
+                    <i class="bi bi-send-fill d-block fs-5 mb-1"></i>
+                    <span>Send</span>
+                </button>
+            </div>
+            <div class="col-4">
+                <a asp-controller="Rides" asp-action="Discover" class="btn wafer-wallet-action w-100 wafer-tap text-decoration-none">
+                    <i class="bi bi-car-front-fill d-block fs-5 mb-1"></i>
+                    <span>Book</span>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <!-- Auto-Pay Splits Setting -->
+    <div class="wafer-ios-group mb-3 wafer-animate-in wafer-delay-2">
+        <form asp-controller="Wallet" asp-action="ToggleAutoPay" method="post" class="wafer-ios-row">
+            <div class="d-flex align-items-center gap-2 min-w-0">
+                <span class="wafer-loc-icon"><i class="bi bi-lightning-charge-fill"></i></span>
+                <div class="min-w-0">
+                    <div class="fw-bold small text-truncate">Auto-pay ride splits</div>
+                    <div class="text-muted text-truncate" style="font-size: 0.7rem;">Deduct fare split automatically when joining</div>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-sm rounded-pill px-3 fw-bold flex-shrink-0 @(Model.AutoPaySplits ? "btn-wafer-dark" : "btn-outline-secondary")"
+                    style="font-size: 0.72rem;">
+                @(Model.AutoPaySplits ? "ON" : "OFF")
+            </button>
+        </form>
+    </div>
+
+    <!-- Transaction Filter Pills -->
+    <div class="d-flex align-items-center justify-content-between mb-2 px-1">
+        <h2 class="h6 fw-bold mb-0">Transactions</h2>
+        <div class="d-flex gap-1">
+            <a asp-action="Index" asp-route-filter="all" class="wafer-radius-chip text-decoration-none @(filter == "all" ? "active" : "")">All</a>
+            <a asp-action="Index" asp-route-filter="topup" class="wafer-radius-chip text-decoration-none @(filter == "topup" ? "active" : "")">Top-Ups</a>
+            <a asp-action="Index" asp-route-filter="rides" class="wafer-radius-chip text-decoration-none @(filter == "rides" ? "active" : "")">Rides</a>
+            <a asp-action="Index" asp-route-filter="transfers" class="wafer-radius-chip text-decoration-none @(filter == "transfers" ? "active" : "")">Transfers</a>
+        </div>
+    </div>
+
+    <!-- Transaction List -->
+    <div class="wafer-ios-group wafer-animate-in wafer-delay-3">
+        @if (!transactions.Any())
+        {
+            <div class="p-4 text-center text-muted small">
+                <i class="bi bi-receipt fs-3 d-block mb-1 opacity-50"></i>
+                No transactions in this category yet.
+            </div>
+        }
+        else
+        {
+            @foreach (var tx in transactions)
+            {
+                var isCredit = tx.Amount >= 0;
+                var icon = tx.Type switch
+                {
+                    "TopUp" => "bi-arrow-down-circle-fill text-success",
+                    "RideSplit" => "bi-car-front-fill text-danger",
+                    "TransferIn" => "bi-arrow-down-left-circle-fill text-success",
+                    _ => "bi-arrow-up-right-circle-fill text-warning"
+                };
+                <div class="wafer-ios-row">
+                    <div class="d-flex align-items-center gap-2 min-w-0 pe-2">
+                        <span class="wafer-loc-icon"><i class="bi @icon"></i></span>
+                        <div class="min-w-0">
+                            <div class="fw-bold small text-truncate">@tx.Title</div>
+                            <div class="text-muted text-truncate" style="font-size: 0.7rem;">
+                                @tx.ChannelOrNote &bull; @tx.ReferenceCode &bull; @tx.CreatedAt.ToLocalTime().ToString("MMM dd, h:mm tt")
+                            </div>
+                        </div>
+                    </div>
+                    <div class="text-end flex-shrink-0" style="font-variant-numeric: tabular-nums;">
+                        <div class="fw-bold small @(isCredit ? "text-success" : "text-dark")">
+                            @(isCredit ? "+" : "-")₱@Math.Abs(tx.Amount).ToString("N2")
+                        </div>
+                        <div class="text-muted" style="font-size: 0.66rem;">Bal ₱@tx.BalanceAfter.ToString("N0")</div>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+<!-- Load Balance Modal -->
+<div class="modal fade" id="topUpModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+            <form asp-controller="Wallet" asp-action="TopUp" method="post">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-wallet2 me-2 text-danger"></i>Load Wayfer Balance</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body d-flex flex-column gap-3">
+                    <div>
+                        <label class="wafer-field-label">Quick Amounts</label>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="wafer-radius-chip" onclick="setTopUpAmt(100)">₱100</button>
+                            <button type="button" class="wafer-radius-chip" onclick="setTopUpAmt(250)">₱250</button>
+                            <button type="button" class="wafer-radius-chip active" onclick="setTopUpAmt(500)">₱500</button>
+                            <button type="button" class="wafer-radius-chip" onclick="setTopUpAmt(1000)">₱1,000</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">Amount (₱)</label>
+                        <input type="number" name="amount" id="topUpAmountInput" min="50" max="20000" step="10" value="500"
+                               class="form-control wafer-sand-input fw-bold" required />
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">Payment Channel</label>
+                        <select name="channel" class="form-select wafer-sand-input">
+                            <option value="GCash">GCash E-Wallet</option>
+                            <option value="Maya">Maya Wallet</option>
+                            <option value="BPI / UnionBank">BPI / UnionBank InstaPay</option>
+                            <option value="Debit / Credit Card">Visa / Mastercard</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn wafer-primary-btn w-100 wafer-tap">
+                        Confirm Cash-In
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Send Money / Split Fare Modal -->
+<div class="modal fade" id="sendMoneyModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+            <form asp-controller="Wallet" asp-action="SendMoney" method="post">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-send-fill me-2" style="color: var(--wafer-brown);"></i>Send to Wayfriend</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body d-flex flex-column gap-3">
+                    <div>
+                        <label class="wafer-field-label">Recipient Wayfriend</label>
+                        <select name="recipientId" class="form-select wafer-sand-input" required>
+                            @foreach (var r in recipients)
+                            {
+                                <option value="@r.Id">@r.FullName (@(string.IsNullOrWhiteSpace(r.Handle) ? r.Email : r.Handle))</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">Amount (₱) — Avail: ₱@Model.WalletBalance.ToString("N2")</label>
+                        <input type="number" name="amount" min="1" max="@Model.WalletBalance" step="1" value="50"
+                               class="form-control wafer-sand-input fw-bold" required />
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">Note (optional)</label>
+                        <input type="text" name="note" class="form-control wafer-sand-input" placeholder="e.g., Grab split to Sampaloc" />
+                    </div>
+                    <button type="submit" class="btn wafer-primary-btn w-100 wafer-tap">
+                        Send Payment
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function setTopUpAmt(val) {
+            document.getElementById('topUpAmountInput').value = val;
+        }
+        (function () {
+            const btn = document.getElementById('toggleWalletBalBtn');
+            const disp = document.getElementById('walletBalanceDisplay');
+            const icon = document.getElementById('walletEyeIcon');
+            if (!btn || !disp) return;
+            let hidden = false;
+            btn.addEventListener('click', () => {
+                hidden = !hidden;
+                disp.textContent = hidden ? '₱ ••••' : disp.dataset.raw;
+                icon.className = hidden ? 'bi bi-eye-slash' : 'bi bi-eye';
+            });
+        })();
+    </script>
+}
