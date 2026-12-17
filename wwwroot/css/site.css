@@ -15,14 +15,14 @@
     --wafer-ink: #1E1611;
     --wafer-muted: #6E5B4E;
 
-    --glass-bg: rgba(255, 250, 244, 0.72);
-    --glass-bg-strong: rgba(255, 251, 246, 0.88);
-    --glass-card-bg: rgba(255, 252, 247, 0.80);
-    --glass-border: rgba(255, 255, 255, 0.72);
+    --glass-bg: rgba(255, 251, 246, 0.72);
+    --glass-bg-strong: rgba(255, 252, 248, 0.88);
+    --glass-card-bg: rgba(255, 252, 248, 0.78);
+    --glass-border: rgba(255, 255, 255, 0.82);
     --glass-hairline: rgba(82, 25, 8, 0.08);
-    --glass-shadow: 0 12px 32px rgba(82, 25, 8, 0.09), 0 2px 8px rgba(82, 25, 8, 0.04);
-    --glass-shadow-lg: 0 20px 48px rgba(82, 25, 8, 0.14), 0 4px 12px rgba(82, 25, 8, 0.06);
-    --glass-blur: blur(22px) saturate(165%);
+    --glass-shadow: 0 12px 32px rgba(82, 25, 8, 0.08), 0 2px 6px rgba(82, 25, 8, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+    --glass-shadow-lg: 0 24px 56px rgba(82, 25, 8, 0.14), 0 6px 16px rgba(82, 25, 8, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    --glass-blur: blur(30px) saturate(190%);
     --spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -52,10 +52,12 @@
 html, body {
     background-color: var(--wafer-cream);
     background-image:
-        radial-gradient(circle at 12% 8%, rgba(255, 219, 175, 0.42) 0%, transparent 46%),
-        radial-gradient(circle at 90% 85%, rgba(202, 123, 66, 0.16) 0%, transparent 50%);
+        radial-gradient(circle at 10% 6%, rgba(255, 219, 175, 0.56) 0%, transparent 45%),
+        radial-gradient(circle at 88% 18%, rgba(217, 56, 72, 0.07) 0%, transparent 38%),
+        radial-gradient(circle at 90% 85%, rgba(202, 123, 66, 0.20) 0%, transparent 50%);
     color: var(--wafer-ink);
     font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', system-ui, sans-serif;
+    font-weight: 500;
     min-height: 100dvh;
     margin: 0;
     max-width: 100%;
@@ -167,6 +169,38 @@ html, body {
     min-height: 100dvh;
     position: relative;
     overflow-x: hidden;
+}
+
+.wafer-glass,
+.wafer-glass-strong,
+.wafer-whatsnew-card,
+.wafer-shortcut-card,
+.wafer-party-card,
+.wafer-ios-row,
+.wafer-thread-row,
+.wf-elevated-card {
+    max-width: 100%;
+    overflow: hidden;
+}
+
+.d-flex > .min-w-0 {
+    flex: 1 1 0%;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.wafer-chat-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 7.5rem);
+}
+
+.wafer-status-badge,
+.badge,
+.btn {
+    white-space: nowrap;
+    word-break: normal;
+    overflow-wrap: normal;
 }
 
 .wafer-workspace.has-nav {
@@ -286,17 +320,14 @@ html, body {
     flex: 1;
     min-width: 0;
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
-    height: 50px;
+    height: 46px;
+    padding: 0;
     border-radius: 999px;
     text-decoration: none;
     color: var(--wafer-muted);
-    font-size: 0.58rem;
-    font-weight: 600;
-    white-space: nowrap;
+    font-size: 1.15rem;
     transition: all 0.25s var(--spring);
 }
 
@@ -304,15 +335,11 @@ html, body {
     color: var(--wafer-dark);
 }
 
-.wafer-nav-item.active {
-    background: linear-gradient(135deg, rgba(255, 224, 194, 0.85), rgba(253, 236, 239, 0.9));
-    color: var(--wafer-accent);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
-}
-
+.wafer-nav-item.active,
 .wafer-nav-item.active-brown {
     background: var(--wafer-peach);
     color: var(--wafer-dark);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
 }
 
 [data-theme="dark"] .wafer-nav-item.active,
@@ -898,16 +925,27 @@ html, body {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.8rem;
-    padding: 0.95rem 1rem;
+    gap: 0.85rem;
+    padding: 0.95rem 1.05rem;
     border-radius: 22px;
     background: var(--glass-card-bg);
     backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
     border: 1px solid var(--glass-border);
     box-shadow: var(--glass-shadow);
     cursor: pointer;
     width: 100%;
     text-align: left;
+    transition: transform 0.25s var(--spring), box-shadow 0.25s var(--spring), border-color 0.2s ease;
+}
+
+.wafer-party-card:hover {
+    box-shadow: var(--glass-shadow-lg);
+}
+
+.modal-backdrop.show {
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
 }
 
 .wafer-party-card.is-selected {
@@ -1795,9 +1833,18 @@ body.wafer-has-auth-stage {
     position: relative;
     border-radius: 26px;
     overflow: hidden;
-    border: 2px solid var(--glass-border);
-    box-shadow: var(--glass-shadow-lg);
-    background: #E8E3D9;
+    border: 1.5px solid rgba(255, 255, 255, 0.88);
+    box-shadow: 0 20px 44px rgba(82, 25, 8, 0.14), 0 4px 12px rgba(82, 25, 8, 0.06);
+    background: #EFEAE1;
+}
+
+/* Modern Apple-Maps pastel tone & dark-mode styling */
+.wafer-leaflet-canvas .leaflet-tile-pane {
+    filter: saturate(0.78) brightness(1.04) contrast(0.94) sepia(0.10);
+}
+
+[data-theme="dark"] .wafer-leaflet-canvas .leaflet-tile-pane {
+    filter: invert(1) hue-rotate(180deg) brightness(0.88) contrast(0.92) saturate(0.85);
 }
 
 .wafer-leaflet-shell.is-expanded {
@@ -2139,4 +2186,417 @@ body.wafer-has-auth-stage {
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
+}
+
+/* =========================================================
+   POLISHED AVATAR (PHOTO WITH INITIALS FALLBACK)
+   ========================================================= */
+.wf-avatar {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    overflow: hidden;
+    flex-shrink: 0;
+    color: #FFF8EC;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    box-shadow: 0 6px 16px rgba(82, 25, 8, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    user-select: none;
+}
+
+.wf-avatar img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 2;
+}
+
+.wf-avatar-initials {
+    position: relative;
+    z-index: 1;
+}
+
+.wf-avatar-ring {
+    border: 2.5px solid #FFFDF9;
+    box-shadow: 0 8px 20px rgba(82, 25, 8, 0.2), 0 0 0 2px rgba(202, 123, 66, 0.25);
+}
+
+/* =========================================================
+   PREMIUM MOTION, ELEVATION & MICRO-INTERACTIONS
+   ========================================================= */
+@keyframes wfFloat {
+    0%, 100% { transform: translateY(0px) rotate(-2deg); }
+    50% { transform: translateY(-6px) rotate(2deg); }
+}
+
+@keyframes wfShimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+}
+
+@keyframes wfSuccessPop {
+    0% { opacity: 0; transform: scale(0.82) translateY(18px); }
+    65% { opacity: 1; transform: scale(1.03) translateY(-2px); }
+    100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes wfCountdownBar {
+    from { width: 100%; }
+    to { width: 0%; }
+}
+
+.wf-float-icon {
+    animation: wfFloat 3.2s ease-in-out infinite;
+    filter: drop-shadow(0 10px 16px rgba(82, 25, 8, 0.18));
+}
+
+.wf-elevated-card {
+    background: var(--glass-card-bg);
+    backdrop-filter: blur(28px) saturate(185%);
+    -webkit-backdrop-filter: blur(28px) saturate(185%);
+    border: 1px solid rgba(255, 255, 255, 0.82);
+    border-radius: 24px;
+    box-shadow:
+        0 14px 36px rgba(82, 25, 8, 0.08),
+        0 2px 8px rgba(82, 25, 8, 0.04),
+        inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    transition: transform 0.28s var(--spring), box-shadow 0.28s var(--spring);
+}
+
+.wf-elevated-card:hover {
+    box-shadow:
+        0 20px 44px rgba(82, 25, 8, 0.12),
+        0 4px 12px rgba(82, 25, 8, 0.05),
+        inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.wf-icon-img {
+    width: 44px;
+    height: 44px;
+    object-fit: cover;
+    border-radius: 14px;
+    box-shadow: 0 6px 14px rgba(82, 25, 8, 0.12);
+}
+
+/* Match Succeeded Celebration Modal */
+.wf-match-success-card {
+    background: linear-gradient(160deg, #521908 0%, #7A2E14 55%, #9B4722 100%);
+    color: #FFF8EC;
+    border-radius: 28px;
+    border: 1px solid rgba(255, 229, 196, 0.28);
+    box-shadow: 0 28px 64px rgba(45, 14, 4, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    animation: wfSuccessPop 0.55s var(--spring) both;
+}
+
+.wf-countdown-track {
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(255, 248, 236, 0.2);
+    overflow: hidden;
+}
+
+.wf-countdown-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #FFE5C4, #FFF8EC);
+    animation: wfCountdownBar 3.2s linear forwards;
+}
+
+/* =========================================================
+   FACE VERIFICATION RGB LIVENESS & DIRECTIONAL CUES
+   ========================================================= */
+.wf-rgb-flash-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.22s ease, background-color 0.22s ease;
+    mix-blend-mode: screen;
+}
+
+.wf-rgb-flash-overlay.is-active {
+    opacity: 0.48;
+}
+
+.wf-liveness-steps {
+    display: flex;
+    justify-content: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.wf-liveness-step {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.28rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    background: rgba(82, 25, 8, 0.08);
+    color: var(--wafer-muted);
+    transition: all 0.28s var(--spring);
+}
+
+.wf-liveness-step.is-active {
+    background: var(--wafer-peach);
+    color: var(--wafer-dark);
+    box-shadow: 0 4px 12px rgba(82, 25, 8, 0.14);
+    transform: scale(1.04);
+}
+
+.wf-liveness-step.is-done {
+    background: #1F7A4D;
+    color: #FFFFFF;
+}
+
+.wf-turn-arrow {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: rgba(82, 25, 8, 0.82);
+    color: #FFF8EC;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+    z-index: 6;
+    animation: wfPulseArrow 1.1s ease-in-out infinite;
+}
+
+.wf-turn-arrow.is-left { left: 10px; }
+.wf-turn-arrow.is-right { right: 10px; }
+
+@keyframes wfPulseArrow {
+    0%, 100% { transform: translateY(-50%) scale(1); opacity: 0.92; }
+    50% { transform: translateY(-50%) scale(1.14); opacity: 1; }
+}
+
+/* =========================================================
+   PROFILE & MOMENTS POLISH
+   ========================================================= */
+.wf-profile-hero {
+    background: linear-gradient(145deg, #521908 0%, #7C3216 58%, #A55229 100%);
+    border-radius: 26px;
+    padding: 1.35rem;
+    color: #FFF8EC;
+    box-shadow: 0 20px 44px rgba(82, 25, 8, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    position: relative;
+    overflow: hidden;
+}
+
+.wf-profile-hero::after {
+    content: "";
+    position: absolute;
+    width: 180px;
+    height: 180px;
+    border-radius: 50%;
+    right: -40px;
+    top: -50px;
+    background: radial-gradient(circle, rgba(255, 229, 196, 0.22) 0%, transparent 70%);
+    pointer-events: none;
+}
+
+.wf-avatar-edit-btn {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #FFF8EC;
+    color: var(--wafer-dark);
+    border: 2px solid var(--wafer-dark);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.22);
+    cursor: pointer;
+    z-index: 4;
+}
+
+.wf-mood-radio-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0.45rem;
+}
+
+.wf-mood-option {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.45rem 0.25rem;
+    border-radius: 14px;
+    border: 1.5px solid transparent;
+    background: rgba(130, 57, 25, 0.06);
+    cursor: pointer;
+    transition: all 0.2s var(--spring);
+    font-size: 0.64rem;
+    font-weight: 700;
+    color: var(--wafer-muted);
+}
+
+.wf-mood-option img {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+}
+
+.wf-mood-input:checked + .wf-mood-option {
+    border-color: var(--wafer-dark);
+    background: var(--wafer-peach);
+    color: var(--wafer-dark);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px rgba(82, 25, 8, 0.14);
+}
+
+/* =========================================================
+   BOLD APPLE TYPOGRAPHY & INTERACTIVE CHOICE CARDS
+   ========================================================= */
+h1, h2, h3, h4, h5, h6,
+.wafer-page-title,
+.wafer-heading,
+.wafer-wordmark,
+.modal-title {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif;
+    font-weight: 800 !important;
+    letter-spacing: -0.03em;
+}
+
+.wf-choice-card {
+    background: var(--glass-card-bg);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    color: var(--wafer-dark);
+    border: 1.5px solid var(--glass-border);
+    border-radius: 20px;
+    box-shadow: var(--glass-shadow);
+    transition: all 0.24s var(--spring);
+}
+
+.wf-choice-card:hover {
+    border-color: rgba(130, 57, 25, 0.35);
+    transform: translateY(-1px);
+}
+
+.wf-choice-card.is-selected,
+.wf-choice-card:active {
+    background: linear-gradient(135deg, #6B260F, #521908) !important;
+    color: #FFF8EC !important;
+    border-color: #521908 !important;
+    box-shadow: 0 14px 28px rgba(82, 25, 8, 0.28) !important;
+}
+
+.wf-choice-card.is-selected .text-muted,
+.wf-choice-card:active .text-muted {
+    color: rgba(255, 248, 236, 0.8) !important;
+}
+
+/* =========================================================
+   IG/FB DM ANIMATIONS & DARK MODE CONTRAST FIXES
+   ========================================================= */
+@keyframes dmPop {
+    from { opacity: 0; transform: translateY(8px) scale(0.96); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.dm-row {
+    animation: dmPop 0.26s var(--spring) both;
+}
+
+[data-theme="dark"] h1,
+[data-theme="dark"] h2,
+[data-theme="dark"] h3,
+[data-theme="dark"] h4,
+[data-theme="dark"] h5,
+[data-theme="dark"] h6,
+[data-theme="dark"] .wafer-page-title,
+[data-theme="dark"] .wafer-heading,
+[data-theme="dark"] .wafer-wordmark,
+[data-theme="dark"] .modal-title,
+[data-theme="dark"] .wafer-ios-row,
+[data-theme="dark"] .wafer-party-card,
+[data-theme="dark"] .wafer-shortcut-card,
+[data-theme="dark"] .wafer-thread-row,
+[data-theme="dark"] .wf-elevated-card,
+[data-theme="dark"] .wf-choice-card {
+    color: #FAF0E4 !important;
+}
+
+[data-theme="dark"] .wafer-page-subtitle,
+[data-theme="dark"] .wafer-field-label,
+[data-theme="dark"] .wafer-distance-label {
+    color: #D7C2B0 !important;
+}
+
+[data-theme="dark"] .wafer-sand-input,
+[data-theme="dark"] .form-control,
+[data-theme="dark"] .form-select,
+[data-theme="dark"] .modal-content {
+    background-color: #2A1B13 !important;
+    color: #FAF0E4 !important;
+    border-color: rgba(255, 224, 194, 0.16) !important;
+}
+
+[data-theme="dark"] .form-control::placeholder {
+    color: #B39B88 !important;
+}
+
+[data-theme="dark"] .wafer-chat-bubble.theirs {
+    background: #2F1F16 !important;
+    color: #FAF0E4 !important;
+}
+
+[data-theme="dark"] .btn-close {
+    filter: invert(1) grayscale(100%) brightness(200%);
+}
+
+[data-theme="dark"] .wafer-whatsnew-card,
+[data-theme="dark"] .wafer-glass,
+[data-theme="dark"] .wafer-glass-strong,
+[data-theme="dark"] .wafer-ios-group {
+    background: #241710 !important;
+    color: #FAF0E4 !important;
+    border-color: rgba(255, 224, 194, 0.14) !important;
+}
+
+[data-theme="dark"] .wafer-getstarted-btn {
+    background: #FFE5C4 !important;
+    color: #521908 !important;
+}
+
+[data-theme="dark"] .text-dark,
+[data-theme="dark"] [style*="var(--wafer-dark)"] {
+    color: #FAF0E4 !important;
+}
+
+[data-theme="dark"] .btn-wafer-dark,
+[data-theme="dark"] .wafer-primary-btn {
+    color: #FFF8EC !important;
+}
+
+[data-theme="dark"] .wafer-status-badge,
+[data-theme="dark"] .badge {
+    color: #521908 !important;
+}
+
+[data-theme="dark"] .wafer-status-badge.urgent {
+    background: #FFDBAF !important;
+    color: #521908 !important;
+}
+
+[data-theme="dark"] .wafer-status-badge.upcoming {
+    background: #EFE5D6 !important;
+    color: #521908 !important;
 }

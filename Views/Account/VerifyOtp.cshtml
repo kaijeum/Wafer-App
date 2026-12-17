@@ -2,44 +2,27 @@
 @{
     Layout = "_AuthLayout";
     ViewData["Title"] = Model.Purpose == "Register" ? "OTP - Sign Up" : "OTP - Log In";
-    var devSmsCode = ViewBag.DevSmsCode as string;
 }
 
 <div class="wafer-otp-screen">
     <div>
-        @if (!string.IsNullOrWhiteSpace(devSmsCode))
-        {
-            <!-- Simulated iOS SMS Banner for local testing -->
-            <div class="wafer-sms-banner mb-3 wafer-animate-in" id="devSmsBanner">
-                <div class="d-flex align-items-center justify-content-between gap-2">
-                    <div class="d-flex align-items-center gap-2 min-w-0">
-                        <span class="wafer-sms-icon"><i class="bi bi-chat-fill"></i></span>
-                        <div class="min-w-0">
-                            <div class="fw-bold" style="font-size: 0.72rem;">MESSAGES &bull; NOW</div>
-                            <div class="small text-truncate">
-                                WAYFER code: <strong class="font-monospace">@devSmsCode</strong> (expires in 5m)
-                            </div>
-                        </div>
-                    </div>
-                    <button type="button" class="btn btn-sm btn-light rounded-pill px-2 py-1 fw-bold flex-shrink-0"
-                            style="font-size: 0.68rem;"
-                            onclick="autoFillOtp('@devSmsCode')">
-                        Auto-fill
-                    </button>
-                </div>
-            </div>
-        }
-
-        <div class="wafer-eyebrow">SMS VERIFICATION</div>
+        <div class="wafer-eyebrow">EMAIL VERIFICATION</div>
         <h1 class="wafer-heading mb-2">Enter 6-digit code</h1>
         <p class="wafer-subtitle mb-0">
-            Sent to <strong>@(string.IsNullOrWhiteSpace(Model.Target) ? "your mobile" : Model.Target)</strong>. Valid for 5 minutes.
+            Sent to <strong>@(string.IsNullOrWhiteSpace(Model.Target) ? "your registered email" : Model.Target)</strong>. Valid for 5 minutes.
         </p>
 
         @if (TempData["StatusMessage"] != null)
         {
-            <div class="alert alert-success py-2 px-3 small mt-3 mb-0 rounded-4">
-                @TempData["StatusMessage"]
+            <div class="alert alert-success py-2 px-3 small mt-3 mb-0 rounded-4 d-flex align-items-center justify-content-between gap-2">
+                <span>@TempData["StatusMessage"]</span>
+                @if (TempData["FallbackOtpCode"] is string fallbackCode && !string.IsNullOrWhiteSpace(fallbackCode))
+                {
+                    <button type="button" class="btn btn-sm btn-dark rounded-pill px-2 py-0 fw-bold flex-shrink-0" style="font-size:0.7rem;"
+                            onclick="document.querySelectorAll('#otpGrid .wafer-otp-box').forEach((b,i)=>b.value='@fallbackCode'[i]||'');document.getElementById('otpHiddenInput').value='@fallbackCode';">
+                        Fill
+                    </button>
+                }
             </div>
         }
 
@@ -82,15 +65,6 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script>
-        function autoFillOtp(code) {
-            const boxes = Array.from(document.querySelectorAll('#otpGrid .wafer-otp-box'));
-            const hidden = document.getElementById('otpHiddenInput');
-            if (!boxes.length || !hidden) return;
-            String(code || '').split('').slice(0, boxes.length).forEach((d, i) => { boxes[i].value = d; });
-            hidden.value = boxes.map(b => b.value).join('');
-            boxes[boxes.length - 1].focus();
-        }
-
         (function () {
             const boxes = Array.from(document.querySelectorAll('#otpGrid .wafer-otp-box'));
             const hidden = document.getElementById('otpHiddenInput');

@@ -16,6 +16,9 @@ public class UserMoment
     [StringLength(12)]
     public string AccentEmoji { get; set; } = "✨";
 
+    [StringLength(300)]
+    public string? ImageUrl { get; set; }
+
     public int Likes { get; set; } = 0;
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

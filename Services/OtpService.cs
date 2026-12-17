@@ -13,6 +13,7 @@ public sealed class OtpChallenge
     public DateTime ExpiresAtUtc { get; init; }
     public int FailedAttempts { get; set; }
     public bool Used { get; set; }
+    public bool LinkVerified { get; set; }
 }
 
 public class OtpService
@@ -43,6 +44,16 @@ public class OtpService
     {
         if (string.IsNullOrWhiteSpace(challengeId)) return null;
         return _challenges.TryGetValue(challengeId, out var c) ? c : null;
+    }
+
+    public bool MarkLinkVerified(string? challengeId)
+    {
+        if (string.IsNullOrWhiteSpace(challengeId) || !_challenges.TryGetValue(challengeId, out var c))
+            return false;
+        if (c.Used || DateTime.UtcNow > c.ExpiresAtUtc)
+            return false;
+        c.LinkVerified = true;
+        return true;
     }
 
     public (bool Success, string? ErrorMessage, OtpChallenge? Challenge) Verify(string? challengeId, string? submittedCode)

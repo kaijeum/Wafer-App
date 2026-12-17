@@ -38,29 +38,32 @@
             return Math.round(Math.min(12.0, 2.0 + (tripKm - 5.0) * 0.25) * 10) / 10;
         },
 
-        // Calibrated to real Metro Manila GrabCar upfront pricing (~₱280 for ~6.2 km)
-        // 4-Seater: Base ₱70 + ₱22/km + ₱2.50/min + ₱20 platform/booking (min ₱110)
-        // 6-Seater: Base ₱85 + ₱26/km + ₱3.00/min + ₱20 platform/booking (min ₱135)
+        // 2026 Philippines GrabCar Reference Rates (calculators.ph):
+        // GrabCar (4-seater): ₱65 base, ₱15/km, ₱2/min
+        // GrabCar (6-seater): ₱75 base, ₱18/km, ₱2/min
+        // GrabCar Premium:    ₱165 base, ₱22/km, ₱2.50/min
         calcGrabFare(roadKm, durationMins, seaterTier, splitWays) {
-            const tier = Number(seaterTier) === 6 ? 6 : 4;
+            const isPremium = Number(seaterTier) === 8;
+            const tier = isPremium ? 4 : (Number(seaterTier) === 6 ? 6 : 4);
             const km = Math.max(0.2, Math.round((Number(roadKm) || 0.2) * 100) / 100);
             const mins = durationMins && durationMins > 0
                 ? Math.max(4, Math.round(durationMins))
                 : this.estimateDurationMins(km);
 
-            const baseFare = tier === 6 ? 85 : 70;
-            const perKm = tier === 6 ? 26 : 22;
-            const perMin = tier === 6 ? 3.0 : 2.5;
-            const bookingFee = 20;
-            const minFare = tier === 6 ? 135 : 110;
+            const baseFare = isPremium ? 165 : (tier === 6 ? 75 : 65);
+            const perKm = isPremium ? 22 : (tier === 6 ? 18 : 15);
+            const perMin = isPremium ? 2.5 : 2.0;
+            const bookingFee = 0;
+            const minFare = isPremium ? 185 : (tier === 6 ? 95 : 80);
 
             const distanceFee = Math.round(km * perKm);
             const timeFee = Math.round(mins * perMin);
             const total = Math.max(minFare, Math.round(baseFare + distanceFee + timeFee + bookingFee));
-            const peakHigh = Math.round(total * 1.18);
+            const peakHigh = Math.round(total * 1.25);
 
             const seats = Math.max(1, Math.min(tier, Number(splitWays) || tier));
             const splitFare = Math.ceil(total / seats);
+            const splitFareHigh = Math.ceil(peakHigh / seats);
             const savings = Math.max(0, total - splitFare);
 
             return {
@@ -74,6 +77,7 @@
                 estimatedTotal: total,
                 peakHighTotal: peakHigh,
                 splitFare,
+                splitFareHigh,
                 soloSavings: savings,
                 splitSeats: seats,
                 recommendedRadiusKm: this.calcDefaultRadiusKm(km)
@@ -363,21 +367,21 @@
 
             const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
             const tileLayers = {
-                street: L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-                    maxZoom: 19,
-                    attribution: '&copy; OpenStreetMap &copy; CARTO'
-                }),
-                osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                street: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                     maxZoom: 19,
                     attribution: '&copy; OpenStreetMap contributors'
                 }),
+                osm: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+                    maxZoom: 19,
+                    attribution: '&copy; Esri'
+                }),
                 satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
                     maxZoom: 19,
-                    attribution: 'Tiles &copy; Esri'
+                    attribution: '&copy; Esri'
                 }),
-                night: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                night: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                     maxZoom: 19,
-                    attribution: '&copy; OpenStreetMap &copy; CARTO'
+                    attribution: '&copy; OpenStreetMap contributors'
                 })
             };
 
@@ -389,6 +393,14 @@
                 attributionControl: false
             });
             tileLayers[activeLayerKey].addTo(map);
+            let fallbackTriggered = false;
+            tileLayers.street.on('tileerror', () => {
+                if (fallbackTriggered || activeLayerKey !== 'street') return;
+                fallbackTriggered = true;
+                map.removeLayer(tileLayers.street);
+                tileLayers.osm.addTo(map);
+                activeLayerKey = 'osm';
+            });
 
             // Radius circle around Pickup A
             const radiusCircle = L.circle([state.pickup.lat, state.pickup.lng], {
@@ -415,25 +427,24 @@
                 lineCap: 'round'
             }).addTo(map);
 
-            // Layer groups for trackers
+            // Layer group for Wayfriends
             const wayfriendLayer = L.layerGroup().addTo(map);
-            const transitLayer = L.layerGroup().addTo(map);
 
-            // User GPS blue dot + accuracy halo
+            // User GPS Wafer Icon + Apple-style accuracy halo
             const gpsAccuracy = L.circle([state.pickup.lat, state.pickup.lng], {
                 radius: 75,
-                color: '#1D74F5',
+                color: '#823919',
                 weight: 1,
-                fillColor: '#1D74F5',
-                fillOpacity: 0.14
+                fillColor: '#CA7B42',
+                fillOpacity: 0.16
             }).addTo(map);
 
             const gpsMarker = L.marker([state.pickup.lat, state.pickup.lng], {
                 icon: L.divIcon({
                     className: 'wafer-leaflet-gps-wrap',
-                    html: '<div class="wafer-leaflet-gps-dot"></div>',
-                    iconSize: [20, 20],
-                    iconAnchor: [10, 10]
+                    html: '<div style="width:30px;height:30px;border-radius:50%;background:#FFFDF9;border:2px solid #521908;box-shadow:0 4px 12px rgba(82,25,8,0.28);display:flex;align-items:center;justify-content:center;"><img src="/images/icons/wafer.svg" alt="You" style="width:20px;height:20px;" /></div>',
+                    iconSize: [30, 30],
+                    iconAnchor: [15, 15]
                 }),
                 interactive: false,
                 zIndexOffset: 300
@@ -464,68 +475,6 @@
                 })
             }).addTo(map);
             destMarker.bindTooltip('Destination (Drag me!)', { direction: 'top', offset: [0, -34] });
-
-            // Moving Grab Vehicle Tracker
-            const carMarker = L.marker([state.pickup.lat, state.pickup.lng], {
-                zIndexOffset: 500,
-                icon: L.divIcon({
-                    className: 'wafer-leaflet-car-wrap',
-                    html: '<div class="wafer-leaflet-car"><i class="bi bi-car-front-fill"></i></div>',
-                    iconSize: [34, 34],
-                    iconAnchor: [17, 17]
-                })
-            }).addTo(map);
-            carMarker.bindTooltip('GrabCar Driver • 3 mins away', { direction: 'top', offset: [0, -16] });
-
-            // Transit & Campus Hub Trackers (Google Maps-style local landmarks)
-            const hubs = [
-                { name: 'Pureza LRT-2', lat: 14.6016, lng: 121.0052, icon: 'bi-train-front-fill' },
-                { name: 'V. Mapa LRT-2', lat: 14.6040, lng: 121.0172, icon: 'bi-train-front-fill' },
-                { name: 'PUP Main Gate', lat: 14.5979, lng: 121.0108, icon: 'bi-mortarboard-fill' },
-                { name: 'UST España', lat: 14.6098, lng: 120.9893, icon: 'bi-mortarboard-fill' },
-                { name: 'SM Sta. Mesa', lat: 14.6042, lng: 121.0191, icon: 'bi-bag-fill' }
-            ];
-            hubs.forEach(h => {
-                const m = L.marker([h.lat, h.lng], {
-                    icon: L.divIcon({
-                        className: 'wafer-leaflet-hub-wrap',
-                        html: `<div class="wafer-leaflet-hub" title="${escHtml(h.name)}"><i class="bi ${h.icon}"></i><span>${escHtml(h.name)}</span></div>`,
-                        iconSize: [100, 24],
-                        iconAnchor: [14, 12]
-                    })
-                });
-                m.on('click', () => {
-                    map.openPopup(
-                        `<div class="wafer-map-popup">
-                            <div class="fw-bold small mb-1">${escHtml(h.name)}</div>
-                            <div class="d-flex gap-1">
-                                <button type="button" class="btn btn-sm btn-wafer-dark rounded-pill px-2 py-1" style="font-size:0.7rem;" onclick="window.__waferActiveMapPick('pickup', ${h.lat}, ${h.lng}, '${escHtml(h.name)}')">Set A</button>
-                                <button type="button" class="btn btn-sm btn-wafer-accent rounded-pill px-2 py-1" style="font-size:0.7rem;" onclick="window.__waferActiveMapPick('dest', ${h.lat}, ${h.lng}, '${escHtml(h.name)}')">Set B</button>
-                            </div>
-                        </div>`,
-                        [h.lat, h.lng]
-                    );
-                });
-                m.addTo(transitLayer);
-            });
-
-            // Smooth car animation along active route
-            let carProgress = 0.18;
-            const carTimer = setInterval(() => {
-                if (!state.showCarTracker) return;
-                const pts = state.lastRouteCoords && state.lastRouteCoords.length >= 2
-                    ? state.lastRouteCoords
-                    : [[state.pickup.lat, state.pickup.lng], [state.dest.lat, state.dest.lng]];
-                carProgress += 0.015;
-                if (carProgress >= 1) carProgress = 0.05;
-                const exactIdx = carProgress * (pts.length - 1);
-                const i0 = Math.floor(exactIdx);
-                const i1 = Math.min(pts.length - 1, i0 + 1);
-                const frac = exactIdx - i0;
-                const lat = pts[i0][0] + (pts[i1][0] - pts[i0][0]) * frac;
-                const lng = pts[i0][1] + (pts[i1][1] - pts[i0][1]) * frac;
-                carMarker.setLatLng([lat, lng]);
-            }, 900);
 
             function renderWayfriends(parties) {
                 state.parties = parties || state.parties;
@@ -803,23 +752,10 @@
                     renderWayfriends(state.parties);
                     return state.showWayfriends;
                 }
-                if (kind === 'car') {
-                    state.showCarTracker = !state.showCarTracker;
-                    if (state.showCarTracker) carMarker.addTo(map);
-                    else map.removeLayer(carMarker);
-                    return state.showCarTracker;
-                }
-                if (kind === 'transit') {
-                    state.showTransitHubs = !state.showTransitHubs;
-                    if (state.showTransitHubs) transitLayer.addTo(map);
-                    else map.removeLayer(transitLayer);
-                    return state.showTransitHubs;
-                }
                 return true;
             }
 
             function destroy() {
-                clearInterval(carTimer);
                 if (watchId !== null && navigator.geolocation) {
                     navigator.geolocation.clearWatch(watchId);
                 }

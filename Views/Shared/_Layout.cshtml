@@ -47,26 +47,26 @@
         <aside class="wafer-tablet-rail d-none d-md-flex d-xl-none">
             <div class="d-flex flex-column align-items-center gap-3">
                 <a asp-controller="Home" asp-action="Index" class="fw-bold text-decoration-none fs-5" style="color: var(--wafer-accent);">W</a>
-                <a asp-controller="Rides" asp-action="Create" class="wafer-fab-plus m-0" title="Host a Party">
-                    <i class="bi bi-plus-lg"></i>
-                </a>
                 <a asp-controller="Home" asp-action="Index" class="wafer-rail-item @(currentController == "Home" ? "active" : "")">
                     <i class="bi bi-house-door-fill fs-5"></i><span>Home</span>
                 </a>
-                <a asp-controller="Rides" asp-action="Discover" class="wafer-rail-item @(currentController == "Rides" && currentAction == "Discover" ? "active" : "")">
-                    <i class="bi bi-compass fs-5"></i><span>Explore</span>
-                </a>
-                <a asp-controller="Rides" asp-action="Activity" class="wafer-rail-item @(currentController == "Rides" && currentAction == "Activity" ? "active" : "")">
+                <a asp-controller="Rides" asp-action="Activity" class="wafer-rail-item @(currentController == "Rides" && currentAction != "NotificationsPage" ? "active" : "")">
                     <i class="bi bi-activity fs-5"></i><span>Activity</span>
-                </a>
-                <a asp-controller="Messages" asp-action="Index" class="wafer-rail-item @(currentController == "Messages" ? "active" : "")">
-                    <i class="bi bi-chat-dots fs-5"></i><span>Messages</span>
                 </a>
                 <a asp-controller="Wallet" asp-action="Index" class="wafer-rail-item @(currentController == "Wallet" ? "active" : "")">
                     <i class="bi bi-wallet2 fs-5"></i><span>Wallet</span>
                 </a>
+                <button type="button" class="wafer-fab-plus m-0 border-0" title="Create or Join Party" data-bs-toggle="modal" data-bs-target="#plusActionModal">
+                    <i class="bi bi-plus-lg"></i>
+                </button>
+                <a asp-controller="Messages" asp-action="Index" class="wafer-rail-item @(currentController == "Messages" ? "active" : "")">
+                    <i class="bi bi-chat-dots fs-5"></i><span>Messages</span>
+                </a>
+                <a asp-controller="Rides" asp-action="NotificationsPage" class="wafer-rail-item @(currentController == "Rides" && currentAction == "NotificationsPage" ? "active" : "")">
+                    <i class="bi bi-bell fs-5"></i><span>Notifications</span>
+                </a>
                 <a asp-controller="Account" asp-action="Profile" class="wafer-rail-item @(currentController == "Account" ? "active" : "")">
-                    <i class="bi bi-person fs-5"></i><span>Account</span>
+                    <i class="bi bi-person fs-5"></i><span>Profile</span>
                 </a>
             </div>
             <form asp-controller="Account" asp-action="Logout" method="post">
@@ -84,38 +84,98 @@
 
     @if (isAuthenticated && !hideBottomNav)
     {
-        <!-- FLOATING APPLE GLASS BOTTOM PILL NAV (Mobile & Desktop App Stage) -->
+        <!-- FLOATING APPLE GLASS BOTTOM PILL NAV (Compact Icons-Only) -->
         <div class="wafer-desktop-nav-wrap">
             <nav class="wafer-bottom-nav d-flex d-md-none d-xl-flex" aria-label="Primary navigation">
-                <a asp-controller="Home" asp-action="Index"
+                <a asp-controller="Home" asp-action="Index" title="Home" aria-label="Home"
                    class="wafer-nav-item @(currentController == "Home" ? "active" : "")">
-                    <i class="bi @(currentController == "Home" ? "bi-house-door-fill" : "bi-house-door") fs-5"></i>
-                    <span>Home</span>
+                    <i class="bi @(currentController == "Home" ? "bi-house-door-fill" : "bi-house-door")"></i>
                 </a>
-                <a asp-controller="Rides" asp-action="Activity"
-                   class="wafer-nav-item @(currentController == "Rides" ? "active-brown" : "")">
-                    <i class="bi bi-activity fs-5"></i>
-                    <span>Activity</span>
+                <a asp-controller="Rides" asp-action="Activity" title="Activity" aria-label="Activity"
+                   class="wafer-nav-item @(currentController == "Rides" && currentAction != "NotificationsPage" ? "active" : "")">
+                    <i class="bi bi-activity"></i>
                 </a>
-                <a asp-controller="Rides" asp-action="Create" class="wafer-fab-plus" title="Create Ride Room">
+                <a asp-controller="Wallet" asp-action="Index" title="Wallet" aria-label="Wallet"
+                   class="wafer-nav-item @(currentController == "Wallet" ? "active" : "")">
+                    <i class="bi @(currentController == "Wallet" ? "bi-wallet-fill" : "bi-wallet2")"></i>
+                </a>
+                <button type="button" class="wafer-fab-plus border-0" title="Create or Join Party" aria-label="Create or Join Party" data-bs-toggle="modal" data-bs-target="#plusActionModal">
                     <i class="bi bi-plus-lg"></i>
+                </button>
+                <a asp-controller="Messages" asp-action="Index" title="Messages" aria-label="Messages"
+                   class="wafer-nav-item @(currentController == "Messages" ? "active" : "")">
+                    <i class="bi @(currentController == "Messages" ? "bi-chat-dots-fill" : "bi-chat-dots")"></i>
                 </a>
-                <a asp-controller="Messages" asp-action="Index"
-                   class="wafer-nav-item @(currentController == "Messages" ? "active-brown" : "")">
-                    <i class="bi @(currentController == "Messages" ? "bi-chat-dots-fill" : "bi-chat-dots") fs-5"></i>
-                    <span>Messages</span>
+                <a asp-controller="Rides" asp-action="NotificationsPage" title="Notifications" aria-label="Notifications"
+                   class="wafer-nav-item position-relative @(currentController == "Rides" && currentAction == "NotificationsPage" ? "active" : "")">
+                    <i class="bi @(currentController == "Rides" && currentAction == "NotificationsPage" ? "bi-bell-fill" : "bi-bell")"></i>
+                    <span class="position-absolute top-0 end-0 translate-middle-x badge rounded-pill text-bg-danger d-none" id="notifBadgeCount" style="font-size:0.55rem;padding:0.15rem 0.35rem;margin-top:4px;">0</span>
                 </a>
-                <a asp-controller="Wallet" asp-action="Index"
-                   class="wafer-nav-item @(currentController == "Wallet" ? "active-brown" : "")">
-                    <i class="bi @(currentController == "Wallet" ? "bi-wallet-fill" : "bi-wallet2") fs-5"></i>
-                    <span>Wallet</span>
-                </a>
-                <a asp-controller="Account" asp-action="Profile"
-                   class="wafer-nav-item @(currentController == "Account" ? "active-brown" : "")">
-                    <i class="bi @(currentController == "Account" ? "bi-person-fill" : "bi-person") fs-5"></i>
-                    <span>Account</span>
+                <a asp-controller="Account" asp-action="Profile" title="Profile" aria-label="Profile"
+                   class="wafer-nav-item @(currentController == "Account" ? "active" : "")">
+                    <i class="bi @(currentController == "Account" ? "bi-person-fill" : "bi-person")"></i>
                 </a>
             </nav>
+        </div>
+    }
+
+    <!-- Plus (+) Action Picker Modal: Create or Join Party -->
+    @if (isAuthenticated)
+    {
+        <div class="modal fade" id="plusActionModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+                    <div class="modal-header border-0 pb-0">
+                        <h5 class="modal-title fw-bold">Start a Ride</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body d-flex flex-column gap-2 pt-2 pb-4">
+                        <p class="small text-muted mb-2">Choose whether to host a new Wayfriends room or join an existing party nearby.</p>
+                        <a asp-controller="Rides" asp-action="Create"
+                           onclick="this.classList.add('is-selected')"
+                           class="wf-choice-card d-flex align-items-center justify-content-between p-3 text-decoration-none wafer-tap">
+                            <div class="d-flex align-items-center gap-3">
+                                <img src="~/images/icons/car.jpg" alt="Create" style="width:44px;height:44px;border-radius:12px;object-fit:cover;" />
+                                <div>
+                                    <div class="fw-bold">Create a Party</div>
+                                    <div class="small text-muted">Host a 4 or 6-seater room &amp; set your schedule</div>
+                                </div>
+                            </div>
+                            <i class="bi bi-chevron-right"></i>
+                        </a>
+                        <a asp-controller="Rides" asp-action="Discover"
+                           onclick="this.classList.add('is-selected')"
+                           class="wf-choice-card d-flex align-items-center justify-content-between p-3 text-decoration-none wafer-tap">
+                            <div class="d-flex align-items-center gap-3">
+                                <img src="~/images/icons/wafer.svg" alt="Join" style="width:44px;height:44px;padding:4px;background:var(--wafer-peach);border-radius:12px;" />
+                                <div>
+                                    <div class="fw-bold">Join an Existing Party</div>
+                                    <div class="small text-muted">Browse live urgent &amp; upcoming parties near you</div>
+                                </div>
+                            </div>
+                            <i class="bi bi-chevron-right"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Notifications Drawer Modal -->
+    @if (isAuthenticated)
+    {
+        <div class="modal fade" id="notificationsModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+                <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+                    <div class="modal-header border-0 pb-0">
+                        <h5 class="modal-title fw-bold">Notifications</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body d-flex flex-column gap-2 pt-2 pb-4" id="notificationsListBody">
+                        <div class="small text-muted text-center py-3">Checking updates...</div>
+                    </div>
+                </div>
+            </div>
         </div>
     }
 
@@ -124,6 +184,47 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     <script src="~/js/wafer-maps.js" asp-append-version="true"></script>
+    @if (isAuthenticated)
+    {
+        <script>
+            async function loadWaferNotifications() {
+                try {
+                    const res = await fetch('/Rides/Notifications');
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    const badge = document.getElementById('notifBadgeCount');
+                    const barText = document.getElementById('notifBarText');
+                    const body = document.getElementById('notificationsListBody');
+                    if (badge) {
+                        badge.textContent = data.count || 0;
+                        badge.classList.toggle('d-none', !data.count);
+                    }
+                    if (barText) {
+                        barText.textContent = data.count > 0 ? `${data.count} Alert${data.count === 1 ? '' : 's'}` : 'Notifications';
+                    }
+                    if (body) {
+                        if (!data.items || !data.items.length) {
+                            body.innerHTML = '<div class="small text-muted text-center py-3">You are all caught up.</div>';
+                        } else {
+                            body.innerHTML = data.items.map(n => `
+                                <a href="${n.url}" class="d-flex align-items-center justify-content-between gap-2 p-3 rounded-4 text-decoration-none wafer-glass wafer-tap" style="color:inherit;">
+                                    <div class="min-w-0">
+                                        <div class="fw-bold small text-truncate">${n.title}</div>
+                                        <div class="text-muted text-truncate" style="font-size:0.72rem;">${n.subtitle}</div>
+                                    </div>
+                                    <span class="text-muted flex-shrink-0" style="font-size:0.68rem;">${n.time}</span>
+                                </a>
+                            `).join('');
+                        }
+                    }
+                } catch (_) { }
+            }
+            document.addEventListener('DOMContentLoaded', () => {
+                loadWaferNotifications();
+                setInterval(loadWaferNotifications, 25000);
+            });
+        </script>
+    }
     @if (TempData["ToastMessage"] is string toastMsg && !string.IsNullOrWhiteSpace(toastMsg))
     {
         <script>

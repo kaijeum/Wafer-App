@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Wafer.Data;
 using Wafer.Models;
 using Wafer.Services;
 
@@ -9,30 +11,36 @@ namespace Wafer.Controllers;
 public class HomeController : Controller
 {
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly SignInManager<ApplicationUser> _signInManager;
+    private readonly ApplicationDbContext _db;
     private readonly IWebHostEnvironment _env;
     private readonly IConfiguration _config;
 
-    public HomeController(UserManager<ApplicationUser> userManager, IWebHostEnvironment env, IConfiguration config)
+    public HomeController(
+        UserManager<ApplicationUser> userManager,
+        SignInManager<ApplicationUser> signInManager,
+        ApplicationDbContext db,
+        IWebHostEnvironment env,
+        IConfiguration config)
     {
         _userManager = userManager;
+        _signInManager = signInManager;
+        _db = db;
         _env = env;
         _config = config;
     }
 
-    [Microsoft.AspNetCore.Authorization.Authorize]
-    public IActionResult ChatTest() => View();
-
     public async Task<IActionResult> Index()
     {
-        ViewBag.AllowDevAutoLogin =
-            _env.IsDevelopment() ||
-            _config.GetValue<bool>("DevMode:EnableAutoLogin") ||
-            HttpContext.Request.Host.Host is "localhost" or "127.0.0.1";
-
         var profile = new UserProfileData();
         if (User.Identity?.IsAuthenticated == true)
         {
             var user = await _userManager.GetUserAsync(User);
+            if (user == null)
+            {
+                await _signInManager.SignOutAsync();
+                return RedirectToAction(nameof(Index));
+            }
             if (user != null)
             {
                 profile = new UserProfileData
@@ -59,6 +67,13 @@ public class HomeController : Controller
                     TrustRating = user.TrustRating,
                     AvatarUrl = user.AvatarUrl
                 };
+
+                ViewBag.OtherWayfriends = await _db.Users
+                    .Where(u => u.Id != user.Id)
+                    .OrderBy(u => u.FullName)
+                    .Select(u => new { u.Id, u.FullName })
+                    .Take(20)
+                    .ToListAsync();
             }
         }
 

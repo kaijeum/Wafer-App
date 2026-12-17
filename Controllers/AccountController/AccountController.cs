@@ -22,6 +22,7 @@ public class AccountController : Controller
     private readonly IConfiguration _config;
     private readonly ApplicationDbContext _db;
     private readonly OtpService _otp;
+    private readonly EmailService _email;
 
     public AccountController(
         SignInManager<ApplicationUser> signInManager,
@@ -29,7 +30,8 @@ public class AccountController : Controller
         IWebHostEnvironment env,
         IConfiguration config,
         ApplicationDbContext db,
-        OtpService otp)
+        OtpService otp,
+        EmailService email)
     {
         _signInManager = signInManager;
         _userManager = userManager;
@@ -37,6 +39,7 @@ public class AccountController : Controller
         _config = config;
         _db = db;
         _otp = otp;
+        _email = email;
     }
 
     private static UserProfileData MapToProfileData(ApplicationUser user) => new()
@@ -64,11 +67,6 @@ public class AccountController : Controller
         AvatarUrl = user.AvatarUrl
     };
 
-    private bool IsDevAutoLoginAllowed() =>
-        _env.IsDevelopment() ||
-        _config.GetValue<bool>("DevMode:EnableAutoLogin") ||
-        HttpContext.Request.Host.Host is "localhost" or "127.0.0.1";
-
     private async Task<ApplicationUser?> FindUserByIdentifierAsync(string identifier)
     {
         var clean = identifier.Trim();
@@ -82,13 +80,18 @@ public class AccountController : Controller
     // ---------------------------------------------------------------
 
     [HttpGet]
-    public IActionResult Login(string? returnUrl = null)
+    public async Task<IActionResult> Login(string? returnUrl = null)
     {
         if (User.Identity?.IsAuthenticated == true)
-            return RedirectToAction("Index", "Home");
+        {
+            var existing = await _userManager.GetUserAsync(User);
+            if (existing != null)
+                return RedirectToAction("Index", "Home");
+
+            await _signInManager.SignOutAsync();
+        }
 
         ViewData["ReturnUrl"] = returnUrl;
-        ViewBag.AllowDevAutoLogin = IsDevAutoLoginAllowed();
         return View();
     }
 
@@ -97,7 +100,6 @@ public class AccountController : Controller
     public async Task<IActionResult> Login(LoginViewModel model, string? returnUrl = null)
     {
         ViewData["ReturnUrl"] = returnUrl;
-        ViewBag.AllowDevAutoLogin = IsDevAutoLoginAllowed();
 
         if (!ModelState.IsValid)
             return View(model);
@@ -132,7 +134,6 @@ public class AccountController : Controller
     public async Task<IActionResult> SendLoginOtp(string identifier, string? returnUrl = null)
     {
         ViewData["ReturnUrl"] = returnUrl;
-        ViewBag.AllowDevAutoLogin = IsDevAutoLoginAllowed();
 
         var clean = (identifier ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(clean))
@@ -148,8 +149,13 @@ public class AccountController : Controller
             return View("Login");
         }
 
-        var target = string.IsNullOrWhiteSpace(user.PhoneNumber) ? (user.Email ?? clean) : user.PhoneNumber;
-        var challenge = _otp.CreateChallenge(target, LoginPurpose, user.Id);
+        var targetEmail = string.IsNullOrWhiteSpace(user.Email) ? clean : user.Email;
+        var challenge = _otp.CreateChallenge(targetEmail, LoginPurpose, user.Id);
+        var sent = await _email.SendVerificationCodeAsync(targetEmail, challenge.Code);
+        if (!sent) TempData["FallbackOtpCode"] = challenge.Code;
+        TempData["StatusMessage"] = sent
+            ? $"A 6-digit verification code has been sent to {targetEmail}."
+            : $"Email service is in offline mode. Use code {challenge.Code} to verify {targetEmail}.";
 
         return RedirectToAction(nameof(VerifyOtp), new
         {
@@ -159,28 +165,108 @@ public class AccountController : Controller
         });
     }
 
+    [HttpGet]
+    public IActionResult ForgotPassword() => View();
+
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> AutoLogin(string? returnUrl = null, string? accountEmail = null)
+    public async Task<IActionResult> ForgotPassword(string email)
     {
-        if (!IsDevAutoLoginAllowed())
-            return NotFound();
+        var clean = (email ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(clean))
+        {
+            ModelState.AddModelError(string.Empty, "Enter your registered email address.");
+            return View();
+        }
 
-        var email = string.IsNullOrWhiteSpace(accountEmail) ? "prince@wayfer.local" : accountEmail.Trim();
-        var user = await _userManager.FindByEmailAsync(email)
-                   ?? await _userManager.Users.FirstOrDefaultAsync();
+        var user = await FindUserByIdentifierAsync(clean);
+        if (user == null || string.IsNullOrWhiteSpace(user.Email))
+        {
+            ModelState.AddModelError(string.Empty, "No Wayfer account found with that email.");
+            return View();
+        }
+
+        var challenge = _otp.CreateChallenge(user.Email, "PasswordReset", user.Id);
+        var verifyUrl = Url.Action(nameof(VerifyResetLink), "Account", new { challengeId = challenge.ChallengeId }, Request.Scheme) ?? "";
+        var sent = await _email.SendPasswordResetLinkAsync(user.Email, verifyUrl);
+        if (!sent) TempData["FallbackResetLink"] = verifyUrl;
+        TempData["StatusMessage"] = sent
+            ? $"We sent a verification link to {user.Email}. Click the link in your email to continue resetting your password."
+            : $"Email service is in offline mode. Click the verification link below to continue resetting your password.";
+
+        return RedirectToAction(nameof(ResetPassword), new { challengeId = challenge.ChallengeId, email = user.Email });
+    }
+
+    [HttpGet]
+    public IActionResult VerifyResetLink(string challengeId)
+    {
+        if (!_otp.MarkLinkVerified(challengeId))
+        {
+            TempData["ErrorMessage"] = "This password reset link is invalid or expired.";
+            return RedirectToAction(nameof(ForgotPassword));
+        }
+        var ch = _otp.GetChallenge(challengeId);
+        TempData["StatusMessage"] = "Email verified! You can now set your new password.";
+        return RedirectToAction(nameof(ResetPassword), new { challengeId, email = ch?.Target ?? "" });
+    }
+
+    [HttpGet]
+    public IActionResult ResetPassword(string? challengeId = null, string? email = null)
+    {
+        var ch = _otp.GetChallenge(challengeId);
+        ViewBag.ChallengeId = challengeId ?? "";
+        ViewBag.Email = email ?? ch?.Target ?? "";
+        ViewBag.LinkVerified = ch?.LinkVerified == true;
+        return View();
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ResetPassword(string challengeId, string email, string newPassword, string confirmPassword)
+    {
+        var ch = _otp.GetChallenge(challengeId);
+        ViewBag.ChallengeId = challengeId;
+        ViewBag.Email = email;
+        ViewBag.LinkVerified = ch?.LinkVerified == true;
+
+        if (ch == null || !ch.LinkVerified || ch.Used || DateTime.UtcNow > ch.ExpiresAtUtc)
+        {
+            ModelState.AddModelError(string.Empty, "Please click the verification link sent to your email first.");
+            return View();
+        }
+
+        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 6)
+        {
+            ModelState.AddModelError(string.Empty, "Password must be at least 6 characters.");
+            return View();
+        }
+        if (newPassword != confirmPassword)
+        {
+            ModelState.AddModelError(string.Empty, "Passwords do not match.");
+            return View();
+        }
+
+        ch.Used = true;
+        var user = ch.UserId != null
+            ? await _userManager.FindByIdAsync(ch.UserId)
+            : await FindUserByIdentifierAsync(email);
 
         if (user == null)
-            return RedirectToAction(nameof(Login));
+        {
+            ModelState.AddModelError(string.Empty, "Account not found.");
+            return View();
+        }
 
-        await _signInManager.SignInAsync(user, isPersistent: false);
+        var resetToken = await _userManager.GeneratePasswordResetTokenAsync(user);
+        var res = await _userManager.ResetPasswordAsync(user, resetToken, newPassword);
+        if (!res.Succeeded)
+        {
+            foreach (var err in res.Errors) ModelState.AddModelError(string.Empty, err.Description);
+            return View();
+        }
 
-        TempData["ToastMessage"] = $"Dev Mode: Signed in as {user.FullName}";
-
-        if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
-            return Redirect(returnUrl);
-
-        return RedirectToAction("Index", "Home");
+        TempData["ToastMessage"] = "Password reset successful! You can now log in.";
+        return RedirectToAction(nameof(Login));
     }
 
     [HttpPost]
@@ -208,10 +294,19 @@ public class AccountController : Controller
         if (!ModelState.IsValid)
             return View(model);
 
+        var cleanEmail = model.Email.Trim();
+        var existingByEmail = await _userManager.FindByEmailAsync(cleanEmail)
+                              ?? await _userManager.FindByNameAsync(cleanEmail);
+        if (existingByEmail != null)
+        {
+            ModelState.AddModelError(nameof(model.Email), "This email address is already taken.");
+            return View(model);
+        }
+
         var user = new ApplicationUser
         {
-            UserName = model.Email.Trim(),
-            Email = model.Email.Trim(),
+            UserName = cleanEmail,
+            Email = cleanEmail,
             FullName = model.FullName.Trim(),
             Gender = model.Gender,
             SchoolOrCompany = model.InstitutionName.Trim(),
@@ -225,8 +320,13 @@ public class AccountController : Controller
 
         if (result.Succeeded)
         {
-            await _signInManager.SignInAsync(user, isPersistent: false);
-            var challenge = _otp.CreateChallenge(user.PhoneNumber ?? user.Email!, RegisterPurpose, user.Id);
+            // Do not sign in yet until email OTP is verified (prevents Back-button login bypass)
+            var challenge = _otp.CreateChallenge(user.Email!, RegisterPurpose, user.Id);
+            var sent = await _email.SendVerificationCodeAsync(user.Email!, challenge.Code);
+            if (!sent) TempData["FallbackOtpCode"] = challenge.Code;
+            TempData["StatusMessage"] = sent
+                ? $"A 6-digit verification code has been sent to {user.Email}."
+                : $"Email service is in offline mode. Use code {challenge.Code} to verify {user.Email}.";
             return RedirectToAction(nameof(VerifyOtp), new { purpose = RegisterPurpose, challengeId = challenge.ChallengeId });
         }
 
@@ -252,11 +352,6 @@ public class AccountController : Controller
             challenge = _otp.CreateChallenge(fallbackTarget, purpose);
         }
 
-        if (IsDevAutoLoginAllowed())
-        {
-            ViewBag.DevSmsCode = challenge.Code;
-        }
-
         var model = new VerifyOtpViewModel
         {
             Purpose = challenge.Purpose,
@@ -273,10 +368,6 @@ public class AccountController : Controller
     public async Task<IActionResult> VerifyOtp(VerifyOtpViewModel model)
     {
         var existing = _otp.GetChallenge(model.ChallengeId);
-        if (IsDevAutoLoginAllowed() && existing != null)
-        {
-            ViewBag.DevSmsCode = existing.Code;
-        }
         model.Target = existing?.Target ?? model.Target;
 
         if (!ModelState.IsValid)
@@ -305,7 +396,19 @@ public class AccountController : Controller
         }
 
         if (string.Equals(model.Purpose, RegisterPurpose, StringComparison.OrdinalIgnoreCase))
+        {
+            if (challenge?.UserId != null)
+            {
+                var regUser = await _userManager.FindByIdAsync(challenge.UserId);
+                if (regUser != null)
+                {
+                    regUser.EmailConfirmed = true;
+                    await _userManager.UpdateAsync(regUser);
+                    await _signInManager.SignInAsync(regUser, isPersistent: false);
+                }
+            }
             return RedirectToAction(nameof(FaceVerification));
+        }
 
         if (!string.IsNullOrEmpty(model.ReturnUrl) && Url.IsLocalUrl(model.ReturnUrl))
             return Redirect(model.ReturnUrl);
@@ -315,13 +418,21 @@ public class AccountController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public IActionResult ResendOtp(string purpose = "Register", string? challengeId = null, string? returnUrl = null)
+    public async Task<IActionResult> ResendOtp(string purpose = "Register", string? challengeId = null, string? returnUrl = null)
     {
         var old = _otp.GetChallenge(challengeId);
-        var target = old?.Target ?? User.Identity?.Name ?? "09171234567";
+        var target = old?.Target ?? User.Identity?.Name ?? "";
         var fresh = _otp.CreateChallenge(target, old?.Purpose ?? purpose, old?.UserId);
+        var sent = false;
+        if (!string.IsNullOrWhiteSpace(target) && target.Contains('@'))
+        {
+            sent = await _email.SendVerificationCodeAsync(target, fresh.Code);
+        }
+        if (!sent) TempData["FallbackOtpCode"] = fresh.Code;
 
-        TempData["StatusMessage"] = $"A new 6-digit verification code has been sent to {target}.";
+        TempData["StatusMessage"] = sent
+            ? $"A new 6-digit verification code has been sent to {target}."
+            : $"Email service is in offline mode. Use code {fresh.Code} to verify {target}.";
         return RedirectToAction(nameof(VerifyOtp), new
         {
             purpose = fresh.Purpose,
@@ -338,7 +449,6 @@ public class AccountController : Controller
     public IActionResult FaceVerification(string? mode = null)
     {
         ViewBag.Mode = mode ?? "onboarding";
-        ViewBag.AllowDevAutoLogin = IsDevAutoLoginAllowed();
         return View();
     }
 
@@ -347,15 +457,13 @@ public class AccountController : Controller
     public async Task<IActionResult> FaceVerification(
         IFormFile? selfieFile,
         string? mode = null,
-        string? faceVerified = null,
-        string? devBypass = null)
+        string? faceVerified = null)
     {
-        var isBypass = string.Equals(devBypass, "true", StringComparison.OrdinalIgnoreCase) && IsDevAutoLoginAllowed();
         var isRealFaceVerified = string.Equals(faceVerified, "true", StringComparison.OrdinalIgnoreCase);
 
-        if (!isRealFaceVerified && !isBypass)
+        if (!isRealFaceVerified)
         {
-            TempData["ErrorMessage"] = "No face detected. Please position your face clearly inside the oval or upload a clear selfie.";
+            TempData["ErrorMessage"] = "Liveness check incomplete. Please follow the head-turn and color-flash prompts inside the oval.";
             return RedirectToAction(nameof(FaceVerification), new { mode });
         }
 
@@ -451,7 +559,10 @@ public class AccountController : Controller
                 return View(model);
             }
 
-            var uploadsFolder = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads");
+            var webRoot = string.IsNullOrWhiteSpace(_env.WebRootPath)
+                ? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot")
+                : _env.WebRootPath;
+            var uploadsFolder = Path.Combine(webRoot, "uploads");
             Directory.CreateDirectory(uploadsFolder);
 
             var uniqueFileName = $"{Guid.NewGuid()}{extension}";
@@ -501,7 +612,15 @@ public class AccountController : Controller
     [Authorize]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> UpdateProfile(string fullName, string handle, string bio, string schoolOrCompany)
+    public async Task<IActionResult> UpdateProfile(
+        string fullName,
+        string handle,
+        string bio,
+        string schoolOrCompany,
+        string? mbti = null,
+        string? zodiac = null,
+        IFormFile? avatarFile = null,
+        bool removeAvatar = false)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return RedirectToAction(nameof(Login));
@@ -517,10 +636,51 @@ public class AccountController : Controller
         if (!string.IsNullOrWhiteSpace(schoolOrCompany))
             user.SchoolOrCompany = schoolOrCompany.Trim();
 
+        if (!string.IsNullOrWhiteSpace(mbti))
+            user.Mbti = mbti.Trim().ToUpperInvariant();
+
+        if (!string.IsNullOrWhiteSpace(zodiac))
+            user.Zodiac = zodiac.Trim();
+
+        if (removeAvatar)
+        {
+            user.AvatarUrl = null;
+        }
+        else if (avatarFile != null && avatarFile.Length > 0)
+        {
+            var savedUrl = await SaveAvatarFileAsync(avatarFile);
+            if (savedUrl == null)
+            {
+                TempData["ToastMessage"] = "Please upload a JPG, PNG, WEBP, or GIF image (max 5 MB).";
+                return RedirectToAction(nameof(Profile));
+            }
+            user.AvatarUrl = savedUrl;
+        }
+
         await _userManager.UpdateAsync(user);
 
         TempData["ToastMessage"] = "Profile updated";
         return RedirectToAction(nameof(Profile));
+    }
+
+    private async Task<string?> SaveAvatarFileAsync(IFormFile file)
+    {
+        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+        if (!AllowedAvatarExtensions.Contains(extension) || file.Length > MaxAvatarBytes)
+            return null;
+
+        var webRoot = string.IsNullOrWhiteSpace(_env.WebRootPath)
+            ? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot")
+            : _env.WebRootPath;
+        var uploadsFolder = Path.Combine(webRoot, "uploads");
+        Directory.CreateDirectory(uploadsFolder);
+
+        var uniqueFileName = $"{Guid.NewGuid()}{extension}";
+        var filePath = Path.Combine(uploadsFolder, uniqueFileName);
+
+        await using var stream = new FileStream(filePath, FileMode.Create);
+        await file.CopyToAsync(stream);
+        return $"/uploads/{uniqueFileName}";
     }
 
     [Authorize]
@@ -549,11 +709,17 @@ public class AccountController : Controller
                 AuthorHandle = string.IsNullOrWhiteSpace(target.Handle) ? "@wayfer" : target.Handle.TrimStart('@'),
                 Content = m.Content,
                 Likes = m.Likes,
-                AccentEmoji = m.AccentEmoji
+                AccentEmoji = m.AccentEmoji,
+                Mood = MapMomentMood(m.AccentEmoji),
+                ImageUrl = m.ImageUrl,
+                TimeLabel = m.CreatedAt.ToLocalTime().ToString("MMM d • h:mm tt")
             })
             .ToListAsync();
 
-        var initials = string.Join("", target.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => w[0])).ToUpperInvariant();
+        var ridesCount = await _db.RideSessions.CountAsync(r =>
+            r.HostUserId == target.Id || r.Participants.Any(p => p.PassengerUserId == target.Id && p.Status != "Rejected"));
+
+        var initials = AvatarHelper.Initials(target.FullName);
         var profile = new WayfriendPublicProfile
         {
             Id = target.Id,
@@ -561,7 +727,10 @@ public class AccountController : Controller
             FullName = target.FullName,
             Handle = string.IsNullOrWhiteSpace(target.Handle) ? "@wayfer" : target.Handle,
             Bio = target.Bio,
-            Initials = string.IsNullOrWhiteSpace(initials) ? "WF" : initials,
+            Initials = initials,
+            AvatarUrl = AvatarHelper.CleanUrl(target.AvatarUrl),
+            VerificationStatus = target.VerificationStatus,
+            RidesCount = ridesCount,
             AccountAge = $"Member since {target.CreatedAt:MMM yyyy}",
             Zodiac = target.Zodiac,
             Mbti = target.Mbti,
@@ -581,26 +750,57 @@ public class AccountController : Controller
     [Authorize]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> AddMoment(string content, string accentEmoji = "✨")
+    public async Task<IActionResult> AddMoment(string? content, string accentEmoji = "vibes", IFormFile? momentImage = null)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return RedirectToAction(nameof(Login));
 
         var clean = (content ?? string.Empty).Trim();
-        if (!string.IsNullOrWhiteSpace(clean))
+        var mood = MapMomentMood(accentEmoji);
+        string? imageUrl = null;
+
+        if (momentImage != null && momentImage.Length > 0 && momentImage.Length <= MaxAvatarBytes)
+        {
+            var ext = Path.GetExtension(momentImage.FileName).ToLowerInvariant();
+            if (AllowedAvatarExtensions.Contains(ext))
+            {
+                var webRoot = string.IsNullOrWhiteSpace(_env.WebRootPath)
+                    ? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot")
+                    : _env.WebRootPath;
+                var momentsFolder = Path.Combine(webRoot, "uploads", "moments");
+                Directory.CreateDirectory(momentsFolder);
+                var fileName = $"{Guid.NewGuid()}{ext}";
+                var filePath = Path.Combine(momentsFolder, fileName);
+                await using var stream = new FileStream(filePath, FileMode.Create);
+                await momentImage.CopyToAsync(stream);
+                imageUrl = $"/uploads/moments/{fileName}";
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(clean) || imageUrl != null)
         {
             _db.UserMoments.Add(new UserMoment
             {
                 UserId = user.Id,
                 Content = clean.Length > 400 ? clean[..400] : clean,
-                AccentEmoji = string.IsNullOrWhiteSpace(accentEmoji) ? "✨" : accentEmoji.Trim()
+                AccentEmoji = mood,
+                ImageUrl = imageUrl
             });
             await _db.SaveChangesAsync();
-            TempData["ToastMessage"] = "Moment posted to your profile!";
+            TempData["ToastMessage"] = "Moment posted to your feed!";
         }
 
         return RedirectToAction(nameof(Wayfriend), new { id = "me" });
     }
+
+    private static string MapMomentMood(string? raw) => (raw ?? "").Trim().ToLowerInvariant() switch
+    {
+        "commute" or "🚗" => "commute",
+        "coffee" or "☕" => "coffee",
+        "music" or "🎧" => "music",
+        "campus" or "🎓" => "campus",
+        _ => "vibes"
+    };
 
     [Authorize]
     [HttpPost]

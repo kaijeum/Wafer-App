@@ -58,10 +58,10 @@ public class RidesController : Controller
         var fare6 = FareCalculator.CalculateGrabFare(roadKm, null, 6);
 
         ViewBag.SearchQuery = q ?? "";
-        ViewBag.Pickup = user.Location;
+        ViewBag.Pickup = pickup ?? "";
         ViewBag.PickupLat = user.PickupLat;
         ViewBag.PickupLng = user.PickupLng;
-        ViewBag.Destination = user.Destination;
+        ViewBag.Destination = destination ?? "";
         ViewBag.DestLat = user.DestLat;
         ViewBag.DestLng = user.DestLng;
         ViewBag.RadiusKm = activeRadius;
@@ -119,6 +119,7 @@ public class RidesController : Controller
                 hostId = p.HostId,
                 hostName = p.HostName,
                 hostInitials = p.HostInitials,
+                hostAvatarUrl = p.HostAvatarUrl,
                 hostMbti = p.HostMbti,
                 origin = p.Origin,
                 originLat = p.OriginLat,
@@ -128,19 +129,39 @@ public class RidesController : Controller
                 destLng = p.DestLng,
                 vehicleLabel = p.VehicleLabel,
                 seaterTier = p.SeaterTier,
+                occupiedSeats = p.OccupiedSeats,
                 distanceLabel = p.DistanceLabel,
                 distanceMeters = p.DistanceMeters,
                 matchScore = p.MatchScore,
-                inRadius = p.DistanceMeters <= activeRadius * 1000.0,
+                inRadius = p.InRadius,
+                isCompatible = p.IsCompatible,
+                incompatibilityReason = p.IncompatibilityReason,
                 badgeText = p.BadgeText,
                 isUrgent = p.IsUrgent,
                 seatsAvailable = p.SeatsAvailable,
                 takenSeats = p.TakenSeats,
                 estimatedFare = p.EstimatedFare,
+                peakHighFare = p.PeakHighFare,
                 splitFare = p.SplitFare,
+                splitFareHigh = p.SplitFareHigh,
                 currentSplitFare = p.CurrentSplitFare,
                 departureLabel = p.DepartureLabel,
+                bookingUrgency = p.BookingUrgency,
+                requiresHostApproval = p.RequiresHostApproval,
                 partyCode = p.PartyCode,
+                members = p.Members.Select(m => new
+                {
+                    userId = m.UserId,
+                    fullName = m.FullName,
+                    firstName = m.FirstName,
+                    initials = m.Initials,
+                    avatarUrl = m.AvatarUrl,
+                    destination = m.Destination,
+                    mbti = m.Mbti,
+                    seat = m.Seat,
+                    isHost = m.IsHost,
+                    avatarBg = m.AvatarBg
+                }),
                 preference = p.Preference,
                 notes = p.Notes,
                 joined = p.Joined,
@@ -219,6 +240,21 @@ public class RidesController : Controller
             return RedirectToAction(nameof(Discover), new { selectedId = id });
         }
 
+        var distKm = FareCalculator.CalculateHaversineKm(user.PickupLat, user.PickupLng, session.PickupLatitude, session.PickupLongitude);
+        var activeRadius = user.SearchRadiusKm >= 0.5 ? user.SearchRadiusKm : 1.8;
+        if (distKm > activeRadius)
+        {
+            TempData["ToastMessage"] = $"Your pickup point is outside the {activeRadius:0.0} km radius.";
+            return RedirectToAction(nameof(Discover), new { selectedId = id });
+        }
+
+        var (compatible, incompatReason) = CheckCompatibility(user, session);
+        if (!compatible)
+        {
+            TempData["ToastMessage"] = $"Cannot join: {incompatReason ?? "Incompatible preference"}.";
+            return RedirectToAction(nameof(Discover), new { selectedId = id });
+        }
+
         var splitFare = Math.Ceiling(session.EstimatedTotalFare / Math.Max(1, session.SeaterTier));
         var payMethod = string.Equals(paymentMethod, "Cash", StringComparison.OrdinalIgnoreCase) ? "Cash" : "Wallet";
 
@@ -256,12 +292,14 @@ public class RidesController : Controller
             ? seat.Trim()
             : allSeats.FirstOrDefault(s => !taken.Contains(s)) ?? "R2";
 
+        var initialStatus = session.RequiresHostApproval ? "Pending" : "Accepted";
+
         _db.MatchParticipants.Add(new MatchParticipant
         {
             RideSessionId = session.Id,
             PassengerUserId = user.Id,
             SplitAmount = splitFare,
-            Status = "Accepted",
+            Status = initialStatus,
             ChosenSeat = chosenSeat,
             PaymentMethod = payMethod
         });
@@ -270,26 +308,137 @@ public class RidesController : Controller
         {
             RideSessionId = session.Id,
             SenderUserId = user.Id,
-            Content = $"{user.FullName} joined the ride (Seat {chosenSeat}, {payMethod})."
+            IsSystem = true,
+            Content = initialStatus == "Pending"
+                ? $"{user.FullName} requested to join the party (Seat {chosenSeat})."
+                : $"{user.FullName} entered the chat."
         });
 
         await _db.SaveChangesAsync();
+
+        var totalAccepted = 1 + await _db.MatchParticipants.CountAsync(p => p.RideSessionId == session.Id && p.Status == "Accepted");
+        if (initialStatus == "Accepted" && totalAccepted >= session.SeaterTier && session.Status == "Open")
+        {
+            await CompleteMatchAndGenerateChatAsync(session);
+            TempData["MatchJustCompleted"] = "true";
+        }
+
         await _hub.Clients.Group("discover-lobby").SendAsync("PartyListUpdated");
+        await _hub.Clients.Group($"ride-{session.Id}").SendAsync("PartyListUpdated");
         await _hub.Clients.Group($"ride-{session.Id}").SendAsync("ReceiveMessage", new
         {
             senderUserId = user.Id,
             senderName = user.FullName,
-            initials = string.Join("", user.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => w[0])).ToUpperInvariant(),
-            content = $"{user.FullName} joined the ride (Seat {chosenSeat}, {payMethod}).",
+            initials = GetInitials(user.FullName),
+            avatarUrl = AvatarHelper.CleanUrl(user.AvatarUrl),
+            isSystem = true,
+            content = initialStatus == "Pending"
+                ? $"{user.FullName} requested to join the party (Seat {chosenSeat})."
+                : $"{user.FullName} entered the chat.",
             sentAt = DateTime.UtcNow,
             timeLabel = DateTime.Now.ToString("h:mm tt")
         });
+        if (initialStatus == "Accepted")
+        {
+            var refreshed = await _db.RideSessions
+                .Include(r => r.HostUser)
+                .Include(r => r.Participants).ThenInclude(p => p.PassengerUser)
+                .FirstOrDefaultAsync(r => r.Id == session.Id);
+            if (refreshed != null)
+            {
+                var members = new List<object>
+                {
+                    new { userId = refreshed.HostUserId, fullName = refreshed.HostUser?.FullName ?? "Host", firstName = AvatarHelper.FirstName(refreshed.HostUser?.FullName), initials = GetInitials(refreshed.HostUser?.FullName), avatarUrl = AvatarHelper.CleanUrl(refreshed.HostUser?.AvatarUrl), seat = refreshed.HostSeat, isHost = true }
+                };
+                foreach (var p in refreshed.Participants.Where(p => p.Status != "Rejected"))
+                {
+                    members.Add(new { userId = p.PassengerUserId, fullName = p.PassengerUser?.FullName ?? "Wayfriend", firstName = AvatarHelper.FirstName(p.PassengerUser?.FullName), initials = GetInitials(p.PassengerUser?.FullName), avatarUrl = AvatarHelper.CleanUrl(p.PassengerUser?.AvatarUrl), seat = p.ChosenSeat, isHost = false });
+                }
+                await _hub.Clients.Group($"ride-{session.Id}").SendAsync("MembersUpdated", new { members });
+            }
+        }
 
-        TempData["ToastMessage"] = payMethod == "Wallet"
-            ? $"Joined {session.HostUser?.FullName}'s party (Seat {chosenSeat}) • Paid ₱{splitFare:0} via Wallet!"
-            : $"Joined {session.HostUser?.FullName}'s party (Seat {chosenSeat}) • Pay ₱{splitFare:0} cash on ride.";
+        TempData["ToastMessage"] = initialStatus == "Pending"
+            ? $"Request sent to {session.HostUser?.FullName}! Waiting for host approval."
+            : (payMethod == "Wallet"
+                ? $"Joined {session.HostUser?.FullName}'s party (Seat {chosenSeat}) • Paid ₱{splitFare:0} via Wallet!"
+                : $"Joined {session.HostUser?.FullName}'s party (Seat {chosenSeat}) • Pay ₱{splitFare:0} cash on ride.");
 
         return RedirectToAction(nameof(MyParty), new { id = session.Id });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> JoinByCode(string partyCode)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return RedirectToAction("Login", "Account");
+
+        var code = (partyCode ?? string.Empty).Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            TempData["ToastMessage"] = "Please enter a Journey Code.";
+            return RedirectToAction(nameof(Discover));
+        }
+
+        var session = await _db.RideSessions
+            .Include(r => r.HostUser)
+            .Include(r => r.Participants)
+            .FirstOrDefaultAsync(r => r.PartyCode == code && r.Status == "Open");
+
+        if (session == null)
+        {
+            TempData["ToastMessage"] = $"No open party found for code {code}.";
+            return RedirectToAction(nameof(Discover));
+        }
+
+        if (session.HostUserId == user.Id || session.Participants.Any(p => p.PassengerUserId == user.Id && p.Status != "Rejected"))
+        {
+            return RedirectToAction("Chat", "Messages", new { id = $"ride-{session.Id}" });
+        }
+
+        var activeCount = 1 + session.Participants.Count(p => p.Status != "Rejected");
+        if (activeCount >= session.SeaterTier)
+        {
+            TempData["ToastMessage"] = "This party is already full.";
+            return RedirectToAction(nameof(Discover));
+        }
+
+        var allSeats = session.SeaterTier == 6
+            ? new[] { "L1", "L2", "M1", "R1", "L3", "R2" }
+            : new[] { "L1", "L2", "M1", "R2" };
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { session.HostSeat };
+        foreach (var p in session.Participants.Where(p => p.Status != "Rejected")) taken.Add(p.ChosenSeat);
+        var seat = allSeats.FirstOrDefault(s => !taken.Contains(s)) ?? "R2";
+
+        var splitFare = Math.Ceiling(session.EstimatedTotalFare / Math.Max(1, session.SeaterTier));
+        _db.MatchParticipants.Add(new MatchParticipant
+        {
+            RideSessionId = session.Id,
+            PassengerUserId = user.Id,
+            SplitAmount = splitFare,
+            Status = "Accepted",
+            ChosenSeat = seat,
+            PaymentMethod = "Cash"
+        });
+        _db.ChatMessages.Add(new ChatMessage
+        {
+            RideSessionId = session.Id,
+            SenderUserId = user.Id,
+            IsSystem = true,
+            Content = $"{user.FullName} entered the chat via Journey Code."
+        });
+        await _db.SaveChangesAsync();
+
+        var totalAccepted = 1 + await _db.MatchParticipants.CountAsync(p => p.RideSessionId == session.Id && p.Status == "Accepted");
+        if (totalAccepted >= session.SeaterTier)
+        {
+            await CompleteMatchAndGenerateChatAsync(session);
+        }
+
+        await _hub.Clients.Group("discover-lobby").SendAsync("PartyListUpdated");
+        TempData["ToastMessage"] = $"Joined party {code}! Welcome to the chat.";
+        return RedirectToAction("Chat", "Messages", new { id = $"ride-{session.Id}" });
     }
 
     [HttpPost]
@@ -342,16 +491,47 @@ public class RidesController : Controller
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return RedirectToAction("Login", "Account");
 
-        var session = await _db.RideSessions.FirstOrDefaultAsync(r => r.Id == id && r.HostUserId == user.Id);
+        var session = await _db.RideSessions
+            .Include(r => r.Participants)
+            .FirstOrDefaultAsync(r => r.Id == id && r.HostUserId == user.Id);
         if (session != null)
         {
             session.Status = status == "Cancelled" ? "Cancelled" : "Completed";
+            if (session.Status == "Cancelled")
+            {
+                _db.ChatMessages.Add(new ChatMessage
+                {
+                    RideSessionId = session.Id,
+                    SenderUserId = user.Id,
+                    IsSystem = true,
+                    Content = "The host has cancelled the party."
+                });
+            }
             await _db.SaveChangesAsync();
             await _hub.Clients.Group("discover-lobby").SendAsync("PartyListUpdated");
-            TempData["ToastMessage"] = $"Ride party marked as {session.Status}.";
+            if (session.Status == "Cancelled")
+            {
+                await _hub.Clients.Group($"ride-{session.Id}").SendAsync("PartyCancelled", new
+                {
+                    rideSessionId = session.Id,
+                    message = "The host has cancelled the party."
+                });
+                await _hub.Clients.Group($"ride-{session.Id}").SendAsync("ReceiveMessage", new
+                {
+                    senderUserId = user.Id,
+                    senderName = user.FullName,
+                    initials = GetInitials(user.FullName),
+                    content = "The host has cancelled the party.",
+                    sentAt = DateTime.UtcNow,
+                    timeLabel = DateTime.Now.ToString("h:mm tt")
+                });
+            }
+            TempData["ToastMessage"] = session.Status == "Cancelled"
+                ? "Party deleted. Members have been notified."
+                : "Ride party marked as Completed.";
         }
 
-        return RedirectToAction(nameof(Activity));
+        return RedirectToAction(status == "Cancelled" ? nameof(Discover) : nameof(Activity));
     }
 
     [HttpGet]
@@ -359,6 +539,14 @@ public class RidesController : Controller
     {
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return RedirectToAction("Login", "Account");
+
+        var existingActive = await _db.RideSessions.FirstOrDefaultAsync(r =>
+            r.HostUserId == user.Id && (r.Status == "Open" || r.Status == "Matched"));
+        if (existingActive != null)
+        {
+            TempData["ToastMessage"] = "You already have an active party. Delete or cancel it before creating a new one.";
+            return RedirectToAction(nameof(MyParty), new { id = existingActive.Id });
+        }
 
         ViewBag.CurrentLocation = user.Location;
         ViewBag.PickupLat = user.PickupLat;
@@ -373,10 +561,10 @@ public class RidesController : Controller
 
         var room = new ActivePartyRoom
         {
-            Origin = user.Location,
+            Origin = "",
             OriginLat = user.PickupLat,
             OriginLng = user.PickupLng,
-            Destination = user.Destination,
+            Destination = "",
             DestLat = user.DestLat,
             DestLng = user.DestLng,
             Passcode = $"WF{Random.Shared.Next(100000, 999999)}"
@@ -395,6 +583,9 @@ public class RidesController : Controller
         int luggageCount,
         string preference,
         string notes,
+        string bookingUrgency = "Urgent",
+        DateTime? scheduledDeparture = null,
+        bool requiresHostApproval = false,
         double? originLat = null,
         double? originLng = null,
         double? destLat = null,
@@ -405,12 +596,25 @@ public class RidesController : Controller
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return RedirectToAction("Login", "Account");
 
+        if (string.IsNullOrWhiteSpace(origin) || string.IsNullOrWhiteSpace(destination))
+        {
+            TempData["ToastMessage"] = "Please enter a valid pickup spot and destination point.";
+            return RedirectToAction(nameof(Create));
+        }
+
         var tier = seaterTier == 6 ? 6 : 4;
-        var cleanOrigin = string.IsNullOrWhiteSpace(origin) ? user.Location : origin.Trim();
-        var cleanDest = string.IsNullOrWhiteSpace(destination) ? user.Destination : destination.Trim();
+        var existingHostParty = await _db.RideSessions.FirstOrDefaultAsync(r =>
+            r.HostUserId == user.Id && (r.Status == "Open" || r.Status == "Matched"));
+        if (existingHostParty != null)
+        {
+            TempData["ToastMessage"] = "You already have an active party. Cancel it before hosting another.";
+            return RedirectToAction(nameof(MyParty), new { id = existingHostParty.Id });
+        }
+        var cleanOrigin = origin.Trim();
+        var cleanDest = destination.Trim();
         var cleanSeat = string.IsNullOrWhiteSpace(chosenSeat) ? "L2" : chosenSeat.Trim();
-        var cleanCode = string.IsNullOrWhiteSpace(passcode) ? $"WF{Random.Shared.Next(100000, 999999)}" : passcode.Trim().ToUpperInvariant();
-        if (cleanCode.Length > 12) cleanCode = cleanCode[..12];
+        // System-generated passcode (cannot be edited by user)
+        var cleanCode = $"WF{Random.Shared.Next(100000, 999999)}";
 
         var oLat = originLat ?? user.PickupLat;
         var oLng = originLng ?? user.PickupLng;
@@ -433,6 +637,11 @@ public class RidesController : Controller
         user.SearchRadiusKm = fare.RecommendedRadiusKm;
         await _userManager.UpdateAsync(user);
 
+        var isUpcoming = string.Equals(bookingUrgency, "Upcoming", StringComparison.OrdinalIgnoreCase);
+        var depTime = isUpcoming && scheduledDeparture.HasValue
+            ? DateTime.SpecifyKind(scheduledDeparture.Value, DateTimeKind.Local).ToUniversalTime()
+            : DateTime.UtcNow.AddMinutes(10);
+
         var session = new RideSession
         {
             HostUserId = user.Id,
@@ -442,7 +651,9 @@ public class RidesController : Controller
             PickupLongitude = oLng,
             DropoffLatitude = dLat,
             DropoffLongitude = dLng,
-            DepartureTime = DateTime.UtcNow.AddMinutes(10),
+            DepartureTime = depTime,
+            BookingUrgency = isUpcoming ? "Upcoming" : "Urgent",
+            RequiresHostApproval = requiresHostApproval,
             MaxSeats = tier,
             SeaterTier = tier,
             EstimatedTotalFare = fare.EstimatedTotal,
@@ -463,7 +674,8 @@ public class RidesController : Controller
         {
             RideSessionId = session.Id,
             SenderUserId = user.Id,
-            Content = $"{user.FullName} created this {tier}-seater GrabCar party ({cleanOrigin} → {cleanDest})."
+            IsSystem = true,
+            Content = $"{user.FullName} created the party ({tier}-seater GrabCar)."
         });
         await _db.SaveChangesAsync();
 
@@ -486,7 +698,7 @@ public class RidesController : Controller
             : await _db.RideSessions
                 .Include(r => r.HostUser)
                 .Include(r => r.Participants).ThenInclude(p => p.PassengerUser)
-                .Where(r => r.Status == "Open" &&
+                .Where(r => (r.Status == "Open" || r.Status == "Matched") &&
                             (r.HostUserId == user.Id || r.Participants.Any(p => p.PassengerUserId == user.Id && p.Status != "Rejected")))
                 .OrderByDescending(r => r.CreatedAt)
                 .FirstOrDefaultAsync();
@@ -498,6 +710,43 @@ public class RidesController : Controller
             ViewBag.FareEstimate = null;
             ViewBag.IsHost = false;
             return View(new ActivePartyRoom { HasActiveParty = false });
+        }
+
+        var confirmedMembers = new List<PartyMemberItem>
+        {
+            new PartyMemberItem
+            {
+                UserId = session.HostUserId,
+                FullName = session.HostUser?.FullName ?? "Wayfriend",
+                FirstName = (session.HostUser?.FullName ?? "Wayfriend").Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Host",
+                Initials = GetInitials(session.HostUser?.FullName),
+                AvatarUrl = AvatarHelper.CleanUrl(session.HostUser?.AvatarUrl),
+                Destination = session.DestinationHub,
+                Mbti = session.HostUser?.Mbti ?? "ENFP",
+                Seat = session.HostSeat,
+                IsHost = true,
+                AvatarBg = "#521908"
+            }
+        };
+
+        var avatarColors = new[] { "#CA7B42", "#823919", "#D93848", "#9B5A32", "#6E5B4E" };
+        var colorIdx = 0;
+        foreach (var p in session.Participants.Where(p => p.Status == "Accepted"))
+        {
+            var pName = p.PassengerUser?.FullName ?? "Wayfriend";
+            confirmedMembers.Add(new PartyMemberItem
+            {
+                UserId = p.PassengerUserId,
+                FullName = pName,
+                FirstName = pName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Wayfriend",
+                Initials = GetInitials(pName),
+                AvatarUrl = AvatarHelper.CleanUrl(p.PassengerUser?.AvatarUrl),
+                Destination = p.PassengerUser?.Destination ?? session.DestinationHub,
+                Mbti = p.PassengerUser?.Mbti ?? "ENFP",
+                Seat = p.ChosenSeat,
+                IsHost = false,
+                AvatarBg = avatarColors[colorIdx++ % avatarColors.Length]
+            });
         }
 
         var room = new ActivePartyRoom
@@ -514,20 +763,29 @@ public class RidesController : Controller
             DestLng = session.DropoffLongitude,
             SeaterTier = session.SeaterTier,
             MaxPassengers = session.MaxSeats,
+            OccupiedSeats = confirmedMembers.Count,
             ChosenSeat = session.HostUserId == user.Id
                 ? session.HostSeat
                 : (session.Participants.FirstOrDefault(p => p.PassengerUserId == user.Id)?.ChosenSeat ?? "R2"),
             Passcode = session.PartyCode,
             Status = session.Status,
+            BookingUrgency = session.BookingUrgency,
+            DepartureLabel = session.BookingUrgency == "Upcoming"
+                ? session.DepartureTime.ToLocalTime().ToString("MMM d • h:mm tt")
+                : "Leaving now",
+            RequiresHostApproval = session.RequiresHostApproval,
+            CreatedAtUtc = session.CreatedAt,
             LuggageCount = session.LuggageCount,
             Preference = session.GenderFilter ?? "Anyone",
             Notes = session.Notes ?? "",
+            ConfirmedMembers = confirmedMembers,
             Requests = session.Participants.Select(p => new JoinRequestItem
             {
                 Id = p.Id,
                 UserId = p.PassengerUserId,
                 Name = p.PassengerUser?.FullName ?? "Wayfriend",
                 Initials = string.Join("", (p.PassengerUser?.FullName ?? "WF").Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => w[0])).ToUpperInvariant(),
+                AvatarUrl = AvatarHelper.CleanUrl(p.PassengerUser?.AvatarUrl),
                 Mbti = p.PassengerUser?.Mbti ?? "ENFP",
                 ChosenSeat = p.ChosenSeat,
                 PaymentMethod = p.PaymentMethod,
@@ -541,7 +799,9 @@ public class RidesController : Controller
         room.DistanceKm = fare.DistanceKm;
         room.EstimatedDurationMins = fare.DurationMinutes;
         room.EstimatedFare = session.EstimatedTotalFare > 0 ? session.EstimatedTotalFare : fare.EstimatedTotal;
+        room.PeakHighFare = Math.Round(room.EstimatedFare * 1.28m, 0);
         room.SplitFare = Math.Ceiling(room.EstimatedFare / Math.Max(1, room.SeaterTier));
+        room.SplitFareHigh = Math.Ceiling(room.PeakHighFare / Math.Max(1, room.SeaterTier));
 
         var nearby = await BuildLivePartiesAsync(user, user.SearchRadiusKm, null);
 
@@ -558,21 +818,36 @@ public class RidesController : Controller
     {
         var participant = await _db.MatchParticipants
             .Include(p => p.PassengerUser)
+            .Include(p => p.RideSession).ThenInclude(r => r!.HostUser)
+            .Include(p => p.RideSession).ThenInclude(r => r!.Participants).ThenInclude(mp => mp.PassengerUser)
             .FirstOrDefaultAsync(p => p.Id == requestId);
 
         if (participant != null)
         {
             participant.Status = decision == "Accept" ? "Accepted" : "Rejected";
             await _db.SaveChangesAsync();
+
+            var session = participant.RideSession;
+            if (session != null && participant.Status == "Accepted")
+            {
+                var totalAccepted = 1 + session.Participants.Count(p => p.Status == "Accepted");
+                if (totalAccepted >= session.SeaterTier && session.Status == "Open")
+                {
+                    await CompleteMatchAndGenerateChatAsync(session);
+                    TempData["MatchJustCompleted"] = "true";
+                }
+            }
+
             await _hub.Clients.Group("discover-lobby").SendAsync("PartyListUpdated");
             TempData["ToastMessage"] = $"{participant.PassengerUser?.FullName ?? "Wayfriend"} {participant.Status.ToLowerInvariant()}";
+            return RedirectToAction(nameof(MyParty), new { id = participant.RideSessionId });
         }
         return RedirectToAction(nameof(MyParty));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> UpdatePartySettings(int id, string preference, int maxPassengers, string notes)
+    public async Task<IActionResult> UpdatePartySettings(int id, string preference, int maxPassengers, string notes, bool requiresHostApproval = false)
     {
         var user = await _userManager.GetUserAsync(User);
         var session = await _db.RideSessions.FirstOrDefaultAsync(r => r.Id == id && user != null && r.HostUserId == user.Id);
@@ -582,8 +857,10 @@ public class RidesController : Controller
             session.SeaterTier = maxPassengers == 6 ? 6 : 4;
             session.MaxSeats = session.SeaterTier;
             session.Notes = notes?.Trim() ?? "";
+            session.RequiresHostApproval = requiresHostApproval;
             await _db.SaveChangesAsync();
             await _hub.Clients.Group("discover-lobby").SendAsync("PartyListUpdated");
+            await _hub.Clients.Group($"ride-{id}").SendAsync("PartyListUpdated");
         }
         TempData["ToastMessage"] = "Party settings updated";
         return RedirectToAction(nameof(MyParty), new { id });
@@ -609,6 +886,8 @@ public class RidesController : Controller
             return new RideActivityItem
             {
                 Id = s.Id,
+                Origin = s.OriginHub,
+                Destination = s.DestinationHub,
                 Title = $"{s.OriginHub} → {s.DestinationHub}",
                 VehicleLabel = isHost
                     ? $"{s.SeaterTier}-Seater GrabCar • Hosting (Seat {s.HostSeat})"
@@ -672,7 +951,7 @@ public class RidesController : Controller
     {
         var dbRides = await _db.RideSessions
             .Include(r => r.HostUser)
-            .Include(r => r.Participants)
+            .Include(r => r.Participants).ThenInclude(p => p.PassengerUser)
             .Where(r => r.Status == "Open")
             .OrderByDescending(r => r.CreatedAt)
             .ToListAsync();
@@ -685,14 +964,58 @@ public class RidesController : Controller
             taken.AddRange(r.Participants.Where(p => p.Status != "Rejected").Select(p => p.ChosenSeat));
 
             var seatsLeft = Math.Max(0, r.SeaterTier - taken.Count);
+            if (seatsLeft <= 0)
+                return (RidePartyItem?)null;
+
             var hostName = r.HostUser?.FullName ?? "Wayfriend";
-            var initials = string.Join("", hostName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => w[0])).ToUpperInvariant();
+            var initials = GetInitials(hostName);
+
+            var members = new List<PartyMemberItem>
+            {
+                new PartyMemberItem
+                {
+                    UserId = r.HostUserId,
+                    FullName = hostName,
+                    FirstName = hostName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Host",
+                    Initials = initials,
+                    AvatarUrl = AvatarHelper.CleanUrl(r.HostUser?.AvatarUrl),
+                    Destination = r.DestinationHub,
+                    Mbti = r.HostUser?.Mbti ?? "ENFP",
+                    Seat = r.HostSeat,
+                    IsHost = true,
+                    AvatarBg = "#521908"
+                }
+            };
+            var memberColors = new[] { "#CA7B42", "#823919", "#D93848", "#9B5A32", "#6E5B4E" };
+            var idx = 0;
+            foreach (var p in r.Participants.Where(p => p.Status != "Rejected"))
+            {
+                var pName = p.PassengerUser?.FullName ?? "Wayfriend";
+                members.Add(new PartyMemberItem
+                {
+                    UserId = p.PassengerUserId,
+                    FullName = pName,
+                    FirstName = pName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Wayfriend",
+                    Initials = GetInitials(pName),
+                    AvatarUrl = AvatarHelper.CleanUrl(p.PassengerUser?.AvatarUrl),
+                    Destination = p.PassengerUser?.Destination ?? r.DestinationHub,
+                    Mbti = p.PassengerUser?.Mbti ?? "ENFP",
+                    Seat = p.ChosenSeat,
+                    IsHost = false,
+                    AvatarBg = memberColors[idx++ % memberColors.Length]
+                });
+            }
             var splitFare = Math.Ceiling(r.EstimatedTotalFare / Math.Max(1, r.SeaterTier));
+            var peakHigh = Math.Round(r.EstimatedTotalFare * 1.28m, 0);
+            var splitFareHigh = Math.Ceiling(peakHigh / Math.Max(1, r.SeaterTier));
             var currentOccupied = Math.Max(1, taken.Count);
             var currentSplitFare = Math.Ceiling(r.EstimatedTotalFare / currentOccupied);
             var isHost = r.HostUserId == user.Id;
             var isJoined = isHost || r.Participants.Any(p => p.PassengerUserId == user.Id && p.Status != "Rejected");
             var minsToDep = (int)Math.Max(1, Math.Round((r.DepartureTime - DateTime.UtcNow).TotalMinutes));
+            var isUpcoming = string.Equals(r.BookingUrgency, "Upcoming", StringComparison.OrdinalIgnoreCase);
+            var inRadius = distKm <= radiusKm || isHost;
+            var (isCompatible, incompatReason) = isHost ? (true, null) : CheckCompatibility(user, r);
 
             var matchScore = FareCalculator.CalculateRouteMatchScore(
                 user.PickupLat, user.PickupLng, user.DestLat, user.DestLng,
@@ -705,6 +1028,7 @@ public class RidesController : Controller
                 HostId = r.HostUserId,
                 HostName = hostName,
                 HostInitials = string.IsNullOrWhiteSpace(initials) ? "WF" : initials,
+                HostAvatarUrl = AvatarHelper.CleanUrl(r.HostUser?.AvatarUrl),
                 HostMbti = r.HostUser?.Mbti ?? "ENFP",
                 Origin = r.OriginHub,
                 OriginLat = r.PickupLatitude,
@@ -714,26 +1038,37 @@ public class RidesController : Controller
                 DestLng = r.DropoffLongitude,
                 VehicleLabel = $"{r.SeaterTier}-Seater GrabCar",
                 SeaterTier = r.SeaterTier,
+                OccupiedSeats = taken.Count,
                 DistanceLabel = isHost
                     ? "YOUR HOSTED PARTY"
                     : (meters < 1000 ? $"{meters}M AWAY FROM YOU!" : $"{distKm:0.0}KM AWAY FROM YOU!"),
                 DistanceMeters = meters,
                 MatchScore = matchScore,
-                BadgeText = isHost ? "HOSTING" : (minsToDep <= 8 ? "URGENT" : "OPEN"),
-                IsUrgent = minsToDep <= 8 || isHost,
+                BadgeText = isHost ? "HOSTING" : (isUpcoming ? "UPCOMING" : "URGENT"),
+                IsUrgent = !isUpcoming || isHost,
                 SeatsAvailable = seatsLeft,
                 EstimatedFare = r.EstimatedTotalFare,
+                PeakHighFare = peakHigh,
                 SplitFare = splitFare,
+                SplitFareHigh = splitFareHigh,
                 CurrentSplitFare = currentSplitFare,
-                DepartureLabel = minsToDep <= 2 ? "Leaving now" : $"In {minsToDep} mins",
+                DepartureLabel = isUpcoming
+                    ? r.DepartureTime.ToLocalTime().ToString("MMM d • h:mm tt")
+                    : (minsToDep <= 2 ? "Leaving now" : $"In {minsToDep} mins"),
+                BookingUrgency = isUpcoming ? "Upcoming" : "Urgent",
+                RequiresHostApproval = r.RequiresHostApproval,
+                InRadius = inRadius,
+                IsCompatible = isCompatible,
+                IncompatibilityReason = incompatReason,
                 PartyCode = r.PartyCode,
                 TakenSeats = taken,
+                Members = members,
                 Preference = r.GenderFilter ?? (r.StudentsOnly ? "Students only" : "Anyone"),
                 Notes = string.IsNullOrWhiteSpace(r.Notes) ? "Meet at pinned pickup spot." : r.Notes,
                 Joined = isJoined,
                 IsHost = isHost
             };
-        }).AsEnumerable();
+        }).Where(x => x != null).Select(x => x!).AsEnumerable();
 
         if (!string.IsNullOrWhiteSpace(q))
         {
@@ -749,6 +1084,134 @@ public class RidesController : Controller
             .ThenByDescending(p => p.MatchScore)
             .ThenBy(p => p.DistanceMeters)
             .ToList();
+    }
+
+    private async Task CompleteMatchAndGenerateChatAsync(RideSession session)
+    {
+        session.Status = "Matched";
+        var loaded = await _db.RideSessions
+            .Include(r => r.HostUser)
+            .Include(r => r.Participants).ThenInclude(p => p.PassengerUser)
+            .FirstOrDefaultAsync(r => r.Id == session.Id);
+
+        var hostName = loaded?.HostUser?.FullName ?? "Host";
+        var memberNames = new List<string> { hostName };
+        if (loaded != null)
+        {
+            memberNames.AddRange(loaded.Participants
+                .Where(p => p.Status == "Accepted")
+                .Select(p => p.PassengerUser?.FullName ?? "Wayfriend"));
+        }
+
+        var count = memberNames.Count;
+        var summary = $"Wayfriends completed! ({count}/{session.SeaterTier}) — {string.Join(", ", memberNames.Distinct())} are now in this group chat.";
+
+        _db.ChatMessages.Add(new ChatMessage
+        {
+            RideSessionId = session.Id,
+            SenderUserId = session.HostUserId,
+            IsSystem = true,
+            Content = summary
+        });
+        await _db.SaveChangesAsync();
+
+        await _hub.Clients.Group($"ride-{session.Id}").SendAsync("MatchCompleted", new
+        {
+            rideSessionId = session.Id,
+            occupiedSeats = count,
+            seaterTier = session.SeaterTier,
+            chatUrl = $"/Messages/Chat?id=ride-{session.Id}"
+        });
+    }
+
+    private static (bool Compatible, string? Reason) CheckCompatibility(ApplicationUser user, RideSession session)
+    {
+        var pref = (session.GenderFilter ?? "Anyone").Trim();
+        if (string.Equals(pref, "Only Women", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(user.Gender, "Female", StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, "Only Women party");
+        }
+        if (string.Equals(pref, "Same sex as you", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(session.HostUser?.Gender) &&
+            !string.Equals(user.Gender, session.HostUser.Gender, StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, "Same-sex preference");
+        }
+        if (string.Equals(pref, "Same age as you", StringComparison.OrdinalIgnoreCase) &&
+            session.HostUser?.Age > 0 && user.Age > 0 &&
+            Math.Abs(session.HostUser.Age.Value - user.Age.Value) > 4)
+        {
+            return (false, "Age range preference");
+        }
+        return (true, null);
+    }
+
+    private static string GetInitials(string? fullName)
+    {
+        if (string.IsNullOrWhiteSpace(fullName)) return "WF";
+        var initials = string.Join("", fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => w[0])).ToUpperInvariant();
+        return string.IsNullOrWhiteSpace(initials) ? "WF" : initials;
+    }
+
+    [HttpGet]
+    public IActionResult NotificationsPage() => View("Notifications");
+
+    [HttpGet]
+    public async Task<IActionResult> Notifications()
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Unauthorized();
+
+        var items = new List<object>();
+
+        var pendingOnMine = await _db.MatchParticipants
+            .Include(p => p.PassengerUser)
+            .Include(p => p.RideSession)
+            .Where(p => p.RideSession != null && p.RideSession.HostUserId == user.Id &&
+                        p.RideSession.Status == "Open" && p.Status == "Pending")
+            .OrderByDescending(p => p.JoinedAt)
+            .Take(10)
+            .ToListAsync();
+
+        foreach (var p in pendingOnMine)
+        {
+            items.Add(new
+            {
+                type = "approval",
+                title = $"{p.PassengerUser?.FullName ?? "Wayfriend"} wants to join",
+                subtitle = $"Seat {p.ChosenSeat} • {p.RideSession?.DestinationHub}",
+                url = $"/Rides/MyParty?id={p.RideSessionId}",
+                time = p.JoinedAt.ToLocalTime().ToString("h:mm tt")
+            });
+        }
+
+        var myJoined = await _db.MatchParticipants
+            .Include(p => p.RideSession).ThenInclude(r => r!.HostUser)
+            .Where(p => p.PassengerUserId == user.Id && p.JoinedAt >= DateTime.UtcNow.AddHours(-12))
+            .OrderByDescending(p => p.JoinedAt)
+            .Take(6)
+            .ToListAsync();
+
+        foreach (var j in myJoined)
+        {
+            if (j.RideSession == null) continue;
+            var msg = j.RideSession.Status == "Cancelled"
+                ? "The host has cancelled the party."
+                : (j.RideSession.Status == "Matched"
+                    ? "Wayfriends completed! Group chat is ready."
+                    : (j.Status == "Accepted" ? "Host approved your join request!" : "Waiting for host approval..."));
+            items.Add(new
+            {
+                type = j.RideSession.Status == "Cancelled" ? "cancelled" : "status",
+                title = $"{j.RideSession.HostUser?.FullName ?? "Party"} • {j.RideSession.DestinationHub}",
+                subtitle = msg,
+                url = j.RideSession.Status == "Matched" ? $"/Messages/Chat?id=ride-{j.RideSessionId}" : $"/Rides/MyParty?id={j.RideSessionId}",
+                time = j.JoinedAt.ToLocalTime().ToString("h:mm tt")
+            });
+        }
+
+        return Json(new { count = items.Count, items });
     }
 
     public sealed class RouteUpdateRequest

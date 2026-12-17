@@ -11,6 +11,7 @@ public sealed record GrabFareEstimate(
     decimal EstimatedTotal,
     decimal PeakHighTotal,
     decimal SplitFare,
+    decimal SplitFareHigh,
     decimal SoloSavings,
     int SplitSeats,
     double RecommendedRadiusKm);
@@ -66,27 +67,32 @@ public static class FareCalculator
         int seaterTier,
         int? splitWays = null)
     {
-        var tier = seaterTier == 6 ? 6 : 4;
+        var isPremium = seaterTier == 8;
+        var tier = isPremium ? 4 : (seaterTier == 6 ? 6 : 4);
         var cleanKm = Math.Max(0.2, Math.Round(roadDistanceKm, 2));
         var mins = durationMinutes.HasValue && durationMinutes.Value > 0
             ? Math.Max(4, (int)Math.Round(durationMinutes.Value))
             : EstimateDurationMinutes(cleanKm);
 
-        // Calibrated to real Metro Manila GrabCar upfront pricing (~₱280 for ~6.2 km)
-        decimal baseFare = tier == 6 ? 85m : 70m;
-        decimal perKm = tier == 6 ? 26m : 22m;
-        decimal perMin = tier == 6 ? 3.0m : 2.5m;
-        decimal bookingFee = 20m; // Platform + booking fee
-        decimal minimumFare = tier == 6 ? 135m : 110m;
+        // 2026 Philippines GrabCar Reference Rates (calculators.ph):
+        // GrabCar (4-seater): ₱65 base, ₱15/km, ₱2/min
+        // GrabCar (6-seater): ₱75 base, ₱18/km, ₱2/min
+        // GrabCar Premium:    ₱165 base, ₱22/km, ₱2.50/min
+        decimal baseFare = isPremium ? 165m : (tier == 6 ? 75m : 65m);
+        decimal perKm = isPremium ? 22m : (tier == 6 ? 18m : 15m);
+        decimal perMin = isPremium ? 2.5m : 2.0m;
+        decimal bookingFee = 0m;
+        decimal minimumFare = isPremium ? 185m : (tier == 6 ? 95m : 80m);
 
         var distanceFee = Math.Round((decimal)cleanKm * perKm, 0);
         var timeFee = Math.Round(mins * perMin, 0);
         var rawTotal = baseFare + distanceFee + timeFee + bookingFee;
         var total = Math.Max(minimumFare, Math.Round(rawTotal, 0));
-        var peakHigh = Math.Round(total * 1.18m, 0);
+        var peakHigh = Math.Round(total * 1.25m, 0);
 
         var splitCount = Math.Clamp(splitWays ?? tier, 1, tier);
         var splitFare = Math.Ceiling(total / splitCount);
+        var splitFareHigh = Math.Ceiling(peakHigh / splitCount);
         var savings = Math.Max(0m, total - splitFare);
         var recommendedRadius = CalculateDefaultRadiusKm(cleanKm);
 
@@ -101,6 +107,7 @@ public static class FareCalculator
             EstimatedTotal: total,
             PeakHighTotal: peakHigh,
             SplitFare: splitFare,
+            SplitFareHigh: splitFareHigh,
             SoloSavings: savings,
             SplitSeats: splitCount,
             RecommendedRadiusKm: recommendedRadius);

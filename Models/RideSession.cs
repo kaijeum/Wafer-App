@@ -67,6 +67,9 @@ public class RideSession
     [StringLength(250)]
     public string? Notes { get; set; }
 
+    [StringLength(20)]
+    public string BookingUrgency { get; set; } = "Urgent";
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public ICollection<MatchParticipant> Participants { get; set; } = new List<MatchParticipant>();

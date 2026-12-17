@@ -46,6 +46,7 @@ builder.Services.AddHttpClient();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<WaferAppState>();
 builder.Services.AddSingleton<OtpService>();
+builder.Services.AddSingleton<EmailService>();
 
 var keysDir = new DirectoryInfo(Path.Combine(Path.GetTempPath(), "WayferDataProtectionKeys"));
 keysDir.Create();
@@ -55,6 +56,8 @@ builder.Services.AddDataProtection()
 builder.Services.ConfigureApplicationCookie(o =>
 {
     o.LoginPath = "/Account/Login";
+    o.ExpireTimeSpan = TimeSpan.FromMinutes(15);
+    o.SlidingExpiration = true;
 });
 
 var app = builder.Build();
@@ -70,7 +73,11 @@ if (useSqlite)
         db.Database.EnsureCreated();
         _ = db.WalletTransactions.Count();
         _ = db.UserMoments.Count();
+        _ = db.ChatKickVotes.Count();
         _ = db.Users.Select(u => u.WalletBalance).FirstOrDefault();
+        _ = db.RideSessions.Select(r => r.BookingUrgency).FirstOrDefault();
+        _ = db.ChatMessages.Select(m => m.IsUnsent).FirstOrDefault();
+        _ = db.UserMoments.Select(m => m.ImageUrl).FirstOrDefault();
     }
     catch
     {
@@ -194,6 +201,14 @@ app.UseHttpsRedirection();
 app.UseStaticFiles();
 
 app.UseRouting();
+
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0";
+    ctx.Response.Headers["Pragma"] = "no-cache";
+    ctx.Response.Headers["Expires"] = "0";
+    await next();
+});
 
 app.UseAuthentication();
 app.UseAuthorization();

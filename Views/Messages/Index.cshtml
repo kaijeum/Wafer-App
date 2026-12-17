@@ -6,6 +6,7 @@
 
 <div class="wafer-animate-in">
     <header class="text-center mb-3 pt-1">
+        <div class="wafer-brand-tag mb-1">WAYFER</div>
         <h1 class="wafer-page-title mb-0">Messages</h1>
         <p class="wafer-page-subtitle mb-0">Communicate with your Wayfriends!</p>
     </header>
@@ -31,13 +32,17 @@
                 <a asp-controller="Messages" asp-action="Chat" asp-route-id="@thread.Id"
                    data-spam="@(thread.IsSpam ? "true" : "false")"
                    class="wafer-thread-row wafer-tap @(thread.IsHighlighted ? "is-highlighted" : "") @(hiddenByTab ? "d-none" : "")">
-                    <div class="wafer-avatar-pill" style="background: @thread.AvatarBg; color: #FFF8EC;">
-                        @thread.AvatarInitials
-                    </div>
+                    <partial name="_Avatar" model="new Wafer.Services.AvatarModel(thread.AvatarUrl, thread.Title, 44, thread.Id)" />
                     <div class="min-w-0 flex-grow-1">
-                        <div class="d-flex justify-content-between align-items-center">
+                        <div class="d-flex justify-content-between align-items-center gap-2">
                             <span class="fw-bold small text-truncate">@thread.Title</span>
-                            <span class="text-muted" style="font-size: 0.68rem;">@(lastMsg?.TimeLabel ?? "")</span>
+                            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                @if (thread.PartyStatus is "Cancelled" or "Completed" or "Expired")
+                                {
+                                    <span class="wafer-status-badge upcoming" style="font-size:0.56rem;padding:0.15rem 0.45rem;">@thread.PartyStatus</span>
+                                }
+                                <span class="text-muted" style="font-size: 0.68rem;">@(lastMsg?.TimeLabel ?? "")</span>
+                            </div>
                         </div>
                         <div class="text-muted text-truncate" style="font-size: 0.72rem; line-height: 1.35;">
                             @preview

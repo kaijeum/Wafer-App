@@ -17,6 +17,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<SafetyReport> SafetyReports => Set<SafetyReport>();
     public DbSet<WalletTransaction> WalletTransactions => Set<WalletTransaction>();
     public DbSet<UserMoment> UserMoments => Set<UserMoment>();
+    public DbSet<ChatKickVote> ChatKickVotes => Set<ChatKickVote>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

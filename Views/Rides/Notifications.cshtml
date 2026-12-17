@@ -1,0 +1,63 @@
+@{
+    ViewData["Title"] = "Notifications";
+}
+
+<div class="wafer-animate-in pb-3">
+    <header class="d-flex align-items-center justify-content-between gap-2 mb-3">
+        <div>
+            <div class="wafer-brand-tag mb-1">WAYFER</div>
+            <h1 class="wafer-page-title mb-0">Notifications</h1>
+            <p class="wafer-page-subtitle mb-0">Join approvals, party updates, and ride alerts.</p>
+        </div>
+        <button type="button" onclick="loadWaferNotifications()"
+                class="btn btn-sm rounded-circle p-0 wafer-tap"
+                title="Refresh notifications"
+                style="width:34px;height:34px;background:var(--glass-bg-strong);border:1px solid var(--glass-border);display:inline-flex;align-items:center;justify-content:center;">
+            <i class="bi bi-arrow-clockwise"></i>
+        </button>
+    </header>
+
+    <div id="notificationsPageList" class="d-flex flex-column gap-2">
+        <div class="wafer-glass rounded-4 p-4 text-center small text-muted">
+            Loading notifications...
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        async function renderNotifPage() {
+            const host = document.getElementById('notificationsPageList');
+            if (!host) return;
+            try {
+                const res = await fetch('/Rides/Notifications');
+                if (!res.ok) return;
+                const data = await res.json();
+                if (!data.items || !data.items.length) {
+                    host.innerHTML = `
+                        <div class="wafer-glass rounded-4 p-4 text-center">
+                            <img src="/images/icons/wafer.svg" alt="All caught up" style="width:44px;height:44px;opacity:0.75;" class="mb-2" />
+                            <div class="fw-bold small mb-1">You're all caught up</div>
+                            <p class="text-muted mb-0" style="font-size:0.74rem;">Approvals, match updates, and party alerts will appear here.</p>
+                        </div>`;
+                    return;
+                }
+                host.innerHTML = data.items.map(n => `
+                    <a href="${n.url}" class="wf-elevated-card p-3 d-flex align-items-center justify-content-between gap-3 text-decoration-none wafer-tap" style="color:inherit;">
+                        <div class="d-flex align-items-center gap-3 min-w-0">
+                            <span class="wafer-avatar-pill flex-shrink-0" style="width:40px;height:40px;background:${n.type === 'cancelled' ? 'rgba(217,38,28,0.14)' : 'var(--wafer-peach)'};color:${n.type === 'cancelled' ? '#D9261C' : 'var(--wafer-dark)'};">
+                                <i class="bi ${n.type === 'approval' ? 'bi-person-plus-fill' : (n.type === 'cancelled' ? 'bi-x-circle-fill' : 'bi-bell-fill')}"></i>
+                            </span>
+                            <div class="min-w-0">
+                                <div class="fw-bold small text-truncate">${n.title}</div>
+                                <div class="text-muted text-truncate" style="font-size:0.74rem;">${n.subtitle}</div>
+                            </div>
+                        </div>
+                        <span class="text-muted flex-shrink-0" style="font-size:0.68rem;">${n.time}</span>
+                    </a>
+                `).join('');
+            } catch (_) { }
+        }
+        document.addEventListener('DOMContentLoaded', renderNotifPage);
+    </script>
+}
