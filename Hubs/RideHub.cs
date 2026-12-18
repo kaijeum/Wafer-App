@@ -93,6 +93,20 @@ public class RideHub : Hub
         });
     }
 
+    public async Task SendTyping(string threadId, bool isTyping)
+    {
+        var grp = ResolveThreadGroup(threadId);
+        if (string.IsNullOrEmpty(grp)) return;
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == UserId);
+        var firstName = (user?.FullName ?? "Wayfriend").Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Wayfriend";
+        await Clients.OthersInGroup(grp).SendAsync("UserTyping", new
+        {
+            userId = UserId,
+            name = firstName,
+            isTyping
+        });
+    }
+
     public async Task JoinRideGroup(int rideSessionId)
     {
         await EnsureMember(rideSessionId);

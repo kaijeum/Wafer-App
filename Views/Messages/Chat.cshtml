@@ -138,10 +138,10 @@
                                 <div class="text-truncate">@msg.ReplyToPreview</div>
                             </div>
                         }
-                        <div class="wafer-chat-bubble mine text-start @(msg.IsUnsent ? "fst-italic opacity-75" : "") @(msg.AttachmentType == "image" && string.IsNullOrWhiteSpace(msg.Content) ? "p-1 bg-transparent shadow-none" : "")" id="bubble-@msg.Id">
+                        <div class="wafer-chat-bubble mine text-start @(msg.IsUnsent ? "fst-italic opacity-75" : "") @(msg.AttachmentType == "image" && string.IsNullOrWhiteSpace(msg.Content) ? "wf-media-only" : "")" id="bubble-@msg.Id">
                             @if (!msg.IsUnsent && msg.AttachmentType == "image" && !string.IsNullOrEmpty(msg.AttachmentUrl))
                             {
-                                <img src="@msg.AttachmentUrl" alt="Image" class="img-fluid rounded-4 wf-chat-img-thumb"
+                                <img src="@msg.AttachmentUrl" alt="Image" loading="lazy" decoding="async" class="wf-chat-img-thumb"
                                      onclick="openMediaLightbox('@msg.AttachmentUrl', '@(msg.AttachmentName?.Replace("'", "\\'") ?? "Photo")')" />
                             }
                             else if (!msg.IsUnsent && msg.AttachmentType == "audio" && !string.IsNullOrEmpty(msg.AttachmentUrl))
@@ -218,10 +218,10 @@
                                 <div class="text-truncate">@msg.ReplyToPreview</div>
                             </div>
                         }
-                        <div class="wafer-chat-bubble theirs @(msg.IsUnsent ? "fst-italic opacity-75" : "") @(msg.AttachmentType == "image" && string.IsNullOrWhiteSpace(msg.Content) ? "p-1 bg-transparent shadow-none" : "")" id="bubble-@msg.Id">
+                        <div class="wafer-chat-bubble theirs @(msg.IsUnsent ? "fst-italic opacity-75" : "") @(msg.AttachmentType == "image" && string.IsNullOrWhiteSpace(msg.Content) ? "wf-media-only" : "")" id="bubble-@msg.Id">
                             @if (!msg.IsUnsent && msg.AttachmentType == "image" && !string.IsNullOrEmpty(msg.AttachmentUrl))
                             {
-                                <img src="@msg.AttachmentUrl" alt="Image" class="img-fluid rounded-4 wf-chat-img-thumb"
+                                <img src="@msg.AttachmentUrl" alt="Image" loading="lazy" decoding="async" class="wf-chat-img-thumb"
                                      onclick="openMediaLightbox('@msg.AttachmentUrl', '@(msg.AttachmentName?.Replace("'", "\\'") ?? "Photo")')" />
                             }
                             else if (!msg.IsUnsent && msg.AttachmentType == "audio" && !string.IsNullOrEmpty(msg.AttachmentUrl))
@@ -280,6 +280,12 @@
                 </div>
             }
         }
+    </div>
+
+    <!-- Live Typing Indicator -->
+    <div id="typingIndicatorRow" class="d-none align-items-center gap-2 px-2 py-1">
+        <div class="wf-typing-dots"><span></span><span></span><span></span></div>
+        <span id="typingIndicatorLabel" class="text-muted" style="font-size:0.68rem;">Typing...</span>
     </div>
 
     <!-- Reply Preview Bar (IG DM Style) -->
@@ -667,7 +673,7 @@
             if (!msg.attachmentUrl) return '';
             if (msg.attachmentType === 'image') {
                 const safeName = (msg.attachmentName || 'Photo').replace(/'/g, "\\'");
-                return `<img src="${msg.attachmentUrl}" alt="Image" class="img-fluid rounded-4 wf-chat-img-thumb" onclick="openMediaLightbox('${msg.attachmentUrl}', '${safeName}')" />`;
+                return `<img src="${msg.attachmentUrl}" alt="Image" loading="lazy" decoding="async" class="wf-chat-img-thumb" onclick="openMediaLightbox('${msg.attachmentUrl}', '${safeName}')" />`;
             }
             if (msg.attachmentType === 'audio') {
                 return `<audio controls src="${msg.attachmentUrl}" class="w-100" style="min-width:200px;height:36px;"></audio>`;
@@ -719,7 +725,7 @@
                     </div>
                     <div class="text-end position-relative" style="max-width:74%;">
                         ${replyHtml}
-                        <div class="wafer-chat-bubble mine text-start ${isImageOnly ? 'p-1 bg-transparent shadow-none' : ''}" id="bubble-${msgId}">${attachHtml}<div class="wf-msg-text"></div></div>
+                        <div class="wafer-chat-bubble mine text-start ${isImageOnly ? 'wf-media-only' : ''}" id="bubble-${msgId}">${attachHtml}<div class="wf-msg-text"></div></div>
                         <div class="dm-reactions d-flex justify-content-end gap-1 mt-1" id="reacts-${msgId}"></div>
                         <div class="d-none p-1 rounded-pill shadow-sm gap-1 mt-1" id="picker-${msgId}" style="background:var(--glass-bg-strong);display:inline-flex;">
                             ${['❤️','😂','😮','👍','🔥'].map(em => `<button type="button" class="btn btn-sm p-0 px-1 border-0" onclick="sendReaction(${msgId}, '${em}')">${em}</button>`).join('')}
@@ -732,7 +738,7 @@
                     <div class="position-relative" style="max-width:74%;">
                         ${isNewSenderGroup ? `<div class="text-muted mb-1 fw-semibold wf-sender-top-name" style="font-size: 0.66rem;"></div>` : ''}
                         ${replyHtml}
-                        <div class="wafer-chat-bubble theirs ${isImageOnly ? 'p-1 bg-transparent shadow-none' : ''}" id="bubble-${msgId}">${attachHtml}<div class="wf-msg-text"></div></div>
+                        <div class="wafer-chat-bubble theirs ${isImageOnly ? 'wf-media-only' : ''}" id="bubble-${msgId}">${attachHtml}<div class="wf-msg-text"></div></div>
                         <div class="dm-reactions d-flex gap-1 mt-1" id="reacts-${msgId}"></div>
                         <div class="d-none p-1 rounded-pill shadow-sm gap-1 mt-1" id="picker-${msgId}" style="background:var(--glass-bg-strong);display:inline-flex;">
                             ${['❤️','😂','😮','👍','🔥'].map(em => `<button type="button" class="btn btn-sm p-0 px-1 border-0" onclick="sendReaction(${msgId}, '${em}')">${em}</button>`).join('')}
@@ -813,6 +819,28 @@
         }
 
         async function sendPayload(formData) {
+            const textVal = (formData.get('content') || '').toString().trim();
+            const attachFile = formData.get('attachment');
+            const attachType = (formData.get('attachmentType') || '').toString();
+            const tempId = 'temp-' + Date.now();
+            const tempPreviewUrl = (attachFile && attachFile instanceof File && attachType === 'image')
+                ? URL.createObjectURL(attachFile)
+                : null;
+
+            if (textVal || tempPreviewUrl) {
+                appendChatBubble({
+                    id: tempId,
+                    senderUserId: currentUserId,
+                    senderName: 'You',
+                    initials: 'ME',
+                    content: textVal,
+                    attachmentUrl: tempPreviewUrl,
+                    attachmentType: tempPreviewUrl ? 'image' : null,
+                    attachmentName: tempPreviewUrl ? attachFile.name : null
+                }, true);
+            }
+            cancelReply();
+
             const res = await fetch(form.action, {
                 method: 'POST',
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
@@ -820,8 +848,20 @@
             });
             if (res.ok) {
                 const bubble = await res.json();
-                appendChatBubble(bubble, true);
-                cancelReply();
+                const tempRow = document.querySelector(`[data-msg-id="${tempId}"]`);
+                const tempSeen = document.getElementById(`seen-row-${tempId}`);
+                if (tempRow) {
+                    tempRow.dataset.msgId = bubble.id;
+                    const tb = document.getElementById(`bubble-${tempId}`);
+                    if (tb) tb.id = `bubble-${bubble.id}`;
+                    const tr = document.getElementById(`reacts-${tempId}`);
+                    if (tr) tr.id = `reacts-${bubble.id}`;
+                    const tp = document.getElementById(`picker-${tempId}`);
+                    if (tp) tp.id = `picker-${bubble.id}`;
+                    if (tempSeen) tempSeen.id = `seen-row-${bubble.id}`;
+                } else {
+                    appendChatBubble(bubble, true);
+                }
             }
         }
 
@@ -833,6 +873,34 @@
                 if (msg.id) markLatestMessageSeen(msg.id);
             });
             conn.on('ThreadSeenUpdated', (info) => updateSeenIndicator(info));
+            let typingHideTimer = null;
+            conn.on('UserTyping', (info) => {
+                if (!info || info.userId === currentUserId) return;
+                const row = document.getElementById('typingIndicatorRow');
+                const lbl = document.getElementById('typingIndicatorLabel');
+                if (!row) return;
+                if (info.isTyping) {
+                    if (lbl) lbl.textContent = `${info.name || 'Wayfriend'} is typing...`;
+                    row.classList.remove('d-none');
+                    row.classList.add('d-flex');
+                    clearTimeout(typingHideTimer);
+                    typingHideTimer = setTimeout(() => {
+                        row.classList.add('d-none');
+                        row.classList.remove('d-flex');
+                    }, 3500);
+                } else {
+                    row.classList.add('d-none');
+                    row.classList.remove('d-flex');
+                }
+            });
+
+            let typingThrottle = null;
+            document.getElementById('chatInput')?.addEventListener('input', () => {
+                if (!typingThrottle) {
+                    conn.invoke('SendTyping', threadId, true).catch(() => {});
+                    typingThrottle = setTimeout(() => { typingThrottle = null; }, 1800);
+                }
+            });
             conn.on('ZoomCallStarted', (info) => {
                 if (!info || !info.joinUrl) return;
                 const b = document.getElementById('zoomCallBanner');
@@ -1074,11 +1142,15 @@
                     const url = data.startUrl || data.joinUrl;
                     window.open(url, '_blank', 'noopener');
                     if (window.showWaferToast) window.showWaferToast(`Zoom ${callType === 'audio' ? 'Voice' : 'Video'} Call created!`);
+                } else if (typeof window.startWayferCall === 'function') {
+                    window.startWayferCall(callType || 'video');
+                    if (window.showWaferToast) window.showWaferToast('Starting live Wayfer call (add Zoom keys in appsettings.json to use Zoom)');
                 } else {
                     if (window.showWaferToast) window.showWaferToast(data.error || 'Zoom API is not configured yet in appsettings.json.');
                 }
             } catch (_) {
-                if (window.showWaferToast) window.showWaferToast('Unable to start Zoom call.');
+                if (typeof window.startWayferCall === 'function') window.startWayferCall(callType || 'video');
+                else if (window.showWaferToast) window.showWaferToast('Unable to start call.');
             }
         };
 

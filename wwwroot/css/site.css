@@ -724,7 +724,7 @@ html, body {
     position: absolute;
     inset: 0;
     z-index: 3;
-    background-color: var(--wafer-cream);
+    background-color: var(--wafer-caramel);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -733,13 +733,32 @@ html, body {
     animation: waferDotExpand 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards 1.15s;
 }
 
-.wf-splash-final-img {
-    width: min(270px, 72vw);
-    height: auto;
+.wf-splash-lockup {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     opacity: 0;
     transform: translateY(12px) scale(0.94);
     will-change: transform, opacity;
     animation: waferWordmarkIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards 1.45s;
+}
+
+.wf-splash-mascot-sit {
+    width: 96px;
+    height: auto;
+    margin-bottom: -14px;
+    position: relative;
+    z-index: 2;
+    filter: drop-shadow(0 8px 16px rgba(82, 25, 8, 0.22));
+}
+
+.wafer-splash-title {
+    font-size: clamp(2.1rem, 8vw, 3rem);
+    font-weight: 900;
+    letter-spacing: 2px;
+    color: #140D09;
+    line-height: 1;
 }
 
 @keyframes waferGridFade { to { opacity: 0; } }
@@ -1233,9 +1252,10 @@ html, body {
    ========================================================= */
 .wafer-segmented {
     display: flex;
-    background: #CD9D77;
+    background: rgba(130, 57, 25, 0.08);
+    border: 1px solid var(--glass-hairline);
     border-radius: 999px;
-    padding: 3px;
+    padding: 4px;
     position: relative;
 }
 
@@ -1243,18 +1263,23 @@ html, body {
     flex: 1;
     border: none;
     background: transparent;
-    color: #4D220D;
+    color: var(--wafer-muted);
     font-weight: 700;
     font-size: 0.84rem;
-    padding: 0.46rem 1rem;
+    padding: 0.45rem 1rem;
     border-radius: 999px;
     transition: all 0.25s var(--spring);
 }
 
 .wafer-seg-btn.active {
-    background: #5B230B;
-    color: #FFF8EC;
-    box-shadow: 0 4px 12px rgba(82, 25, 8, 0.25);
+    background: var(--glass-bg-strong);
+    color: var(--wafer-dark);
+    box-shadow: 0 3px 10px rgba(82, 25, 8, 0.12);
+}
+
+[data-theme="dark"] .wafer-seg-btn.active {
+    background: #3E271A;
+    color: #FAF0E4;
 }
 
 .wafer-thread-row {
@@ -1262,7 +1287,9 @@ html, body {
     align-items: center;
     gap: 0.85rem;
     padding: 0.85rem 0.95rem;
-    border-radius: 16px;
+    border-radius: 18px;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-hairline);
     text-decoration: none;
     color: var(--wafer-ink);
     max-width: 100%;
@@ -1272,17 +1299,22 @@ html, body {
 }
 
 .wafer-thread-row.is-highlighted {
-    background: rgba(202, 123, 66, 0.32);
+    background: var(--glass-bg-strong);
+    border-color: rgba(202, 123, 66, 0.28);
+    box-shadow: 0 4px 14px rgba(82, 25, 8, 0.05);
 }
 
 .wafer-thread-row:hover {
-    background: rgba(202, 123, 66, 0.16);
+    background: var(--glass-bg-strong);
+    transform: translateY(-1px);
+    box-shadow: 0 8px 20px rgba(82, 25, 8, 0.08);
 }
 
 .wafer-chat-shell {
     display: flex;
     flex-direction: column;
-    min-height: calc(100dvh - 8rem);
+    height: calc(100dvh - 7.2rem);
+    max-height: calc(100dvh - 7.2rem);
 }
 
 .wafer-chat-bubble {
@@ -3084,6 +3116,44 @@ h1, h2, h3, h4, h5, h6,
     margin: 1px 0;
 }
 
+.wafer-chat-bubble.wf-media-only {
+    background: transparent !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    overflow: hidden;
+}
+
+/* Typing Indicator Dots */
+.wf-typing-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0.45rem 0.75rem;
+    border-radius: 18px;
+    background: #EFE5D6;
+}
+
+[data-theme="dark"] .wf-typing-dots {
+    background: #2F1E15;
+}
+
+.wf-typing-dots span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--wafer-muted);
+    animation: wfTypingBounce 1.2s infinite ease-in-out;
+}
+
+.wf-typing-dots span:nth-child(2) { animation-delay: 0.15s; }
+.wf-typing-dots span:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes wfTypingBounce {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+    30% { transform: translateY(-4px); opacity: 1; }
+}
+
 #chatMessagesList {
     scroll-behavior: smooth;
 }
@@ -3441,11 +3511,17 @@ h1, h2, h3, h4, h5, h6,
 }
 
 .wf-chat-img-thumb {
-    max-height: 230px;
+    max-width: 240px;
+    width: 100%;
+    max-height: 240px;
+    border-radius: 18px;
     object-fit: cover;
     display: block;
+    border: none;
+    outline: none;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.10);
     cursor: zoom-in;
-    transition: transform 0.16s ease;
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .wf-chat-img-thumb:hover {

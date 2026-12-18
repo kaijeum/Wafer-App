@@ -34,6 +34,10 @@ public class ZoomCallService
         var accountId = _config["Zoom:AccountId"]?.Trim();
         var clientId = _config["Zoom:ClientId"]?.Trim();
         var clientSecret = _config["Zoom:ClientSecret"]?.Trim();
+        var oauthUrl = _config["Zoom:OAuthTokenUrl"]?.Trim();
+        var apiBase = _config["Zoom:ApiBaseUrl"]?.Trim();
+        if (string.IsNullOrWhiteSpace(oauthUrl)) oauthUrl = "https://zoom.us/oauth/token";
+        if (string.IsNullOrWhiteSpace(apiBase)) apiBase = "https://api.zoom.us/v2";
 
         if (string.IsNullOrWhiteSpace(accountId) ||
             string.IsNullOrWhiteSpace(clientId) ||
@@ -54,7 +58,7 @@ public class ZoomCallService
             var basicAuth = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{clientId}:{clientSecret}"));
             using var tokenReq = new HttpRequestMessage(
                 HttpMethod.Post,
-                $"https://zoom.us/oauth/token?grant_type=account_credentials&account_id={Uri.EscapeDataString(accountId)}");
+                $"{oauthUrl}?grant_type=account_credentials&account_id={Uri.EscapeDataString(accountId)}");
             tokenReq.Headers.Authorization = new AuthenticationHeaderValue("Basic", basicAuth);
 
             using var tokenRes = await _http.SendAsync(tokenReq);
@@ -87,7 +91,7 @@ public class ZoomCallService
                 }
             };
 
-            using var meetReq = new HttpRequestMessage(HttpMethod.Post, "https://api.zoom.us/v2/users/me/meetings");
+            using var meetReq = new HttpRequestMessage(HttpMethod.Post, $"{apiBase.TrimEnd('/')}/users/me/meetings");
             meetReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
             meetReq.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 
