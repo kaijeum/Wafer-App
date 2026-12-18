@@ -72,6 +72,11 @@ public class AccountController : Controller
         AvatarUrl = user.AvatarUrl
     };
 
+    private bool IsDevAutoLoginAllowed() =>
+        _env.IsDevelopment() ||
+        _config.GetValue<bool>("DevMode:EnableAutoLogin") ||
+        HttpContext.Request.Host.Host is "localhost" or "127.0.0.1";
+
     private async Task<ApplicationUser?> FindUserByIdentifierAsync(string identifier)
     {
         var clean = identifier.Trim();
@@ -138,6 +143,94 @@ public class AccountController : Controller
 
         ModelState.AddModelError(string.Empty, "Invalid username or password.");
         return View(model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AutoLogin(string? returnUrl = null, string? accountEmail = null)
+    {
+        if (!IsDevAutoLoginAllowed())
+            return NotFound();
+
+        var email = string.IsNullOrWhiteSpace(accountEmail) ? "prince@wayfer.local" : accountEmail.Trim();
+        var isAdminLogin = string.Equals(email, "admin@wayfer.local", StringComparison.OrdinalIgnoreCase);
+
+        var user = await _userManager.FindByEmailAsync(email);
+
+        if (user == null && isAdminLogin)
+        {
+            var roleManager = HttpContext.RequestServices.GetRequiredService<RoleManager<IdentityRole>>();
+            if (!await roleManager.RoleExistsAsync("Admin"))
+            {
+                await roleManager.CreateAsync(new IdentityRole("Admin"));
+            }
+
+            user = new ApplicationUser
+            {
+                UserName = "admin@wayfer.local",
+                Email = "admin@wayfer.local",
+                EmailConfirmed = true,
+                FullName = "Wayfer Admin",
+                PhoneNumber = "09170000000",
+                PhoneNumberConfirmed = true,
+                SchoolOrCompany = "Wayfer Admin",
+                CommuterType = "Admin",
+                Gender = "Other",
+                Age = 21,
+                Classification = "Admin",
+                IdNumber = "ADMIN-001",
+                VerificationStatus = "Verified",
+                TrustRating = 10.0,
+                ReviewCount = 0,
+                WalletBalance = 0m,
+                Handle = "@wayferadmin",
+                Bio = "",
+                Mbti = "INTJ",
+                Zodiac = "Aries",
+                Location = "Manila"
+            };
+
+            var createResult = await _userManager.CreateAsync(user, "Wayfer123");
+            if (!createResult.Succeeded)
+            {
+                var err = string.Join("; ", createResult.Errors.Select(e => e.Description));
+                TempData["ToastMessage"] = $"Could not create admin account: {err}";
+                return RedirectToAction(nameof(Login));
+            }
+
+            await _userManager.AddToRoleAsync(user, "Admin");
+        }
+        else if (user == null)
+        {
+            user = await _userManager.Users.FirstOrDefaultAsync();
+        }
+
+        if (user == null)
+        {
+            TempData["ToastMessage"] = $"Dev Mode: Account '{email}' not found in the active database.";
+            return RedirectToAction(nameof(Login));
+        }
+
+        if (isAdminLogin && !await _userManager.IsInRoleAsync(user, "Admin"))
+        {
+            var roleManager = HttpContext.RequestServices.GetRequiredService<RoleManager<IdentityRole>>();
+            if (!await roleManager.RoleExistsAsync("Admin"))
+            {
+                await roleManager.CreateAsync(new IdentityRole("Admin"));
+            }
+            await _userManager.AddToRoleAsync(user, "Admin");
+        }
+
+        await _signInManager.SignInAsync(user, isPersistent: false);
+        TempData["ToastMessage"] = $"Dev Mode: Signed in as {user.FullName}";
+
+        if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+            return Redirect(returnUrl);
+
+        if (await _userManager.IsInRoleAsync(user, "Admin"))
+            return RedirectToAction("Index", "Admin");
+
+        return RedirectToAction("Index", "Home");
     }
 
     [HttpPost]
