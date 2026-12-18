@@ -94,6 +94,40 @@
             .replace(/'/g, '&#39;');
     }
 
+    // ---------------------------------------------------------
+    // Wayf marker helpers (color-coded pin + mascot)
+    // ---------------------------------------------------------
+    const WAYF_MARKER_IMG = '/images/icons/wayf-marker.png';
+    const WAYF_PIN_COLORS = ['#E63946', '#60C5F1', '#F472B6', '#10B981', '#F59E0B', '#A855F7'];
+    const WAYF_MARKER_SIZE = [44, 77];      // width, height of the marker box in px
+    const WAYF_MARKER_ANCHOR = [22, 75];    // bottom-center of Wayf's feet
+    const WAYF_TRAIL_MAX_POINTS = 30;
+
+    // Deterministic color per member: same ID always maps to the same palette slot.
+    function wayfColorFor(memberKey) {
+        const key = String(memberKey == null ? '' : memberKey);
+        let h = 5381;
+        for (let i = 0; i < key.length; i++) {
+            h = ((h << 5) + h + key.charCodeAt(i)) | 0; // djb2
+        }
+        return WAYF_PIN_COLORS[Math.abs(h) % WAYF_PIN_COLORS.length];
+    }
+
+    function wayfPinSvg(color) {
+        return `<svg class="wf-pin-svg" viewBox="0 0 24 32" width="24" height="32" aria-hidden="true" focusable="false">` +
+            `<path d="M12 1C5.9 1 1 5.8 1 11.8 1 19.9 12 31 12 31s11-11.1 11-19.2C23 5.8 18.1 1 12 1z" fill="${color}" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/>` +
+            `<circle cx="12" cy="11.8" r="4.2" fill="#FFFFFF"/></svg>`;
+    }
+
+    function wayfMarkerHtml(color, extraClasses, metaText) {
+        return `
+            <div class="wafer-leaflet-wf wayf-marker ${extraClasses}" style="--wf-pin:${color}">
+                <div class="wf-pin">${wayfPinSvg(color)}</div>
+                <div class="wf-mascot"><img src="${WAYF_MARKER_IMG}" alt="" draggable="false" /></div>
+                <span class="wf-meta">${metaText}</span>
+            </div>`;
+    }
+
     function iconForCategory(cat) {
         switch (cat) {
             case 'school': return 'bi-mortarboard-fill';
@@ -451,6 +485,9 @@
 
             // Layer group for Wayfriends
             const wayfriendLayer = L.layerGroup().addTo(map);
+            // Breadcrumb trails (one dotted line per member, colored like their pin)
+            const trailLayer = L.layerGroup().addTo(map);
+            const wayfTrails = new Map(); // memberKey -> [[lat, lng], ...]
 
             // User GPS Wafer Icon + Apple-style accuracy halo
             const gpsAccuracy = L.circle([state.pickup.lat, state.pickup.lng], {
@@ -498,9 +535,22 @@
             }).addTo(map);
             destMarker.bindTooltip('Destination (Drag me!)', { direction: 'top', offset: [0, -34] });
 
+            function recordTrailPoint(memberKey, lat, lng) {
+                const pts = wayfTrails.get(memberKey) || [];
+                const last = pts[pts.length - 1];
+                // Only add a breadcrumb when the member actually moved (> ~3m)
+                if (!last || WaferGeo.haversineKm(last[0], last[1], lat, lng) > 0.003) {
+                    pts.push([lat, lng]);
+                    if (pts.length > WAYF_TRAIL_MAX_POINTS) pts.shift();
+                    wayfTrails.set(memberKey, pts);
+                }
+                return pts;
+            }
+
             function renderWayfriends(parties) {
                 state.parties = parties || state.parties;
                 wayfriendLayer.clearLayers();
+                trailLayer.clearLayers();
                 if (!state.showWayfriends) return;
 
                 state.parties.forEach(p => {
@@ -512,17 +562,32 @@
                     const inRadius = distKm <= state.radiusKm;
                     const distText = distKm < 1 ? `${Math.round(distKm * 1000)}m` : `${distKm.toFixed(1)}km`;
 
+                    const memberKey = p.hostId || p.id || p.hostName || p.hostInitials || 'wayfriend';
+                    const color = wayfColorFor(memberKey);
+
+                    const trailPts = recordTrailPoint(String(memberKey), lat, lng);
+                    if (trailPts.length >= 2) {
+                        L.polyline(trailPts, {
+                            color,
+                            weight: 3,
+                            opacity: inRadius ? 0.85 : 0.45,
+                            dashArray: '1 7',
+                            lineCap: 'round',
+                            interactive: false
+                        }).addTo(trailLayer);
+                    }
+
                     const marker = L.marker([lat, lng], {
                         zIndexOffset: inRadius ? 450 : 250,
                         icon: L.divIcon({
                             className: 'wafer-leaflet-wf-wrap',
-                            html: `
-                                <div class="wafer-leaflet-wf ${inRadius ? 'in-radius' : 'out-radius'} ${p.joined ? 'is-joined' : ''}">
-                                    <span class="wf-avatar">${escHtml(p.hostInitials || 'WF')}</span>
-                                    <span class="wf-meta">${escHtml(distText)} &bull; ₱${Math.round(p.splitFare || 50)}</span>
-                                </div>`,
-                            iconSize: [96, 30],
-                            iconAnchor: [48, 15]
+                            html: wayfMarkerHtml(
+                                color,
+                                `${inRadius ? 'in-radius' : 'out-radius'} ${p.joined ? 'is-joined' : ''}`,
+                                `${escHtml(distText)} &bull; ₱${Math.round(p.splitFare || 50)}`
+                            ),
+                            iconSize: WAYF_MARKER_SIZE,
+                            iconAnchor: WAYF_MARKER_ANCHOR
                         })
                     });
 
