@@ -17,6 +17,9 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<SafetyReport> SafetyReports => Set<SafetyReport>();
     public DbSet<WalletTransaction> WalletTransactions => Set<WalletTransaction>();
     public DbSet<UserMoment> UserMoments => Set<UserMoment>();
+    public DbSet<MomentComment> MomentComments => Set<MomentComment>();
+    public DbSet<DirectMessage> DirectMessages => Set<DirectMessage>();
+    public DbSet<ChatKickVote> ChatKickVotes => Set<ChatKickVote>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -50,6 +53,24 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             .HasOne(s => s.ReportedUser)
             .WithMany()
             .HasForeignKey(s => s.ReportedUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<DirectMessage>()
+            .HasOne(d => d.SenderUser)
+            .WithMany()
+            .HasForeignKey(d => d.SenderUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<DirectMessage>()
+            .HasOne(d => d.RecipientUser)
+            .WithMany()
+            .HasForeignKey(d => d.RecipientUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<MomentComment>()
+            .HasOne(c => c.User)
+            .WithMany()
+            .HasForeignKey(c => c.UserId)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.Entity<WalletTransaction>()

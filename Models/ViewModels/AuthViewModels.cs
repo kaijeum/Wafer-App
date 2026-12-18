@@ -12,7 +12,6 @@ namespace Wafer.Models.ViewModels
         [Required]
         public string Gender { get; set; } = string.Empty;
 
-        [Required]
         [Range(13, 120)]
         public int? Age { get; set; }
 

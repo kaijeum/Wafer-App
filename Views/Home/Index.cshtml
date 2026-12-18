@@ -84,16 +84,12 @@ else
         <!-- Welcome Banner Card -->
         <section class="wafer-welcome-card position-relative overflow-hidden mb-4 wafer-animate-in wafer-delay-2">
             <div class="position-relative" style="z-index: 2; max-width: 78%;">
-                <div class="d-inline-flex align-items-center gap-1 px-2 py-1 rounded-pill mb-2"
-                     style="background: rgba(255,255,255,0.16); color: #FFDBAF; font-size: 0.66rem; font-weight: 700;">
-                    <i class="bi bi-lightning-charge-fill"></i> LIVE GRAB FARE SPLITS
-                </div>
                 <h2 class="h3 fw-bold mb-1 text-white">Welcome!</h2>
                 <p class="small mb-3" style="color: rgba(255, 255, 255, 0.86);">
-                    Pin your route on Leaflet Maps, find Wafriends &amp; split fares fairly.
+                    Pin your route, find Wayfriends along your path &amp; split fares fairly.
                 </p>
                 <a asp-controller="Rides" asp-action="Discover" class="btn wafer-book-pill wafer-tap">
-                    Book a ride <i class="bi bi-arrow-right ms-1"></i>
+                    Discover parties <i class="bi bi-arrow-right ms-1"></i>
                 </a>
             </div>
 
@@ -152,7 +148,7 @@ else
                     </button>
                 </div>
 
-                <div class="col-12">
+                <div class="col-6">
                     <button type="button"
                             class="wafer-shortcut-card wafer-tap w-100 text-start"
                             onclick="openShortcutModal('Saved', '@Html.Raw((Model?.SavedPlaceAddress ?? "").Replace("'", "\\'"))')">
@@ -163,6 +159,42 @@ else
                             <span class="d-block fw-bold small text-dark text-truncate">Saved Place</span>
                             <span class="d-block text-muted text-truncate" style="font-size: 0.72rem;">
                                 @(string.IsNullOrWhiteSpace(Model?.SavedPlaceAddress) ? "Add address" : Model.SavedPlaceAddress)
+                            </span>
+                        </span>
+                        <i class="bi bi-chevron-right text-muted small"></i>
+                    </button>
+                </div>
+
+                <div class="col-6">
+                    <button type="button"
+                            class="wafer-shortcut-card wafer-tap w-100 text-start"
+                            data-bs-toggle="modal"
+                            data-bs-target="#homeEmergencyModal">
+                        <span class="wafer-shortcut-icon" style="background:rgba(217,38,28,0.14);color:#D9261C;">
+                            <i class="bi bi-exclamation-triangle-fill"></i>
+                        </span>
+                        <span class="flex-grow-1 min-w-0">
+                            <span class="d-block fw-bold small text-danger text-truncate">Emergency</span>
+                            <span class="d-block text-muted text-truncate" style="font-size: 0.72rem;">
+                                One-tap SOS
+                            </span>
+                        </span>
+                        <i class="bi bi-chevron-right text-muted small"></i>
+                    </button>
+                </div>
+
+                <div class="col-12">
+                    <button type="button"
+                            class="wafer-shortcut-card wafer-tap w-100 text-start"
+                            data-bs-toggle="modal"
+                            data-bs-target="#homeReportWayfriendModal">
+                        <span class="wafer-shortcut-icon" style="background:rgba(130,57,25,0.12);color:var(--wafer-brown);">
+                            <i class="bi bi-flag-fill"></i>
+                        </span>
+                        <span class="flex-grow-1 min-w-0">
+                            <span class="d-block fw-bold small text-dark text-truncate">Report a Wayfriend</span>
+                            <span class="d-block text-muted text-truncate" style="font-size: 0.72rem;">
+                                Submit a safety or conduct report
                             </span>
                         </span>
                         <i class="bi bi-chevron-right text-muted small"></i>
@@ -192,6 +224,73 @@ else
                 </button>
             </div>
         </section>
+    </div>
+
+    <!-- One-Tap Emergency SOS Modal -->
+    <div class="modal fade" id="homeEmergencyModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold text-danger"><i class="bi bi-shield-exclamation me-2"></i>Emergency SOS</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body d-flex flex-column gap-2 pt-2 pb-4">
+                    <p class="small text-muted mb-2">Tap below to immediately dial emergency services or alert your campus safety desk.</p>
+                    <a href="tel:911" class="btn btn-danger rounded-pill py-2 fw-bold w-100 wafer-tap"
+                       onclick="if(window.showWaferToast) showWaferToast('Dialing 911 Emergency...');">
+                        <i class="bi bi-telephone-fill me-2"></i>Call 911 Now
+                    </a>
+                    <button type="button" class="btn btn-wafer-dark rounded-pill py-2 fw-bold w-100 wafer-tap"
+                            data-bs-dismiss="modal"
+                            onclick="if(window.showWaferToast) showWaferToast('Live location shared with Wayfer Safety Desk.');">
+                        <i class="bi bi-broadcast me-2"></i>Share Live Location with Safety Desk
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Report a Wayfriend Shortcut Modal -->
+    <div class="modal fade" id="homeReportWayfriendModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+                <form asp-controller="Account" asp-action="ReportWayfriend" method="post">
+                    <div class="modal-header border-0 pb-0">
+                        <h5 class="modal-title fw-bold">Report a Wayfriend</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body d-flex flex-column gap-3">
+                        <div>
+                            <label class="wafer-field-label">Select Wayfriend</label>
+                            <select name="id" class="form-select wafer-sand-input" required>
+                                <option value="">Choose a commuter...</option>
+                                @if (ViewBag.OtherWayfriends != null)
+                                {
+                                    foreach (var wf in ViewBag.OtherWayfriends)
+                                    {
+                                        <option value="@wf.Id">@wf.FullName</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+                        <div>
+                            <label class="wafer-field-label">Reason</label>
+                            <select name="reason" class="form-select wafer-sand-input">
+                                <option value="No-show at pickup">No-show at pickup</option>
+                                <option value="Inappropriate behavior">Inappropriate behavior</option>
+                                <option value="Fare dispute">Fare dispute</option>
+                                <option value="Safety concern">Safety concern</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="wafer-field-label">Details (optional)</label>
+                            <textarea name="description" rows="2" class="form-control wafer-sand-input" placeholder="Describe what happened..."></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-danger rounded-pill py-2 fw-bold w-100 wafer-tap">Submit Report</button>
+                    </div>
+                </form>
+            </div>
+        </div>
     </div>
 
     <!-- Pickup Location Quick-Selector Modal (With Live Location API Autocomplete) -->

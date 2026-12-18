@@ -366,7 +366,8 @@ public class LocationsController : ControllerBase
 
         var fare4 = FareCalculator.CalculateGrabFare(roadKm.Value, durationMins, 4);
         var fare6 = FareCalculator.CalculateGrabFare(roadKm.Value, durationMins, 6);
-        var activeFare = seaterTier == 6 ? fare6 : fare4;
+        var farePremium = FareCalculator.CalculateGrabFare(roadKm.Value, durationMins, 8);
+        var activeFare = seaterTier == 8 ? farePremium : (seaterTier == 6 ? fare6 : fare4);
 
         return Ok(new
         {
@@ -376,7 +377,8 @@ public class LocationsController : ControllerBase
             recommendedRadiusKm = activeFare.RecommendedRadiusKm,
             coordinates,
             fare4,
-            fare6
+            fare6,
+            farePremium
         });
     }
 

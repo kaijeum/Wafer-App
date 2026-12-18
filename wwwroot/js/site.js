@@ -53,4 +53,12 @@
         input.type = isHidden ? 'text' : 'password';
         btn.textContent = isHidden ? 'Hide' : 'Show';
     };
+
+    // Prevent Bootstrap modals from getting trapped behind .modal-backdrop
+    // when placed inside animated/transformed/backdrop-filtered containers.
+    document.addEventListener('show.bs.modal', function (e) {
+        if (e.target && e.target.parentNode !== document.body) {
+            document.body.appendChild(e.target);
+        }
+    });
 })();

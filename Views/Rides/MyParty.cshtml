@@ -29,6 +29,7 @@
     </div>
 
     <header class="mb-3">
+        <div class="wafer-brand-tag mb-1">WAYFER</div>
         <h1 class="wafer-page-title mb-0">Your next shared ride</h1>
         <p class="wafer-page-subtitle mb-0">Live route tracker, editable pins &amp; Grab fare split.</p>
     </header>
@@ -58,7 +59,7 @@
              style="border-color: var(--glass-hairline) !important;">
             <span class="text-muted">Seat <strong>@Model.ChosenSeat</strong> &bull; @Model.SeaterTier-Seater &bull; Code <strong>@Model.Passcode</strong></span>
             <span class="fw-bold" id="mpFareBadge" style="color: var(--wafer-accent);">
-                Est. ₱@((fare?.SplitFare ?? Model.SplitFare).ToString("0"))/pax (Grab ₱@((fare?.EstimatedTotal ?? Model.EstimatedFare).ToString("0")))
+                Est. ₱@((fare?.SplitFare ?? Model.SplitFare).ToString("0"))–₱@((fare?.SplitFareHigh ?? Model.SplitFareHigh).ToString("0"))/pax (Total ₱@((fare?.EstimatedTotal ?? Model.EstimatedFare).ToString("0"))–₱@((fare?.PeakHighTotal ?? Model.PeakHighFare).ToString("0")))
             </span>
         </div>
     </div>
@@ -88,15 +89,9 @@
 
         <div class="wafer-map-hud-bottom">
             <div class="d-flex flex-wrap gap-1">
-                <button type="button" class="wafer-tracker-chip active" data-tracker="wayfriends">
-                    <i class="bi bi-people-fill me-1"></i>Wafriends
-                </button>
-                <button type="button" class="wafer-tracker-chip active" data-tracker="car">
-                    <i class="bi bi-car-front-fill me-1"></i>GrabCar
-                </button>
-                <button type="button" class="wafer-tracker-chip active" data-tracker="transit">
-                    <i class="bi bi-train-front-fill me-1"></i>Hubs
-                </button>
+                <span class="wafer-tracker-chip active">
+                    <i class="bi bi-people-fill me-1"></i>Wayfriends
+                </span>
             </div>
             <div class="d-flex gap-1">
                 <button type="button" id="mpZoomInBtn" class="wafer-hud-btn"><i class="bi bi-plus-lg"></i></button>
@@ -107,66 +102,277 @@
         </div>
     </div>
 
-    <!-- Finding your wafriends! Requests Section -->
-    <div class="d-flex align-items-center justify-content-between gap-2 mb-3 wafer-animate-in wafer-delay-3">
-        <div>
-            <h2 class="h6 fw-bold mb-0">Finding your wafriends!</h2>
-            <p class="text-muted mb-0" style="font-size: 0.74rem;">Review requests for your party</p>
-        </div>
-        <button type="button"
-                class="btn btn-sm rounded-pill px-3 fw-semibold wafer-tap"
-                style="background: var(--wafer-peach); color: var(--wafer-dark); font-size: 0.74rem;"
-                data-bs-toggle="modal"
-                data-bs-target="#partySettingsModal">
-            Change party settings
-        </button>
-    </div>
+    <!-- WAYFRIENDS COMPLETED! GUI (Shown when 4/4 or 6/6 match is complete) -->
+    @if (Model.HasActiveParty)
+    {
+        <div id="wayfriendsCompletedCard"
+             class="wafer-featured-brown-card rounded-4 p-4 mb-3 text-center shadow-lg wafer-animate-in @(Model.IsMatchCompleted ? "" : "d-none")">
+            <div class="mb-2">
+                <img src="~/images/icons/match-created.png" alt="Match created" class="wf-wayfriend-celebrate-anim" style="width:94px;height:auto;" />
+            </div>
+            <div class="wafer-status-badge urgent mb-2" id="completedRatioBadge">
+                @Model.OccupiedSeats/@Model.SeaterTier MATCHED
+            </div>
+            <h2 class="h4 fw-bold text-white mb-1">Wayfriends completed!</h2>
+            <p class="small mb-3" style="color: rgba(255,248,236,0.85);">
+                All seats are filled! Your group chat with the host and members is ready.
+            </p>
 
-    <div class="d-flex flex-column gap-2 wafer-animate-in wafer-delay-4">
-        @foreach (var req in Model.Requests)
-        {
-            <div class="wafer-glass rounded-4 p-2 px-3 d-flex align-items-center justify-content-between gap-2">
-                <div class="d-flex align-items-center gap-2 min-w-0">
-                    <div class="wafer-avatar-pill" style="width: 40px; height: 40px; font-size: 0.82rem;">@req.Initials</div>
-                    <div class="min-w-0">
-                        <div class="fw-bold small text-truncate">@req.Name</div>
-                        <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="@req.UserId"
-                           class="text-muted text-decoration-none" style="font-size: 0.72rem;">
-                            View Profile &bull; @req.Mbti
-                        </a>
-                    </div>
-                </div>
-
-                @if (req.Status == "Pending")
+            <!-- Overlapping Confirmed Member Avatars -->
+            <div class="d-flex justify-content-center align-items-center mb-3">
+                @for (int i = 0; i < Model.ConfirmedMembers.Count; i++)
                 {
-                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                        <form asp-controller="Rides" asp-action="HandleRequest" method="post">
-                            <input type="hidden" name="requestId" value="@req.Id" />
-                            <input type="hidden" name="decision" value="Accept" />
-                            <button type="submit" class="btn btn-wafer-dark btn-sm rounded-pill px-3 wafer-tap" style="font-size: 0.72rem;">
-                                Accept
-                            </button>
-                        </form>
-                        <form asp-controller="Rides" asp-action="HandleRequest" method="post">
-                            <input type="hidden" name="requestId" value="@req.Id" />
-                            <input type="hidden" name="decision" value="Reject" />
-                            <button type="submit" class="btn btn-sm rounded-pill px-3 wafer-tap"
-                                    style="background: var(--wafer-cream); color: var(--wafer-dark); font-size: 0.72rem; font-weight: 600;">
-                                Reject
-                            </button>
-                        </form>
-                    </div>
-                }
-                else
-                {
-                    <span class="wafer-status-badge @(req.Status == "Accepted" ? "urgent" : "upcoming")">
-                        @req.Status
+                    var m = Model.ConfirmedMembers[i];
+                    <span style="@(i > 0 ? "margin-left:-10px;" : "")">
+                        <partial name="_Avatar" model="new Wafer.Services.AvatarModel(m.AvatarUrl, m.FullName, 40, m.UserId, Ring: true)" />
                     </span>
                 }
             </div>
-        }
-    </div>
+
+            <a id="proceedToChatBtn"
+               asp-controller="Messages"
+               asp-action="Chat"
+               asp-route-id="ride-@Model.Id"
+               class="btn rounded-pill px-4 py-2 fw-bold w-100 wafer-tap"
+               style="background:#FFF8EC;color:var(--wafer-dark);font-size:0.9rem;">
+                Proceed to chat <i class="bi bi-chat-dots-fill ms-1"></i>
+            </a>
+        </div>
+    }
+
+    @if (!Model.HasActiveParty)
+    {
+        <div class="wf-elevated-card p-4 text-center mb-3 wafer-animate-in wafer-delay-3">
+            <img src="~/images/icons/car.jpg" alt="Wayfer Ride" class="wf-float-icon mb-3 rounded-4" style="width:76px;height:76px;object-fit:cover;" />
+            <div class="fw-bold mb-1">No active party yet</div>
+            <p class="text-muted small mb-3">Join a nearby party or host your own room to start matching.</p>
+            <div class="d-flex gap-2 justify-content-center">
+                <a asp-controller="Rides" asp-action="Discover" class="btn btn-wafer-dark rounded-pill px-4 btn-sm wafer-tap">Discover Parties</a>
+                <a asp-controller="Rides" asp-action="Create" class="btn rounded-pill px-4 btn-sm wafer-tap" style="background:var(--wafer-peach);color:var(--wafer-dark);font-weight:600;">+ Host Party</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Finding your wafriends! / Searching for wafriends... Collapsible Card -->
+        var pendingRequests = Model.Requests.Where(r => r.Status == "Pending").ToList();
+        <div class="wafer-glass rounded-4 p-3 mb-3 wafer-animate-in wafer-delay-3">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                <div>
+                    <h2 class="h6 fw-bold mb-0">
+                        @(pendingRequests.Count > 0 ? "Finding your wafriends!" : (Model.IsMatchCompleted ? "Your Wayfriends Party" : "Searching for wafriends..."))
+                    </h2>
+                    <p class="text-muted mb-0" style="font-size: 0.74rem;">
+                        @Model.OccupiedSeats/@Model.SeaterTier seats filled &bull; @(pendingRequests.Count > 0 ? "Review requests for your party" : "Live party status")
+                    </p>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" onclick="location.reload()"
+                            class="btn btn-sm btn-light rounded-circle"
+                            title="Refresh party"
+                            style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;">
+                        <i class="bi bi-arrow-clockwise small"></i>
+                    </button>
+                    <span class="badge rounded-pill px-2 py-1" style="background:var(--wafer-peach);color:var(--wafer-dark);font-size:0.72rem;">
+                        @Model.OccupiedSeats/@Model.SeaterTier
+                    </span>
+                    <button type="button"
+                            class="btn btn-sm btn-light rounded-circle"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#partyRequestsBody"
+                            aria-expanded="true"
+                            style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;">
+                        <i class="bi bi-chevron-up small"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="collapse show" id="partyRequestsBody">
+                @{
+                    var createdUtc = DateTime.SpecifyKind(Model.CreatedAtUtc, DateTimeKind.Utc);
+                    var searchElapsedMins = (DateTime.UtcNow - createdUtc).TotalMinutes;
+                    var timedOutNoMatch = !Model.IsMatchCompleted && pendingRequests.Count == 0 && Model.OccupiedSeats <= 1 && searchElapsedMins >= 10.0;
+                }
+                @if (!Model.IsMatchCompleted && pendingRequests.Count == 0)
+                {
+                    <div id="searchingStateBox" class="p-3 rounded-4 text-center mb-2 @(timedOutNoMatch ? "d-none" : "")" style="background: rgba(255,229,196,0.35);">
+                        <div class="d-flex justify-content-end mb-1">
+                            @if (Model.IsHost)
+                            {
+                                <form asp-controller="Rides" asp-action="CloseParty" method="post">
+                                    <input type="hidden" name="id" value="@Model.Id" />
+                                    <input type="hidden" name="status" value="Cancelled" />
+                                    <button type="submit" class="btn btn-wafer-dark btn-sm rounded-pill px-3" style="font-size:0.7rem;">Delete Party</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <form asp-controller="Rides" asp-action="LeaveParty" method="post">
+                                    <input type="hidden" name="id" value="@Model.Id" />
+                                    <button type="submit" class="btn btn-wafer-dark btn-sm rounded-pill px-3" style="font-size:0.7rem;">Leave</button>
+                                </form>
+                            }
+                        </div>
+                        <div class="my-2">
+                            <img src="~/images/icons/searching-wayfriends.png" alt="Searching for wayfriends" class="wf-wayfriend-search-anim" style="width:88px;height:auto;" />
+                        </div>
+                        <div class="progress mx-auto mb-3" style="height:5px;max-width:160px;background:rgba(82,25,8,0.12);">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated" style="width: @(Math.Min(100, Model.OccupiedSeats * 100 / Math.Max(1, Model.SeaterTier)))%; background:var(--wafer-brown);"></div>
+                        </div>
+                        <a asp-controller="Messages" asp-action="Chat" asp-route-id="ride-@Model.Id"
+                           class="btn btn-wafer-dark btn-sm rounded-pill px-4 py-1 fw-bold wafer-tap" style="font-size:0.74rem;">
+                            <i class="bi bi-chat-dots-fill me-1"></i>Enter Chat
+                        </a>
+                    </div>
+
+                    <div id="noWayfriendsFoundBox" class="p-3 rounded-4 text-center mb-2 @(timedOutNoMatch ? "" : "d-none")" style="background: rgba(255,229,196,0.45);">
+                        <div class="my-2">
+                            <img src="~/images/icons/no-wayfriends.png" alt="No wayfriends found" class="wf-wayfriend-sad-anim" style="width:88px;height:auto;" />
+                        </div>
+                        <div class="fw-bold small mb-1" style="color:var(--wafer-dark);">No wayfriends found</div>
+                        <p class="text-muted mb-2" style="font-size:0.72rem;">We've been searching for over 10 minutes. Try adjusting your settings or deleting this party.</p>
+                        @if (Model.IsHost)
+                        {
+                            <div class="d-flex justify-content-center gap-2">
+                                <button type="button" class="btn btn-sm rounded-pill px-3 fw-semibold"
+                                        style="background:var(--wafer-peach);color:var(--wafer-dark);font-size:0.72rem;"
+                                        data-bs-toggle="modal" data-bs-target="#partySettingsModal">
+                                    Change settings
+                                </button>
+                                <form asp-controller="Rides" asp-action="CloseParty" method="post" class="m-0">
+                                    <input type="hidden" name="id" value="@Model.Id" />
+                                    <input type="hidden" name="status" value="Cancelled" />
+                                    <button type="submit" class="btn btn-danger btn-sm rounded-pill px-3 fw-semibold" style="font-size:0.72rem;">Delete Party</button>
+                                </form>
+                            </div>
+                        }
+                    </div>
+                }
+
+                <!-- Confirmed Party Members -->
+                <div class="d-flex flex-column gap-2 mb-2">
+                    @foreach (var member in Model.ConfirmedMembers)
+                    {
+                        <div class="p-2 px-3 rounded-4 d-flex align-items-center justify-content-between gap-2" style="background: rgba(255,255,255,0.65);">
+                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                <partial name="_Avatar" model="new Wafer.Services.AvatarModel(member.AvatarUrl, member.FullName, 38, member.UserId)" />
+                                <div class="min-w-0">
+                                    <div class="fw-bold small text-truncate">@member.FullName @(member.IsHost ? "(Host)" : "")</div>
+                                    <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="@member.UserId"
+                                       class="text-muted text-decoration-none" style="font-size: 0.7rem;">
+                                        View Profile &bull; @member.Mbti
+                                    </a>
+                                </div>
+                            </div>
+                            <span class="wafer-status-badge urgent">Seat @member.Seat</span>
+                        </div>
+                    }
+                </div>
+
+                <!-- Pending Requests -->
+                <div class="d-flex flex-column gap-2">
+                    @foreach (var req in pendingRequests)
+                    {
+                        <div class="p-2 px-3 rounded-4 d-flex align-items-center justify-content-between gap-2" style="background: rgba(255,255,255,0.85);">
+                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                <partial name="_Avatar" model="new Wafer.Services.AvatarModel(req.AvatarUrl, req.Name, 40, req.UserId)" />
+                                <div class="min-w-0">
+                                    <div class="fw-bold small text-truncate">@req.Name</div>
+                                    <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="@req.UserId"
+                                       class="text-muted text-decoration-none" style="font-size: 0.72rem;">
+                                        View Profile &bull; @req.Mbti
+                                    </a>
+                                </div>
+                            </div>
+                            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                <form asp-controller="Rides" asp-action="HandleRequest" method="post">
+                                    <input type="hidden" name="requestId" value="@req.Id" />
+                                    <input type="hidden" name="decision" value="Accept" />
+                                    <button type="submit" class="btn btn-wafer-dark btn-sm rounded-pill px-3 wafer-tap" style="font-size: 0.72rem;">
+                                        Accept
+                                    </button>
+                                </form>
+                                <form asp-controller="Rides" asp-action="HandleRequest" method="post">
+                                    <input type="hidden" name="requestId" value="@req.Id" />
+                                    <input type="hidden" name="decision" value="Reject" />
+                                    <button type="submit" class="btn btn-sm rounded-pill px-3 wafer-tap"
+                                            style="background: var(--wafer-cream); color: var(--wafer-dark); font-size: 0.72rem; font-weight: 600;">
+                                        Reject
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                @if (Model.IsHost)
+                {
+                    <div class="d-flex justify-content-between align-items-center gap-2 mt-2 pt-2 border-top" style="border-color:var(--glass-hairline) !important;">
+                        <form asp-controller="Rides" asp-action="CloseParty" method="post" class="m-0">
+                            <input type="hidden" name="id" value="@Model.Id" />
+                            <input type="hidden" name="status" value="Cancelled" />
+                            <button type="submit" class="btn btn-sm rounded-pill px-3 fw-semibold wafer-tap"
+                                    style="background:rgba(217,38,28,0.12);color:#D9261C;font-size:0.74rem;">
+                                <i class="bi bi-trash3 me-1"></i>Delete Party
+                            </button>
+                        </form>
+                        <button type="button"
+                                class="btn btn-sm rounded-pill px-3 fw-semibold wafer-tap"
+                                style="background: var(--wafer-peach); color: var(--wafer-dark); font-size: 0.74rem;"
+                                data-bs-toggle="modal"
+                                data-bs-target="#partySettingsModal">
+                            Change party settings
+                        </button>
+                    </div>
+                }
+            </div>
+        </div>
+    }
 </div>
+
+<!-- Match Succeeded Celebration Popup Modal (Auto-proceeds to Group Chat) -->
+@if (Model.HasActiveParty)
+{
+    <div class="modal fade" id="matchSucceededModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 bg-transparent shadow-none">
+                <div class="wf-match-success-card p-4 text-center">
+                    <img src="~/images/icons/match-success.svg" alt="Match Succeeded" class="wf-float-icon mb-2" style="width:84px;height:84px;" />
+                    <div class="wafer-status-badge urgent mb-2" id="modalMatchRatio">
+                        @Model.OccupiedSeats/@Model.SeaterTier WAYFRIENDS MATCHED
+                    </div>
+                    <h2 class="h4 fw-bold text-white mb-1">Match Succeeded!</h2>
+                    <p class="small mb-3" style="color: rgba(255,248,236,0.88);">
+                        Wayfriends completed! Auto-proceeding to your group chat...
+                    </p>
+
+                    <div class="d-flex justify-content-center align-items-center mb-3">
+                        @for (int i = 0; i < Model.ConfirmedMembers.Count; i++)
+                        {
+                            var m = Model.ConfirmedMembers[i];
+                            <span style="@(i > 0 ? "margin-left:-10px;" : "")">
+                                <partial name="_Avatar" model="new Wafer.Services.AvatarModel(m.AvatarUrl, m.FullName, 42, m.UserId, Ring: true)" />
+                            </span>
+                        }
+                    </div>
+
+                    <div class="wf-countdown-track mb-3">
+                        <div class="wf-countdown-fill" id="matchCountdownFill"></div>
+                    </div>
+
+                    <a id="modalProceedChatBtn"
+                       asp-controller="Messages"
+                       asp-action="Chat"
+                       asp-route-id="ride-@Model.Id"
+                       class="btn rounded-pill px-4 py-2 fw-bold w-100 wafer-tap"
+                       style="background:#FFF8EC;color:var(--wafer-dark);font-size:0.92rem;">
+                        Proceed to chat now <i class="bi bi-arrow-right ms-1"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+}
 
 <!-- Party Settings Modal -->
 <div class="modal fade" id="partySettingsModal" tabindex="-1" aria-hidden="true">
@@ -188,10 +394,16 @@
                     <div>
                         <label class="wafer-field-label">Co-passenger Preference</label>
                         <select name="preference" class="form-select wafer-sand-input">
-                            <option value="Anyone">Anyone</option>
-                            <option value="Only Women">Only Women</option>
-                            <option value="Same age as you">Same age as you</option>
-                            <option value="Same sex as you" selected>Same sex as you</option>
+                            <option value="Anyone" selected>Anyone</option>
+                            <option value="Same age as you">Same / nearest age bracket (e.g. 18-22)</option>
+                            <option value="Same sex as you">Same sex as you</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">Join Confirmation</label>
+                        <select name="requiresHostApproval" class="form-select wafer-sand-input">
+                            <option value="false" selected="@(!Model.RequiresHostApproval)">Auto-Confirm (Instant join)</option>
+                            <option value="true" selected="@(Model.RequiresHostApproval)">Manual Approval (Accept / Reject)</option>
                         </select>
                     </div>
                     <div>
@@ -206,6 +418,74 @@
 </div>
 
 @section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+    <script>
+        (function () {
+            const hasActiveParty = @(Model.HasActiveParty ? "true" : "false");
+            const activeRideId = @Model.Id;
+            const matchJustCompleted = @(TempData["MatchJustCompleted"] as string == "true" ? "true" : "false");
+            let autoRedirectTimer = null;
+
+            function showMatchSucceededAndRedirect(chatUrl, occupied, tier) {
+                const card = document.getElementById('wayfriendsCompletedCard');
+                if (card) {
+                    card.classList.remove('d-none');
+                    const ratio = document.getElementById('completedRatioBadge');
+                    if (ratio && occupied && tier) ratio.textContent = `${occupied}/${tier} MATCHED`;
+                    const btn = document.getElementById('proceedToChatBtn');
+                    if (btn && chatUrl) btn.href = chatUrl;
+                }
+
+                const modalEl = document.getElementById('matchSucceededModal');
+                const targetUrl = chatUrl || `/Messages/Chat?id=ride-${activeRideId}`;
+                if (modalEl) {
+                    const mRatio = document.getElementById('modalMatchRatio');
+                    if (mRatio && occupied && tier) mRatio.textContent = `${occupied}/${tier} WAYFRIENDS MATCHED`;
+                    const mBtn = document.getElementById('modalProceedChatBtn');
+                    if (mBtn) mBtn.href = targetUrl;
+                    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                }
+
+                clearTimeout(autoRedirectTimer);
+                autoRedirectTimer = setTimeout(() => {
+                    window.location.href = targetUrl;
+                }, 3200);
+            }
+
+            if (hasActiveParty && matchJustCompleted) {
+                showMatchSucceededAndRedirect(`/Messages/Chat?id=ride-${activeRideId}`, @Model.OccupiedSeats, @Model.SeaterTier);
+            }
+
+            if (hasActiveParty && activeRideId > 0 && window.signalR) {
+                const conn = new signalR.HubConnectionBuilder().withUrl('/rideHub').withAutomaticReconnect().build();
+                conn.on('MatchCompleted', (payload) => {
+                    if (payload && payload.rideSessionId === activeRideId) {
+                        showMatchSucceededAndRedirect(payload.chatUrl, payload.occupiedSeats, payload.seaterTier);
+                    }
+                });
+                conn.on('PartyListUpdated', () => {
+                    setTimeout(() => location.reload(), 450);
+                });
+                conn.on('PartyCancelled', (payload) => {
+                    if (window.showWaferToast) window.showWaferToast(payload?.message || 'The host has cancelled the party.');
+                    setTimeout(() => { window.location.href = '/Rides/Discover'; }, 1800);
+                });
+                conn.start().then(() => conn.invoke('JoinRideGroup', activeRideId)).catch(() => {});
+            }
+
+            // 10-minute search timeout prompt ("No wayfriends found")
+            const createdMs = Date.parse('@DateTime.SpecifyKind(Model.CreatedAtUtc, DateTimeKind.Utc).ToString("O")');
+            const occupied = @Model.OccupiedSeats;
+            const pendingCount = @(Model.Requests.Count(r => r.Status == "Pending"));
+            if (hasActiveParty && !Number.isNaN(createdMs) && occupied <= 1 && pendingCount === 0) {
+                const remainMs = Math.max(0, (10 * 60 * 1000) - (Date.now() - createdMs));
+                setTimeout(() => {
+                    document.getElementById('searchingStateBox')?.classList.add('d-none');
+                    document.getElementById('noWayfriendsFoundBox')?.classList.remove('d-none');
+                }, remainMs);
+            }
+        })();
+    </script>
     <script>
         (function () {
             const originInput = document.getElementById('mpOriginInput');

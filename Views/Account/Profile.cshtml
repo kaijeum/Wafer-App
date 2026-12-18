@@ -1,37 +1,76 @@
 @model Wafer.Services.UserProfileData
 @{
     ViewData["Title"] = "My Profile";
+    var initials = Wafer.Services.AvatarHelper.Initials(Model.FullName);
 }
 
 <div class="wafer-animate-in pb-3">
     <header class="mb-3">
         <div class="wafer-brand-tag mb-1" style="color: var(--wafer-brown);">WAYFER</div>
         <h1 class="wafer-page-title mb-0">My Profile</h1>
-        <p class="wafer-page-subtitle mb-0">Your details, preferences, and peace of mind.</p>
+        <p class="wafer-page-subtitle mb-0">Your identity, photo, and safety preferences.</p>
     </header>
 
-    <!-- Profile Identity Card (Figma Screen 6 Right) -->
-    <section class="wafer-glass rounded-4 p-3 mb-3 d-flex align-items-center gap-3 wafer-animate-in wafer-delay-1">
-        <div class="wafer-avatar-pill" style="width: 64px; height: 64px; font-size: 1.25rem; background: linear-gradient(135deg, #CA7B42, #521908); color: #FFF8EC;">
-            @(string.Join("", Model.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => w[0])))
+    <!-- Premium Profile Hero Card -->
+    <section class="wf-profile-hero mb-3 wafer-animate-in wafer-delay-1">
+        <div class="d-flex align-items-center gap-3 position-relative" style="z-index:2;">
+            <div class="position-relative flex-shrink-0" style="cursor:pointer;" data-bs-toggle="modal" data-bs-target="#editProfileModal" title="Change profile photo">
+                <partial name="_Avatar" model="new Wafer.Services.AvatarModel(Model.AvatarUrl, Model.FullName, 74, Model.Id, Ring: true)" />
+                <span class="wf-avatar-edit-btn">
+                    <i class="bi bi-camera-fill"></i>
+                </span>
+            </div>
+            <div class="min-w-0 flex-grow-1">
+                <div class="d-flex align-items-center gap-2">
+                    <h2 class="h5 fw-bold text-white mb-0 text-truncate">@Model.FullName</h2>
+                    @if (Model.VerificationStatus == "Verified")
+                    {
+                        <img src="~/images/icons/shield.svg" alt="Verified" title="Verified Wayfriend" style="width:18px;height:18px;" />
+                    }
+                </div>
+                <div class="small" style="color: rgba(255,248,236,0.78);">@Model.Handle</div>
+                @if (!string.IsNullOrWhiteSpace(Model.Bio))
+                {
+                    <div class="small mt-1 text-truncate" style="color: rgba(255,248,236,0.88); font-size:0.78rem;">@Model.Bio</div>
+                }
+                <div class="d-flex flex-wrap gap-1 mt-2">
+                    @if (!string.IsNullOrWhiteSpace(Model.Mbti))
+                    {
+                        <span class="badge rounded-pill" style="background:rgba(255,255,255,0.16);color:#FFF8EC;font-size:0.68rem;">@Model.Mbti</span>
+                    }
+                    else
+                    {
+                        <span class="badge rounded-pill" style="background:rgba(255,255,255,0.10);color:rgba(255,248,236,0.72);font-size:0.68rem;">MBTI not set</span>
+                    }
+                    <span class="badge rounded-pill" style="background:rgba(255,255,255,0.16);color:#FFF8EC;font-size:0.68rem;">@Model.Zodiac</span>
+                    <span class="badge rounded-pill" style="background:rgba(255,229,196,0.25);color:#FFE5C4;font-size:0.68rem;">
+                        @if (Model.ReviewCount > 0 && Model.TrustRating > 0)
+                        {
+                            <i class="bi bi-star-fill me-1"></i>@Model.TrustRating.ToString("0.0")
+                        }
+                        else
+                        {
+                            <i class="bi bi-star me-1"></i>@:Not rated
+                        }
+                    </span>
+                </div>
+            </div>
         </div>
-        <div class="min-w-0 flex-grow-1">
-            <div class="fw-bold fs-6 text-truncate">@Model.FullName</div>
-            <div class="text-muted small">@Model.Handle</div>
-            <div class="small mt-1" style="font-size: 0.76rem; color: var(--wafer-muted);">@Model.Bio</div>
+
+        <div class="d-flex gap-2 mt-3 pt-3 border-top position-relative" style="border-color:rgba(255,255,255,0.16) !important; z-index:2;">
             <button type="button"
-                    class="btn btn-link p-0 mt-1 text-decoration-none fw-bold small"
-                    style="color: var(--wafer-brown);"
+                    class="btn btn-sm rounded-pill px-3 py-1 fw-bold flex-grow-1 wafer-tap"
+                    style="background:#FFF8EC;color:var(--wafer-dark);font-size:0.78rem;"
                     data-bs-toggle="modal"
                     data-bs-target="#editProfileModal">
-                <i class="bi bi-pencil me-1"></i>Edit profile
+                <i class="bi bi-pencil-square me-1"></i>Edit Profile &amp; Photo
             </button>
+            <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="me"
+               class="btn btn-sm rounded-pill px-3 py-1 fw-bold flex-grow-1 wafer-tap"
+               style="background:rgba(255,255,255,0.18);color:#FFF8EC;border:1px solid rgba(255,255,255,0.22);font-size:0.78rem;">
+                <i class="bi bi-images me-1"></i>My Moments
+            </a>
         </div>
-        <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="me"
-           class="btn btn-sm rounded-pill px-2 py-1 flex-shrink-0"
-           style="background: var(--wafer-peach); color: var(--wafer-dark); font-size: 0.68rem; font-weight: 700;">
-            My Moments
-        </a>
     </section>
 
     <!-- Account Details -->
@@ -56,19 +95,35 @@
 
     <!-- Security and Privacy -->
     <div class="small fw-bold mb-2 px-1" style="color: var(--wafer-brown);">Security and Privacy</div>
+    @{
+        var verLabel = Model.VerificationStatus == "Verified"
+            ? "Verified"
+            : Model.VerificationStatus == "Rejected"
+                ? "Rejected"
+                : !Model.HasSubmittedId
+                    ? "ID Required"
+                    : "Pending Verification";
+    }
     <div class="wafer-ios-group mb-3 wafer-animate-in wafer-delay-3">
         <a asp-controller="Account" asp-action="FaceVerification" asp-route-mode="verify" class="wafer-ios-row">
             <span><i class="bi bi-person-bounding-box me-2"></i>Face verification</span>
             <span class="d-flex align-items-center gap-2">
-                <span class="wafer-status-badge urgent">@Model.VerificationStatus</span>
+                <span class="wafer-status-badge urgent">@verLabel</span>
                 <i class="bi bi-chevron-right text-muted small"></i>
             </span>
         </a>
+        <button type="button" class="wafer-ios-row" data-bs-toggle="modal" data-bs-target="#validIdModal">
+            <span><i class="bi bi-person-vcard me-2"></i>Valid ID verification</span>
+            <span class="d-flex align-items-center gap-2">
+                <span class="wafer-status-badge @(Model.VerificationStatus == "Verified" ? "open" : "urgent")">@verLabel</span>
+                <i class="bi bi-chevron-right text-muted small"></i>
+            </span>
+        </button>
         <button type="button" class="wafer-ios-row" onclick="showWaferToast('2FA & Biometric sign-in active')">
             <span><i class="bi bi-lock me-2"></i>Password and sign-in</span>
             <i class="bi bi-chevron-right text-muted small"></i>
         </button>
-        <button type="button" class="wafer-ios-row" onclick="showWaferToast('Campus-only ride visibility enabled')">
+        <button type="button" class="wafer-ios-row" onclick="showWaferToast('Verified commuter visibility enabled')">
             <span><i class="bi bi-shield-check me-2"></i>Privacy controls</span>
             <i class="bi bi-chevron-right text-muted small"></i>
         </button>
@@ -103,16 +158,51 @@
     </form>
 </div>
 
-<!-- Edit Profile Modal -->
+<!-- Edit Profile & Photo Modal -->
 <div class="modal fade" id="editProfileModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content rounded-4 border-0 wafer-glass-strong">
-            <form asp-controller="Account" asp-action="UpdateProfile" method="post">
+            <form asp-controller="Account" asp-action="UpdateProfile" method="post" enctype="multipart/form-data">
                 <div class="modal-header border-0 pb-0">
                     <h5 class="modal-title fw-bold">Edit Profile</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body d-flex flex-column gap-3">
+                    <!-- Avatar Photo Picker -->
+                    <div class="text-center">
+                        <div class="d-inline-block position-relative mb-2">
+                            <span class="wf-avatar wf-avatar-ring" id="editAvatarPreviewWrap"
+                                  style="width:86px;height:86px;font-size:28px;background:@Wafer.Services.AvatarHelper.GradientFor(Model.Id);">
+                                @if (!string.IsNullOrWhiteSpace(Model.AvatarUrl))
+                                {
+                                    <img id="editAvatarPreviewImg" src="@Model.AvatarUrl" alt="@Model.FullName" />
+                                }
+                                <span class="wf-avatar-initials">@initials</span>
+                            </span>
+                        </div>
+                        <div class="d-flex justify-content-center gap-2 flex-wrap">
+                            <label for="profileAvatarFile" class="btn btn-wafer-dark btn-sm rounded-pill px-3 wafer-tap" style="font-size:0.75rem;">
+                                <i class="bi bi-upload me-1"></i>Upload Photo
+                            </label>
+                            <label for="profileSelfieFile" class="btn btn-sm rounded-pill px-3 wafer-tap"
+                                   style="background:var(--wafer-peach);color:var(--wafer-dark);font-size:0.75rem;font-weight:700;">
+                                <i class="bi bi-camera-fill me-1"></i>Take Selfie
+                            </label>
+                            <input type="file" id="profileAvatarFile" name="avatarFile" accept="image/*" hidden onchange="previewProfileAvatar(this)" />
+                            <input type="file" id="profileSelfieFile" accept="image/*" capture="user" hidden onchange="syncSelfieToAvatar(this)" />
+                            @if (!string.IsNullOrWhiteSpace(Model.AvatarUrl))
+                            {
+                                <button type="button" id="removeAvatarToggleBtn" class="btn btn-sm rounded-pill px-3"
+                                        style="background:rgba(217,56,72,0.12);color:#D93848;font-size:0.75rem;font-weight:700;"
+                                        onclick="markRemoveAvatar()">
+                                    Use Initials
+                                </button>
+                            }
+                        </div>
+                        <input type="hidden" name="removeAvatar" id="removeAvatarInput" value="false" />
+                        <div class="text-muted mt-1" style="font-size:0.68rem;">Visible to all Wayfriends. Defaults to your initials if empty.</div>
+                    </div>
+
                     <div>
                         <label class="wafer-field-label">Full Name</label>
                         <input type="text" name="fullName" value="@Model.FullName" class="form-control wafer-sand-input" required />
@@ -123,7 +213,46 @@
                     </div>
                     <div>
                         <label class="wafer-field-label">Bio</label>
-                        <input type="text" name="bio" value="@Model.Bio" class="form-control wafer-sand-input" />
+                        <input type="text" name="bio" value="@Model.Bio" class="form-control wafer-sand-input" placeholder="Tell Wayfriends about your commute vibe..." />
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="wafer-field-label">MBTI</label>
+                            <select name="mbti" class="form-select wafer-sand-input">
+                                <option value="">Not set</option>
+                                @foreach (var t in new[] { "INTJ", "INTP", "ENTJ", "ENTP", "INFJ", "INFP", "ENFJ", "ENFP", "ISTJ", "ISFJ", "ESTJ", "ESFJ", "ISTP", "ISFP", "ESTP", "ESFP" })
+                                {
+                                    if (string.Equals(Model.Mbti, t, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        <option value="@t" selected>@t</option>
+                                    }
+                                    else
+                                    {
+                                        <option value="@t">@t</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="wafer-field-label">Zodiac</label>
+                            <input type="text" name="zodiac" value="@Model.Zodiac" class="form-control wafer-sand-input" />
+                        </div>
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">Matching Preference</label>
+                        <select name="genderPreference" class="form-select wafer-sand-input">
+                            @foreach (var p in new[] { "Anyone", "Same sex as you", "Same age as you" })
+                            {
+                                if (string.Equals(Model.GenderPreference, p, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <option value="@p" selected>@p</option>
+                                }
+                                else
+                                {
+                                    <option value="@p">@p</option>
+                                }
+                            }
+                        </select>
                     </div>
                     <div>
                         <label class="wafer-field-label">School / Company</label>
@@ -135,3 +264,83 @@
         </div>
     </div>
 </div>
+
+<!-- Valid ID Upload Modal -->
+<div class="modal fade" id="validIdModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+            <form asp-controller="Account" asp-action="UploadValidId" method="post" enctype="multipart/form-data">
+                @Html.AntiForgeryToken()
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold">Valid ID Verification</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body d-flex flex-column gap-3">
+                    <div class="small text-muted">
+                        Current status: <strong>@verLabel</strong>.
+                        @if (Model.VerificationStatus == "Rejected")
+                        {
+                            <span>Your previous submission was rejected. Please upload a clear photo of your valid Student, Employee, or Government ID.</span>
+                        }
+                        else if (Model.VerificationStatus != "Verified")
+                        {
+                            <span>Submit a clear photo of your valid Student, Employee, or Government ID for admin review.</span>
+                        }
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">ID Number (optional update)</label>
+                        <input type="text" name="idNumber" class="form-control wafer-sand-input" placeholder="e.g., 2021-00123-MN-0" />
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">Valid ID Image / PDF</label>
+                        <input type="file" name="validIdFile" accept=".jpg,.jpeg,.png,.webp,.pdf" class="form-control wafer-sand-input" required />
+                    </div>
+                    <button type="submit" class="btn wafer-primary-btn w-100 wafer-tap">Submit ID for Verification</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function previewProfileAvatar(input) {
+            if (!input.files || !input.files[0]) return;
+            document.getElementById('removeAvatarInput').value = 'false';
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const wrap = document.getElementById('editAvatarPreviewWrap');
+                if (!wrap) return;
+                let img = wrap.querySelector('img');
+                if (!img) {
+                    img = document.createElement('img');
+                    img.id = 'editAvatarPreviewImg';
+                    wrap.prepend(img);
+                }
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(input.files[0]);
+        }
+
+        function syncSelfieToAvatar(selfieInput) {
+            if (!selfieInput.files || !selfieInput.files[0]) return;
+            const dt = new DataTransfer();
+            dt.items.add(selfieInput.files[0]);
+            const mainInput = document.getElementById('profileAvatarFile');
+            if (mainInput) {
+                mainInput.files = dt.files;
+                previewProfileAvatar(mainInput);
+            }
+        }
+
+        function markRemoveAvatar() {
+            document.getElementById('removeAvatarInput').value = 'true';
+            const fileInput = document.getElementById('profileAvatarFile');
+            if (fileInput) fileInput.value = '';
+            const wrap = document.getElementById('editAvatarPreviewWrap');
+            const img = wrap && wrap.querySelector('img');
+            if (img) img.remove();
+            if (window.showWaferToast) window.showWaferToast('Photo cleared — save to use your initials.');
+        }
+    </script>
+}

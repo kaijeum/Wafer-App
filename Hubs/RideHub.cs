@@ -29,6 +29,15 @@ public class RideHub : Hub
         return Groups.AddToGroupAsync(Context.ConnectionId, "discover-lobby");
     }
 
+    public static string DmGroup(string userA, string userB)
+        => string.CompareOrdinal(userA, userB) <= 0 ? $"dm-{userA}-{userB}" : $"dm-{userB}-{userA}";
+
+    public Task JoinDmGroup(string otherUserId)
+    {
+        if (string.IsNullOrWhiteSpace(otherUserId)) return Task.CompletedTask;
+        return Groups.AddToGroupAsync(Context.ConnectionId, DmGroup(UserId, otherUserId.Trim()));
+    }
+
     public async Task JoinRideGroup(int rideSessionId)
     {
         await EnsureMember(rideSessionId);

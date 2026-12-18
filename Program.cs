@@ -18,6 +18,10 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
     if (useSqlite)
     {
         var sqliteConn = builder.Configuration.GetConnectionString("SqliteConnection") ?? "Data Source=app.db";
+        if (sqliteConn.Equals("Data Source=app.db", StringComparison.OrdinalIgnoreCase))
+        {
+            sqliteConn = $"Data Source={Path.Combine(builder.Environment.ContentRootPath, "app.db")}";
+        }
         options.UseSqlite(sqliteConn);
     }
     else
@@ -45,6 +49,7 @@ builder.Services.AddHttpClient();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<WaferAppState>();
 builder.Services.AddSingleton<OtpService>();
+builder.Services.AddSingleton<EmailService>();
 
 var keysDir = new DirectoryInfo(Path.Combine(Path.GetTempPath(), "WayferDataProtectionKeys"));
 keysDir.Create();
@@ -54,6 +59,8 @@ builder.Services.AddDataProtection()
 builder.Services.ConfigureApplicationCookie(o =>
 {
     o.LoginPath = "/Account/Login";
+    o.ExpireTimeSpan = TimeSpan.FromMinutes(15);
+    o.SlidingExpiration = true;
 });
 
 var app = builder.Build();
@@ -63,19 +70,68 @@ if (useSqlite)
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
-    // Ensure SQLite schema has the latest columns (recreate if an older prototype schema exists)
-    try
+    // Ensure SQLite database and tables exist without wiping existing user accounts
+    db.Database.EnsureCreated();
+
+    // Safely add new columns to existing SQLite databases without wiping data
+    var conn = db.Database.GetDbConnection();
+    await conn.OpenAsync();
+    var existingCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    await using (var cmd = conn.CreateCommand())
     {
-        db.Database.EnsureCreated();
-        _ = db.WalletTransactions.Count();
-        _ = db.UserMoments.Count();
-        _ = db.Users.Select(u => u.WalletBalance).FirstOrDefault();
+        cmd.CommandText = "PRAGMA table_info('AspNetUsers');";
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            existingCols.Add(reader.GetString(1));
     }
-    catch
+    if (!existingCols.Contains("ReviewCount"))
     {
-        db.Database.EnsureDeleted();
-        db.Database.EnsureCreated();
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE AspNetUsers ADD COLUMN ReviewCount INTEGER NOT NULL DEFAULT 0;");
     }
+    if (!existingCols.Contains("GenderPreference"))
+    {
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE AspNetUsers ADD COLUMN GenderPreference TEXT NOT NULL DEFAULT 'Anyone';");
+    }
+
+    // Ensure UserMoments.Shares, MomentComments, and DirectMessages exist in SQLite
+    var momentCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    await using (var cmd = conn.CreateCommand())
+    {
+        cmd.CommandText = "PRAGMA table_info('UserMoments');";
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            momentCols.Add(reader.GetString(1));
+    }
+    if (!momentCols.Contains("Shares"))
+    {
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE UserMoments ADD COLUMN Shares INTEGER NOT NULL DEFAULT 0;");
+    }
+
+    await db.Database.ExecuteSqlRawAsync(@"
+        CREATE TABLE IF NOT EXISTS DirectMessages (
+            Id INTEGER PRIMARY KEY AUTOINCREMENT,
+            SenderUserId TEXT NOT NULL,
+            RecipientUserId TEXT NOT NULL,
+            Content TEXT NOT NULL,
+            AttachmentUrl TEXT NULL,
+            AttachmentType TEXT NULL,
+            AttachmentName TEXT NULL,
+            IsUnsent INTEGER NOT NULL DEFAULT 0,
+            ReplyToMessageId INTEGER NULL,
+            ReplyToSenderName TEXT NULL,
+            ReplyToPreview TEXT NULL,
+            ReactionsJson TEXT NULL,
+            SentAt TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS MomentComments (
+            Id INTEGER PRIMARY KEY AUTOINCREMENT,
+            UserMomentId INTEGER NOT NULL,
+            UserId TEXT NOT NULL,
+            Content TEXT NOT NULL,
+            CreatedAt TEXT NOT NULL,
+            FOREIGN KEY (UserMomentId) REFERENCES UserMoments(Id) ON DELETE CASCADE
+        );
+    ");
 
     var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
     var seedUsers = new[]
@@ -182,6 +238,88 @@ if (useSqlite)
         }
     }
 }
+else
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    await db.Database.ExecuteSqlRawAsync(@"
+        IF COL_LENGTH(N'dbo.AspNetUsers', N'ReviewCount') IS NULL
+            ALTER TABLE [dbo].[AspNetUsers] ADD [ReviewCount] int NOT NULL CONSTRAINT [DF_AspNetUsers_ReviewCount] DEFAULT 0;
+        IF COL_LENGTH(N'dbo.AspNetUsers', N'GenderPreference') IS NULL
+            ALTER TABLE [dbo].[AspNetUsers] ADD [GenderPreference] nvarchar(40) NOT NULL CONSTRAINT [DF_AspNetUsers_GenderPreference] DEFAULT N'Anyone';
+
+        IF COL_LENGTH(N'dbo.RideSessions', N'BookingUrgency') IS NULL
+            ALTER TABLE [dbo].[RideSessions] ADD [BookingUrgency] nvarchar(20) NOT NULL CONSTRAINT [DF_RideSessions_BookingUrgency] DEFAULT N'Urgent';
+
+        IF COL_LENGTH(N'dbo.UserMoments', N'ImageUrl') IS NULL
+            ALTER TABLE [dbo].[UserMoments] ADD [ImageUrl] nvarchar(300) NULL;
+        IF COL_LENGTH(N'dbo.UserMoments', N'Shares') IS NULL
+            ALTER TABLE [dbo].[UserMoments] ADD [Shares] int NOT NULL CONSTRAINT [DF_UserMoments_Shares] DEFAULT 0;
+
+        IF OBJECT_ID(N'dbo.DirectMessages', N'U') IS NULL
+        CREATE TABLE [dbo].[DirectMessages] (
+            [Id] int NOT NULL IDENTITY(1,1) PRIMARY KEY,
+            [SenderUserId] nvarchar(450) NOT NULL,
+            [RecipientUserId] nvarchar(450) NOT NULL,
+            [Content] nvarchar(1000) NOT NULL,
+            [AttachmentUrl] nvarchar(300) NULL,
+            [AttachmentType] nvarchar(20) NULL,
+            [AttachmentName] nvarchar(150) NULL,
+            [IsUnsent] bit NOT NULL DEFAULT 0,
+            [ReplyToMessageId] int NULL,
+            [ReplyToSenderName] nvarchar(100) NULL,
+            [ReplyToPreview] nvarchar(200) NULL,
+            [ReactionsJson] nvarchar(2000) NULL,
+            [SentAt] datetime2 NOT NULL
+        );
+        IF OBJECT_ID(N'dbo.MomentComments', N'U') IS NULL
+        CREATE TABLE [dbo].[MomentComments] (
+            [Id] int NOT NULL IDENTITY(1,1) PRIMARY KEY,
+            [UserMomentId] int NOT NULL,
+            [UserId] nvarchar(450) NOT NULL,
+            [Content] nvarchar(400) NOT NULL,
+            [CreatedAt] datetime2 NOT NULL
+        );
+
+        IF COL_LENGTH(N'dbo.ChatMessages', N'AttachmentUrl') IS NULL
+            ALTER TABLE [dbo].[ChatMessages] ADD [AttachmentUrl] nvarchar(300) NULL;
+        IF COL_LENGTH(N'dbo.ChatMessages', N'AttachmentType') IS NULL
+            ALTER TABLE [dbo].[ChatMessages] ADD [AttachmentType] nvarchar(20) NULL;
+        IF COL_LENGTH(N'dbo.ChatMessages', N'AttachmentName') IS NULL
+            ALTER TABLE [dbo].[ChatMessages] ADD [AttachmentName] nvarchar(150) NULL;
+        IF COL_LENGTH(N'dbo.ChatMessages', N'IsSystem') IS NULL
+            ALTER TABLE [dbo].[ChatMessages] ADD [IsSystem] bit NOT NULL CONSTRAINT [DF_ChatMessages_IsSystem] DEFAULT 0;
+        IF COL_LENGTH(N'dbo.ChatMessages', N'IsUnsent') IS NULL
+            ALTER TABLE [dbo].[ChatMessages] ADD [IsUnsent] bit NOT NULL CONSTRAINT [DF_ChatMessages_IsUnsent] DEFAULT 0;
+        IF COL_LENGTH(N'dbo.ChatMessages', N'ReplyToMessageId') IS NULL
+            ALTER TABLE [dbo].[ChatMessages] ADD [ReplyToMessageId] int NULL;
+        IF COL_LENGTH(N'dbo.ChatMessages', N'ReplyToSenderName') IS NULL
+            ALTER TABLE [dbo].[ChatMessages] ADD [ReplyToSenderName] nvarchar(100) NULL;
+        IF COL_LENGTH(N'dbo.ChatMessages', N'ReplyToPreview') IS NULL
+            ALTER TABLE [dbo].[ChatMessages] ADD [ReplyToPreview] nvarchar(200) NULL;
+        IF COL_LENGTH(N'dbo.ChatMessages', N'ReactionsJson') IS NULL
+            ALTER TABLE [dbo].[ChatMessages] ADD [ReactionsJson] nvarchar(2000) NULL;
+
+        IF COL_LENGTH(N'dbo.WalletTransactions', N'Title') IS NOT NULL AND COL_LENGTH(N'dbo.WalletTransactions', N'Title') < 600
+            ALTER TABLE [dbo].[WalletTransactions] ALTER COLUMN [Title] nvarchar(300) NOT NULL;
+        IF COL_LENGTH(N'dbo.WalletTransactions', N'ChannelOrNote') IS NOT NULL AND COL_LENGTH(N'dbo.WalletTransactions', N'ChannelOrNote') < 320
+            ALTER TABLE [dbo].[WalletTransactions] ALTER COLUMN [ChannelOrNote] nvarchar(160) NOT NULL;
+
+        IF OBJECT_ID(N'[dbo].[ChatKickVotes]', N'U') IS NULL
+        BEGIN
+            CREATE TABLE [dbo].[ChatKickVotes] (
+                [Id] int NOT NULL IDENTITY(1,1),
+                [RideSessionId] int NOT NULL,
+                [TargetUserId] nvarchar(max) NOT NULL,
+                [VoterUserId] nvarchar(max) NOT NULL,
+                [CreatedAt] datetime2 NOT NULL,
+                CONSTRAINT [PK_ChatKickVotes] PRIMARY KEY ([Id]),
+                CONSTRAINT [FK_ChatKickVotes_RideSessions_RideSessionId] FOREIGN KEY ([RideSessionId]) REFERENCES [dbo].[RideSessions] ([Id]) ON DELETE CASCADE
+            );
+            CREATE INDEX [IX_ChatKickVotes_RideSessionId] ON [dbo].[ChatKickVotes] ([RideSessionId]);
+        END
+    ");
+}
 
 if (!app.Environment.IsDevelopment())
 {
@@ -193,6 +331,14 @@ app.UseHttpsRedirection();
 app.UseStaticFiles();
 
 app.UseRouting();
+
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0";
+    ctx.Response.Headers["Pragma"] = "no-cache";
+    ctx.Response.Headers["Expires"] = "0";
+    await next();
+});
 
 app.UseAuthentication();
 app.UseAuthorization();

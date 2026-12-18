@@ -18,42 +18,46 @@
     <input type="hidden" name="destLng" id="createDestLng" value="@destLng.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
     <input type="hidden" name="distanceKm" id="createDistanceKm" value="@(fare4?.DistanceKm.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "2.60")" />
     <input type="hidden" name="durationMins" id="createDurationMins" value="@(fare4?.DurationMinutes ?? 10)" />
+    <input type="hidden" name="bookingUrgency" id="bookingUrgencyInput" value="Urgent" />
+    <input type="hidden" name="scheduledDeparture" id="scheduledDepartureHidden" value="" />
 
     <!-- =====================================================
          STEP 1: PRIVATE MATCHMAKING (CREATE OWN ROOM)
          ===================================================== -->
     <div id="roomStep1" class="wafer-animate-in">
-        <div class="wafer-peach-header mb-3 position-relative" style="z-index: 30;">
-            <div class="d-flex align-items-center justify-content-between mb-3">
-                <a asp-controller="Home" asp-action="Index" class="btn btn-sm btn-light rounded-circle wafer-tap" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;">
-                    <i class="bi bi-arrow-left"></i>
-                </a>
-                <span class="wafer-status-badge upcoming">Step 1 of 3</span>
-            </div>
+        <div class="d-flex align-items-center justify-content-between px-3 py-2 rounded-top-4 text-white" style="background: var(--wafer-dark);">
+            <a asp-controller="Home" asp-action="Index" class="btn btn-sm text-white p-1 wafer-tap" aria-label="Back">
+                <i class="bi bi-arrow-left fs-5"></i>
+            </a>
+            <span class="fw-bold small">Wayfriend</span>
+            <span class="wafer-status-badge upcoming" style="font-size:0.65rem;">Step 1 of 3</span>
+        </div>
+        <div class="wafer-peach-header rounded-top-0 mb-3 position-relative" style="z-index: 30;">
 
             <div class="d-flex flex-column gap-2 mb-3">
                 <div class="position-relative" id="createOriginHost">
                     <div class="d-flex align-items-center gap-2">
                         <span class="wafer-route-badge is-a">A</span>
                         <input type="text" name="origin" id="originInput"
-                               value="@currentLocation" autocomplete="off"
+                               value="" autocomplete="off"
                                class="form-control form-control-sm wafer-sand-input bg-white border-0"
-                               placeholder="Pickup Point" required />
+                               placeholder="Enter pickup point" required />
                     </div>
                 </div>
                 <div class="position-relative" id="createDestHost">
                     <div class="d-flex align-items-center gap-2">
                         <span class="wafer-route-badge is-b">B</span>
                         <input type="text" name="destination" id="destInput"
-                               value="@Model.Destination" autocomplete="off"
+                               value="" autocomplete="off"
                                class="form-control form-control-sm wafer-sand-input bg-white border-0"
-                               placeholder="Destination Point" required />
+                               placeholder="Enter destination point" required />
                     </div>
                 </div>
             </div>
 
+            <div class="wafer-brand-tag mb-1" style="color:var(--wafer-brown);">WAYFER</div>
             <h1 class="wafer-page-title mb-0">Create own room</h1>
-            <p class="wafer-page-subtitle mb-0">Type an address or drag Pin A / Pin B on the map!</p>
+            <p class="wafer-page-subtitle mb-0">Create space for other Wayfriends!</p>
         </div>
 
         <!-- Interactive Leaflet Map Picker -->
@@ -69,27 +73,69 @@
                 </button>
             </div>
             <div id="createLeafletMap" class="wafer-leaflet-canvas" style="height: 205px;"></div>
+            <div class="px-3 py-2 d-flex align-items-center justify-content-between gap-2" style="background:var(--glass-bg-strong);border-top:1px solid var(--glass-hairline);">
+                <span class="small fw-bold text-muted" style="font-size:0.72rem;">Search Radius: <strong id="createRadiusVal" style="color:var(--wafer-dark);">1.8 km</strong></span>
+                <input type="range" id="createRadiusSlider" class="form-range wafer-range flex-grow-1" style="max-width:170px;" min="0.5" max="15.0" step="0.1" value="1.8" />
+            </div>
         </div>
 
-        <!-- Live Estimated Grab Fare Banner -->
+        <!-- Live Estimated Grab Fare Range Banner (₱0 by default until A & B are entered) -->
         <div class="wafer-fare-card mb-3">
             <div class="d-flex align-items-center justify-content-between">
                 <div>
-                    <div class="wafer-brand-tag" style="letter-spacing: 0.08em;">ESTIMATED GRAB FARE</div>
-                    <div class="d-flex align-items-baseline gap-2">
-                        <span class="h4 fw-bold mb-0" id="createSplitFare">₱@(fare4?.SplitFare.ToString("0") ?? "34")</span>
+                    <div class="wafer-brand-tag" id="createFareHeader" style="letter-spacing: 0.08em;">ESTIMATED GRAB FARE RANGE</div>
+                    <div class="d-flex align-items-baseline gap-2 flex-wrap">
+                        <span class="h4 fw-bold mb-0" id="createSplitFare">₱0</span>
                         <span class="small text-muted">/ pax</span>
-                        <span class="wafer-save-pill" id="createTotalFare">Full Grab ₱@(fare4?.EstimatedTotal.ToString("0") ?? "134")</span>
+                        <span class="wafer-save-pill" id="createTotalFare">Total ₱0</span>
                     </div>
                 </div>
                 <div class="text-end small">
-                    <div class="fw-bold" id="createDistBadge">@(fare4?.DistanceKm.ToString("0.0") ?? "2.6") km</div>
-                    <div class="text-muted" style="font-size:0.72rem;" id="createEtaBadge">~@(fare4?.DurationMinutes ?? 10) mins</div>
+                    <div class="fw-bold" id="createDistBadge">0.0 km</div>
+                    <div class="text-muted" style="font-size:0.72rem;" id="createEtaBadge">Enter A &amp; B</div>
+                </div>
+            </div>
+            <div class="mt-2 pt-2 border-top d-flex align-items-center justify-content-between gap-2" style="border-color: rgba(82,25,8,0.10) !important;">
+                <label for="actualFareInput" class="small fw-semibold mb-0" style="font-size:0.74rem; color: var(--wafer-dark);">
+                    Actual Grab Fare (optional)
+                </label>
+                <div class="input-group input-group-sm" style="max-width: 170px;">
+                    <span class="input-group-text border-0 fw-bold" style="background: rgba(255,255,255,0.88); color: var(--wafer-dark);">₱</span>
+                    <input type="number"
+                           name="actualFare"
+                           id="actualFareInput"
+                           min="1"
+                           step="1"
+                           class="form-control border-0 fw-bold"
+                           style="background: rgba(255,255,255,0.88); color: var(--wafer-dark);"
+                           placeholder="Override est."
+                           oninput="updateCreateFareBanner(createLatestRoute)" />
                 </div>
             </div>
         </div>
 
         <div class="wafer-glass rounded-4 p-3 d-flex flex-column gap-3">
+            <!-- Booking Urgency & Schedule Pill -->
+            <div class="d-flex align-items-center justify-content-between p-2 px-3 rounded-3" style="background:rgba(130,57,25,0.06);">
+                <div class="small">
+                    <div class="fw-bold" id="createUrgencyLabel">Urgent Ride • Leaving Now</div>
+                    <div class="text-muted" id="createScheduleSub" style="font-size:0.72rem;">Immediate matching</div>
+                </div>
+                <button type="button" class="btn btn-sm rounded-pill px-3 fw-bold wafer-tap"
+                        style="background:var(--wafer-peach);color:var(--wafer-dark);font-size:0.74rem;"
+                        data-bs-toggle="modal" data-bs-target="#urgencyPromptModal">
+                    Change
+                </button>
+            </div>
+
+            <!-- Host Approval Mode (Auto-Confirm vs Manual Approval) -->
+            <div>
+                <label class="wafer-field-label">Join Confirmation</label>
+                <select name="requiresHostApproval" id="approvalModeSelect" class="form-select wafer-sand-input py-2">
+                    <option value="false" selected>Auto-Confirm (Instant join)</option>
+                    <option value="true">Manual Approval (Review requests in My Party)</option>
+                </select>
+            </div>
             <div class="row g-2 align-items-end">
                 <div class="col-6">
                     <label class="wafer-field-label">No. of Passengers</label>
@@ -108,15 +154,10 @@
 
             <div class="row g-2">
                 <div class="col-6">
-                    <label class="wafer-field-label">Journey Passcode</label>
-                    <div class="input-group">
-                        <input type="text" name="passcode" id="passcodeInput"
-                               value="@Model.Passcode"
-                               class="form-control wafer-sand-input py-2" readonly />
-                        <button type="button" class="btn btn-outline-secondary" onclick="regenPasscode()" title="Regenerate">
-                            <i class="bi bi-arrow-repeat"></i>
-                        </button>
-                    </div>
+                    <label class="wafer-field-label">Journey Passcode (System)</label>
+                    <input type="text" name="passcode" id="passcodeInput"
+                           value="@Model.Passcode"
+                           class="form-control wafer-sand-input py-2 fw-bold" readonly tabindex="-1" />
                 </div>
                 <div class="col-6">
                     <label class="wafer-field-label">No. of Passenger Luggage</label>
@@ -128,10 +169,9 @@
             <div>
                 <label class="wafer-field-label">Co-passenger preference (optional)</label>
                 <select name="preference" id="prefSelect" class="form-select wafer-sand-input py-2">
-                    <option value="Anyone">Anyone</option>
-                    <option value="Only Women">Only Women</option>
-                    <option value="Same age as you">Same age as you</option>
-                    <option value="Same sex as you" selected>Same sex as you</option>
+                    <option value="Anyone" selected>Anyone</option>
+                    <option value="Same age as you">Same / nearest age bracket (e.g. 18-22)</option>
+                    <option value="Same sex as you">Same sex as you</option>
                 </select>
             </div>
 
@@ -152,15 +192,17 @@
          STEP 2: SEAT ARRANGEMENT (4-SEATER & 6-SEATER CABIN)
          ===================================================== -->
     <div id="roomStep2" class="d-none wafer-animate-in">
-        <div class="wafer-peach-header mb-3">
-            <div class="d-flex align-items-center justify-content-between mb-3">
-                <button type="button" onclick="goToStep(1)" class="btn btn-sm btn-light rounded-circle wafer-tap" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;">
-                    <i class="bi bi-arrow-left"></i>
-                </button>
-                <span class="wafer-status-badge upcoming">Step 2 of 3</span>
-            </div>
+        <div class="d-flex align-items-center justify-content-between px-3 py-2 rounded-top-4 text-white" style="background: var(--wafer-dark);">
+            <button type="button" onclick="goToStep(1)" class="btn btn-sm text-white p-1 wafer-tap" aria-label="Back">
+                <i class="bi bi-arrow-left fs-5"></i>
+            </button>
+            <span class="fw-bold small">Wayfriend</span>
+            <span class="wafer-status-badge upcoming" style="font-size:0.65rem;">Step 2 of 3</span>
+        </div>
+        <div class="wafer-peach-header rounded-top-0 mb-3">
+            <div class="wafer-brand-tag mb-1" style="letter-spacing:0.08em;">SEAT PICKER</div>
             <h1 class="wafer-page-title mb-1">Checking for Available Seat</h1>
-            <p class="wafer-page-subtitle mb-0">Choose according to your own comfortability</p>
+            <p class="wafer-page-subtitle mb-0">Choose a seat where you'll be comfortable.</p>
         </div>
 
         <div class="wafer-glass rounded-4 p-3">
@@ -201,6 +243,19 @@
                 </div>
             </div>
 
+            <!-- Seat Legend -->
+            <div class="d-flex justify-content-center gap-4 mb-3 small text-muted" style="font-size:0.72rem;">
+                <span class="d-inline-flex align-items-center gap-1">
+                    <span class="rounded-1 border d-inline-block" style="width:12px;height:12px;background:#FFF;"></span> Available
+                </span>
+                <span class="d-inline-flex align-items-center gap-1">
+                    <span class="rounded-1 d-inline-block" style="width:12px;height:12px;background:var(--wafer-dark);"></span> Selected
+                </span>
+                <span class="d-inline-flex align-items-center gap-1">
+                    <span class="rounded-1 d-inline-block" style="width:12px;height:12px;background:#E5D5C8;"></span> Unavailable
+                </span>
+            </div>
+
             <button type="button" onclick="goToStep(3)" class="btn wafer-primary-btn w-100 wafer-tap">
                 Confirm Seat
             </button>
@@ -211,20 +266,20 @@
          STEP 3: ROOM CONFIRMATION (WAY TO GO WAFRIEND!)
          ===================================================== -->
     <div id="roomStep3" class="d-none wafer-animate-in">
-        <div class="wafer-peach-header mb-3">
-            <div class="d-flex align-items-center justify-content-between mb-3">
-                <button type="button" onclick="goToStep(2)" class="btn btn-sm btn-light rounded-circle wafer-tap" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;">
-                    <i class="bi bi-arrow-left"></i>
-                </button>
-                <span class="wafer-status-badge urgent">Step 3 of 3</span>
-            </div>
-
+        <div class="d-flex align-items-center justify-content-between px-3 py-2 rounded-top-4 text-white" style="background: var(--wafer-dark);">
+            <button type="button" onclick="goToStep(2)" class="btn btn-sm text-white p-1 wafer-tap" aria-label="Back">
+                <i class="bi bi-arrow-left fs-5"></i>
+            </button>
+            <span class="fw-bold small">Wayfriend</span>
+            <span class="wafer-status-badge urgent" style="font-size:0.65rem;">Step 3 of 3</span>
+        </div>
+        <div class="wafer-peach-header rounded-top-0 mb-3">
             <div class="d-flex flex-column gap-1 mb-3 small">
                 <div class="bg-white bg-opacity-75 rounded-3 px-3 py-2 fw-semibold text-truncate" id="sumOrigin"></div>
                 <div class="bg-white bg-opacity-75 rounded-3 px-3 py-2 fw-semibold text-truncate" id="sumDest"></div>
             </div>
 
-            <h1 class="wafer-page-title mb-0">Way to go Wafriend!</h1>
+            <h1 class="wafer-page-title mb-0">Way to go Wayfriend!</h1>
             <p class="wafer-page-subtitle mb-0">Ready for matching</p>
         </div>
 
@@ -266,7 +321,7 @@
 
             <div>
                 <div class="wafer-field-label text-center">Co-passenger preference (optional)</div>
-                <div class="wafer-sand-input py-2 text-center fw-semibold" id="sumPref">Same sex as you</div>
+                <div class="wafer-sand-input py-2 text-center fw-semibold" id="sumPref">Anyone</div>
             </div>
 
             <div>
@@ -280,6 +335,54 @@
         </div>
     </div>
 </form>
+
+<!-- Separate Urgent vs Upcoming Booking Prompt Modal -->
+<div class="modal fade" id="urgencyPromptModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold">When is this ride?</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body d-flex flex-column gap-3 pt-2 pb-4">
+                <p class="small text-muted mb-0">Choose whether you're leaving right away or scheduling an upcoming trip.</p>
+
+                <button type="button" id="pickUrgentBtn"
+                        class="wf-choice-card d-flex align-items-center justify-content-between p-3 text-start wafer-tap"
+                        onclick="selectBookingUrgency('Urgent')">
+                    <div>
+                        <div class="fw-bold">Urgent (Leave Now)</div>
+                        <div class="small text-muted">Match immediately with nearby Wayfriends</div>
+                    </div>
+                    <span class="wafer-status-badge urgent">URGENT</span>
+                </button>
+
+                <div class="wf-choice-card p-3" id="pickUpcomingCard">
+                    <button type="button" id="pickUpcomingBtn"
+                            class="d-flex align-items-center justify-content-between w-100 text-start border-0 bg-transparent p-0 mb-2"
+                            style="color:inherit;"
+                            onclick="document.getElementById('pickUrgentBtn').classList.remove('is-selected'); document.getElementById('pickUpcomingCard').classList.add('is-selected'); document.getElementById('upcomingDateSection').classList.remove('d-none');">
+                        <div>
+                            <div class="fw-bold">Upcoming (Schedule Date)</div>
+                            <div class="small text-muted">Pick any future date &amp; time for your party</div>
+                        </div>
+                        <span class="wafer-status-badge upcoming">UPCOMING</span>
+                    </button>
+
+                    <div id="upcomingDateSection" class="pt-2 border-top d-none" style="border-color:var(--glass-hairline) !important;">
+                        <label class="wafer-field-label" style="color:inherit;">Select Departure Date &amp; Time</label>
+                        <input type="datetime-local" id="upcomingDateInput" class="form-control wafer-sand-input mb-2" />
+                        <button type="button" class="btn btn-light btn-sm rounded-pill w-100 py-2 fw-bold wafer-tap"
+                                style="color:var(--wafer-dark);"
+                                onclick="selectBookingUrgency('Upcoming')">
+                            Confirm Upcoming Schedule
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 
 @section Scripts {
     <script>
@@ -302,21 +405,96 @@
         }
 
         function updateCreateFareBanner(routeInfo) {
-            if (!routeInfo) return;
-            createLatestRoute = routeInfo;
-            const tier = Number(document.getElementById('seaterTierSelect').value);
-            const f = tier === 6 ? routeInfo.fare6 : routeInfo.fare4;
+            const actualVal = parseFloat(document.getElementById('actualFareInput')?.value || '');
+            const hasActual = !Number.isNaN(actualVal) && actualVal > 0;
+            const tier = Number(document.getElementById('seaterTierSelect').value) || 4;
+            const headerEl = document.getElementById('createFareHeader');
+
+            const hasPickup = Boolean(document.getElementById('originInput')?.value?.trim());
+            const hasDest = Boolean(document.getElementById('destInput')?.value?.trim());
+            if (!hasPickup || !hasDest) {
+                if (hasActual) {
+                    if (headerEl) headerEl.textContent = 'ACTUAL GRAB FARE (OVERRIDE)';
+                    document.getElementById('createSplitFare').textContent = `₱${Math.ceil(actualVal / tier)}`;
+                    document.getElementById('createTotalFare').textContent = `Actual ₱${Math.round(actualVal)}`;
+                } else {
+                    if (headerEl) headerEl.textContent = 'ESTIMATED GRAB FARE RANGE';
+                    document.getElementById('createSplitFare').textContent = '₱0';
+                    document.getElementById('createTotalFare').textContent = 'Total ₱0';
+                }
+                document.getElementById('createDistBadge').textContent = '0.0 km';
+                document.getElementById('createEtaBadge').textContent = 'Enter A & B';
+                return;
+            }
+            if (routeInfo) {
+                createLatestRoute = routeInfo;
+            }
+            const f = createLatestRoute ? (tier === 6 ? createLatestRoute.fare6 : createLatestRoute.fare4) : null;
+            if (f) {
+                document.getElementById('createDistanceKm').value = f.distanceKm;
+                document.getElementById('createDurationMins').value = f.durationMinutes;
+                document.getElementById('createDistBadge').textContent = `${f.distanceKm.toFixed(1)} km`;
+                document.getElementById('createEtaBadge').textContent = `~${f.durationMinutes} mins`;
+            }
+
+            if (hasActual) {
+                if (headerEl) headerEl.textContent = 'ACTUAL GRAB FARE (OVERRIDE)';
+                document.getElementById('createSplitFare').textContent = `₱${Math.ceil(actualVal / tier)}`;
+                document.getElementById('createTotalFare').textContent = `Actual ₱${Math.round(actualVal)}`;
+                return;
+            }
+
+            if (headerEl) headerEl.textContent = 'ESTIMATED GRAB FARE RANGE';
             if (!f) return;
 
-            document.getElementById('createDistanceKm').value = f.distanceKm;
-            document.getElementById('createDurationMins').value = f.durationMinutes;
-            document.getElementById('createSplitFare').textContent = `₱${Math.round(f.splitFare)}`;
-            document.getElementById('createTotalFare').textContent = `Full Grab ₱${Math.round(f.estimatedTotal)}`;
-            document.getElementById('createDistBadge').textContent = `${f.distanceKm.toFixed(1)} km`;
-            document.getElementById('createEtaBadge').textContent = `~${f.durationMinutes} mins`;
+            document.getElementById('createSplitFare').textContent = `₱${Math.round(f.splitFare)}–₱${Math.round(f.splitFareHigh || f.splitFare)}`;
+            document.getElementById('createTotalFare').textContent = `Total ₱${Math.round(f.estimatedTotal)}–₱${Math.round(f.peakHighTotal || f.estimatedTotal)}`;
+        }
+
+        function selectBookingUrgency(type) {
+            const hiddenType = document.getElementById('bookingUrgencyInput');
+            const hiddenDate = document.getElementById('scheduledDepartureHidden');
+            const label = document.getElementById('createUrgencyLabel');
+            const sub = document.getElementById('createScheduleSub');
+            const dateInput = document.getElementById('upcomingDateInput');
+            const urgentBtn = document.getElementById('pickUrgentBtn');
+            const upcomingCard = document.getElementById('pickUpcomingCard');
+
+            if (type === 'Upcoming') {
+                urgentBtn?.classList.remove('is-selected');
+                upcomingCard?.classList.add('is-selected');
+                if (!dateInput.value) {
+                    const def = new Date(Date.now() + 3600 * 1000);
+                    def.setMinutes(def.getMinutes() - def.getTimezoneOffset());
+                    dateInput.value = def.toISOString().slice(0, 16);
+                }
+                hiddenType.value = 'Upcoming';
+                hiddenDate.value = dateInput.value;
+                const d = new Date(dateInput.value);
+                label.textContent = 'Upcoming Ride • Scheduled';
+                sub.textContent = d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+            } else {
+                upcomingCard?.classList.remove('is-selected');
+                urgentBtn?.classList.add('is-selected');
+                hiddenType.value = 'Urgent';
+                hiddenDate.value = '';
+                label.textContent = 'Urgent Ride • Leaving Now';
+                sub.textContent = 'Immediate matching';
+            }
+
+            const m = bootstrap.Modal.getInstance(document.getElementById('urgencyPromptModal'));
+            if (m) m.hide();
         }
 
         function goToStep(step) {
+            if (step > 1) {
+                const o = document.getElementById('originInput')?.value?.trim();
+                const d = document.getElementById('destInput')?.value?.trim();
+                if (!o || !d) {
+                    if (window.showWaferToast) window.showWaferToast('Please enter a valid pickup spot and destination point.');
+                    return;
+                }
+            }
             document.getElementById('roomStep1').classList.toggle('d-none', step !== 1);
             document.getElementById('roomStep2').classList.toggle('d-none', step !== 2);
             document.getElementById('roomStep3').classList.toggle('d-none', step !== 3);
@@ -342,13 +520,20 @@
                 const notes = document.getElementById('notesInput').value.trim();
                 document.getElementById('sumNotes').textContent = notes || 'No additional comments.';
 
-                if (createLatestRoute) {
-                    const f = Number(tier) === 6 ? createLatestRoute.fare6 : createLatestRoute.fare4;
+                const actualVal = parseFloat(document.getElementById('actualFareInput')?.value || '');
+                const hasActual = !Number.isNaN(actualVal) && actualVal > 0;
+                const f = createLatestRoute ? (Number(tier) === 6 ? createLatestRoute.fare6 : createLatestRoute.fare4) : null;
+                if (hasActual) {
+                    const splitActual = Math.ceil(actualVal / (Number(tier) || 4));
+                    document.getElementById('sumSplitFare').textContent = `₱${splitActual} / pax`;
+                    document.getElementById('sumTotalFare').textContent = `Actual Grab ₱${Math.round(actualVal)}`;
                     if (f) {
-                        document.getElementById('sumSplitFare').textContent = `₱${Math.round(f.splitFare)} / pax`;
-                        document.getElementById('sumTotalFare').textContent = `Full Grab ₱${Math.round(f.estimatedTotal)}`;
                         document.getElementById('sumTripInfo').textContent = `${f.distanceKm.toFixed(1)} km • ~${f.durationMinutes} mins`;
                     }
+                } else if (f) {
+                    document.getElementById('sumSplitFare').textContent = `₱${Math.round(f.splitFare)}–₱${Math.round(f.splitFareHigh || f.splitFare)} / pax`;
+                    document.getElementById('sumTotalFare').textContent = `Total ₱${Math.round(f.estimatedTotal)}–₱${Math.round(f.peakHighTotal || f.estimatedTotal)}`;
+                    document.getElementById('sumTripInfo').textContent = `${f.distanceKm.toFixed(1)} km • ~${f.durationMinutes} mins`;
                 }
             }
 
@@ -426,6 +611,28 @@
             });
 
             document.getElementById('createFitBtn').addEventListener('click', () => createMapMgr.fitRoute());
+
+            document.getElementById('createRadiusSlider')?.addEventListener('input', (e) => {
+                const km = Number(e.target.value);
+                document.getElementById('createRadiusVal').textContent = `${km.toFixed(1)} km`;
+                if (createMapMgr) createMapMgr.setRadiusKm(km, true);
+            });
+
+            originInput.addEventListener('input', () => updateCreateFareBanner(createLatestRoute));
+            destInput.addEventListener('input', () => updateCreateFareBanner(createLatestRoute));
+
+            // Auto-open the Urgent vs Upcoming booking prompt on page load
+            const dateInput = document.getElementById('upcomingDateInput');
+            if (dateInput && !dateInput.value) {
+                const def = new Date(Date.now() + 3600 * 1000);
+                def.setMinutes(def.getMinutes() - def.getTimezoneOffset());
+                dateInput.min = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+                dateInput.value = def.toISOString().slice(0, 16);
+            }
+            const urgencyModal = document.getElementById('urgencyPromptModal');
+            if (urgencyModal) {
+                setTimeout(() => bootstrap.Modal.getOrCreateInstance(urgencyModal).show(), 150);
+            }
         });
     </script>
 }
