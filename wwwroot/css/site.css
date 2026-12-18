@@ -189,12 +189,6 @@ html, body {
     max-width: 100%;
 }
 
-.wafer-chat-shell {
-    display: flex;
-    flex-direction: column;
-    min-height: calc(100dvh - 7.5rem);
-}
-
 .wafer-status-badge,
 .badge,
 .btn {
@@ -1283,34 +1277,6 @@ html, body {
 
 .wafer-thread-row:hover {
     background: rgba(202, 123, 66, 0.16);
-}
-
-.wafer-chat-shell {
-    display: flex;
-    flex-direction: column;
-    min-height: calc(100dvh - 8rem);
-}
-
-.wafer-chat-bubble {
-    max-width: 76%;
-    padding: 0.62rem 0.95rem;
-    border-radius: 18px;
-    font-size: 0.82rem;
-    line-height: 1.38;
-    animation: waferPopIn 0.28s var(--spring);
-    box-shadow: 0 4px 12px rgba(82, 25, 8, 0.12);
-}
-
-.wafer-chat-bubble.theirs {
-    background: #4B1D0A;
-    color: #FFF8EC;
-    border-bottom-left-radius: 6px;
-}
-
-.wafer-chat-bubble.mine {
-    background: #5B230B;
-    color: #FFF8EC;
-    border-bottom-right-radius: 6px;
 }
 
 .wafer-chat-composer {
@@ -2836,11 +2802,6 @@ h1, h2, h3, h4, h5, h6,
     color: #B39B88 !important;
 }
 
-[data-theme="dark"] .wafer-chat-bubble.theirs {
-    background: #2F1F16 !important;
-    color: #FAF0E4 !important;
-}
-
 [data-theme="dark"] .btn-close {
     filter: invert(1) grayscale(100%) brightness(200%);
 }
@@ -3071,27 +3032,6 @@ h1, h2, h3, h4, h5, h6,
     justify-content: center;
     flex-shrink: 0;
     box-shadow: 0 3px 10px rgba(0, 122, 255, 0.35);
-}
-
-.wafer-chat-bubble {
-    border-radius: 18px !important;
-}
-
-.wafer-chat-bubble.mine {
-    background: linear-gradient(135deg, #007AFF 0%, #0A84FF 100%) !important;
-    color: #FFFFFF !important;
-    border-bottom-right-radius: 5px !important;
-}
-
-.wafer-chat-bubble.theirs {
-    background: #E9E9EB !important;
-    color: #111111 !important;
-    border-bottom-left-radius: 5px !important;
-}
-
-[data-theme="dark"] .wafer-chat-bubble.theirs {
-    background: #2C2C2E !important;
-    color: #F5F5F7 !important;
 }
 
 /* Media Lightbox */
@@ -3803,4 +3743,214 @@ h1, h2, h3, h4, h5, h6,
     .wf-instant-cta.is-searching i,
     .wf-spinner { animation-duration: 3s; }
     .wf-match-wayf { animation: none; }
+}
+
+/* =========================================================
+   MAP TILES: OSM attribution + Night tint
+   ========================================================= */
+.wafer-leaflet-canvas .leaflet-control-attribution {
+    margin: 0 0 54px 8px; /* sit above the bottom HUD buttons */
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: rgba(255, 252, 247, 0.82);
+    color: #6E5B4E;
+    font-size: 9px;
+    line-height: 1.5;
+}
+
+.wafer-leaflet-canvas .leaflet-control-attribution a {
+    color: #823919;
+}
+
+/* "Night" layer: darken the plain OSM tiles. In dark theme the tile pane is already inverted (above), so skip it there. */
+.wf-tiles-night {
+    filter: invert(1) hue-rotate(180deg) brightness(0.88) contrast(0.92) saturate(0.85);
+}
+
+[data-theme="dark"] .wf-tiles-night {
+    filter: none;
+}
+
+/* =========================================================
+   CHAT (Views/Messages/Chat.cshtml): single source of truth
+   Header + scrolling message list + composer, all inside one
+   viewport-bounded column so the composer stays docked.
+   ========================================================= */
+.wafer-chat-shell {
+    --wf-chat-mine-1: #8A3F1C;
+    --wf-chat-mine-2: #5B230B;
+    --wf-chat-theirs-bg: #FFF4E2;
+    --wf-chat-theirs-ink: #3A1A0C;
+    --wf-chat-theirs-line: rgba(130, 57, 25, 0.14);
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    /* workspace padding on phones: 0.85rem top + 1.75rem bottom (+ iOS home indicator) */
+    height: calc(100vh - 2.6rem);
+    height: calc(100dvh - 2.6rem - env(safe-area-inset-bottom, 0px));
+    min-height: 0;
+}
+
+[data-theme="dark"] .wafer-chat-shell {
+    --wf-chat-mine-1: #7A3516;
+    --wf-chat-mine-2: #4B1D0A;
+    --wf-chat-theirs-bg: #2F1F16;
+    --wf-chat-theirs-ink: #FAF0E4;
+    --wf-chat-theirs-line: rgba(255, 224, 194, 0.12);
+}
+
+@media (min-width: 1200px) {
+    /* desktop phone-frame: 1.25rem margin + 1.25rem padding top and bottom (no bottom nav on chat) */
+    .wafer-workspace.wafer-desktop-app:has(.wafer-chat-shell) {
+        padding-bottom: 1.25rem;
+    }
+    .wafer-chat-shell {
+        height: calc(100dvh - 5rem);
+    }
+}
+
+.wafer-chat-shell > * {
+    flex: 0 0 auto;
+    min-width: 0;
+}
+
+/* The ONE scroll container (chat JS reads/sets its scrollTop) */
+.wafer-chat-shell > #chatMessagesList {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-behavior: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(130, 57, 25, 0.35) transparent;
+}
+
+/* Rows: never let a child push the screen wider than the column */
+#chatMessagesList .dm-row {
+    min-width: 0;
+    max-width: 100%;
+}
+
+#chatMessagesList .dm-row > .position-relative {
+    min-width: 0;
+}
+
+#chatMessagesList .dm-actions {
+    flex: 0 0 auto;
+}
+
+#chatMessagesList .dm-reactions {
+    flex-wrap: wrap;
+}
+
+/* Bubbles: warm brown (mine) / cream (theirs); wrap long words and URLs */
+.wafer-chat-bubble {
+    display: inline-block;
+    max-width: 100%;
+    padding: 0.55rem 0.9rem;
+    border-radius: 18px;
+    font-size: 0.84rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    white-space: pre-wrap;
+    animation: waferPopIn 0.28s var(--spring);
+    box-shadow: 0 3px 10px rgba(82, 25, 8, 0.10);
+}
+
+.wafer-chat-bubble.mine {
+    background: linear-gradient(135deg, var(--wf-chat-mine-1), var(--wf-chat-mine-2));
+    color: #FFF8EC;
+    border-bottom-right-radius: 6px;
+}
+
+.wafer-chat-bubble.theirs {
+    background: var(--wf-chat-theirs-bg);
+    color: var(--wf-chat-theirs-ink);
+    border: 1px solid var(--wf-chat-theirs-line);
+    border-bottom-left-radius: 6px;
+}
+
+.wafer-chat-bubble.bg-transparent {
+    background: transparent;
+    border-color: transparent;
+}
+
+/* Attachments stay inside the bubble: bounded width and height, never natural photo size */
+.wafer-chat-bubble img,
+.wf-chat-img-thumb {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: min(240px, 100%);
+    max-height: 230px;
+    object-fit: cover;
+}
+
+.wafer-chat-bubble audio {
+    display: block;
+    max-width: 100%;
+}
+
+/* Avatars: photo is always clipped to the circle, whatever the photo's natural size */
+.wf-avatar > img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: cover;
+}
+
+/* Read receipts (SeenBy), when rendered: small, sage, tucked under the bubble */
+.wf-seen-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    flex-wrap: wrap;
+    max-width: 100%;
+    margin-top: 2px;
+    font-size: 0.62rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--wf-sage-ink, #3F6B47);
+    overflow-wrap: anywhere;
+}
+
+.wf-seen-row .wf-avatar {
+    width: 14px !important;
+    height: 14px !important;
+    font-size: 6px !important;
+    box-shadow: none;
+}
+
+/* Composer: docked at the bottom of the shell, never wider than the column */
+.wafer-chat-shell > .wf-ios-composer {
+    margin-top: 0.5rem;
+    margin-bottom: env(safe-area-inset-bottom, 0px);
+    max-width: 100%;
+}
+
+.wf-ios-composer .form-control {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.wf-ios-send-btn {
+    background: var(--wafer-dark);
+    box-shadow: 0 3px 10px rgba(82, 25, 8, 0.28);
+}
+
+[data-theme="dark"] .wf-ios-send-btn {
+    background: var(--wafer-caramel);
+    color: #1E1611;
+}
+
+@media (max-width: 400px) {
+    .wf-ios-composer { gap: 0.25rem; padding: 0.3rem 0.35rem; }
+    .wf-ios-composer-btn, .wf-ios-send-btn { width: 32px; height: 32px; }
 }

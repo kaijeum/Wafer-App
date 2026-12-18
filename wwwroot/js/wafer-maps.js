@@ -400,13 +400,14 @@
             };
 
             const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            const OSM_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+            const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
             const tileLayers = {
-                street: L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-                    subdomains: 'abcd',
-                    maxZoom: 20,
-                    detectRetina: true,
-                    crossOrigin: true,
-                    attribution: '&copy; OpenStreetMap &copy; CARTO'
+                // Free OpenStreetMap standard tiles (no API key). No `crossOrigin` / `detectRetina`: OSM sends no @2x tiles
+                // and plain <img> loading is the most reliable over localhost and https://*.devtunnels.ms.
+                street: L.tileLayer(OSM_TILE_URL, {
+                    maxZoom: 19,
+                    attribution: OSM_ATTRIBUTION
                 }),
                 osm: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{x}/{y}', {
                     maxZoom: 19,
@@ -418,12 +419,11 @@
                     crossOrigin: true,
                     attribution: '&copy; Esri'
                 }),
-                night: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-                    subdomains: 'abcd',
-                    maxZoom: 20,
-                    detectRetina: true,
-                    crossOrigin: true,
-                    attribution: '&copy; OpenStreetMap &copy; CARTO'
+                // Night = the same OSM tiles, darkened with CSS (.wf-tiles-night in site.css)
+                night: L.tileLayer(OSM_TILE_URL, {
+                    maxZoom: 19,
+                    className: 'wf-tiles-night',
+                    attribution: OSM_ATTRIBUTION
                 })
             };
 
@@ -440,6 +440,9 @@
                 keepBuffer: 2
             });
             tileLayers[activeLayerKey].addTo(map);
+
+            // OSM requires visible attribution: compact control, lifted above the bottom HUD (see site.css)
+            L.control.attribution({ prefix: false, position: 'bottomleft' }).addTo(map);
 
             const fallbackOrder = ['street', 'osm', 'satellite'];
             let tileErrorCount = 0;
