@@ -4,7 +4,7 @@
 }
 
 <div class="wafer-animate-in pb-3">
-    <div class="wafer-brand-tag mb-2">WAYFER</div>
+    <div class="mb-2"><span class="wf-brand-text">WAYFER</span></div>
     <!-- Polished Wayfriend Hero Header -->
     <section class="wf-profile-hero mb-3">
         <div class="d-flex align-items-center gap-3 position-relative" style="z-index:2;">
@@ -94,7 +94,10 @@
             }
         </div>
         <div class="small text-muted d-flex flex-column gap-1" style="font-size: 0.76rem;">
-            <div><i class="bi bi-mortarboard-fill me-2" style="color:var(--wafer-brown);"></i>@Model.SchoolOrCompany</div>
+            @if (!string.IsNullOrWhiteSpace(Model.SchoolOrCompany))
+            {
+                <div><i class="bi bi-mortarboard-fill me-2" style="color:var(--wafer-brown);"></i>@Model.SchoolOrCompany</div>
+            }
             <div><i class="bi bi-geo-alt-fill me-2" style="color:var(--wafer-accent);"></i>@Model.Location</div>
         </div>
     </section>

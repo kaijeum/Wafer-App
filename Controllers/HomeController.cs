@@ -43,6 +43,15 @@ public class HomeController : Controller
             }
             if (user != null)
             {
+                var activeSession = await _db.RideSessions
+                    .Include(r => r.Participants)
+                    .Where(r => (r.Status == "Open" || r.Status == "Matched" || r.Status == "BookingConfirmed" || r.Status == "Boarded") &&
+                                (r.HostUserId == user.Id || r.Participants.Any(p => p.PassengerUserId == user.Id && p.Status != "Rejected")))
+                    .OrderByDescending(r => r.CreatedAt)
+                    .FirstOrDefaultAsync();
+
+                var activeOcc = activeSession != null ? 1 + activeSession.Participants.Count(p => p.Status == "Accepted") : 0;
+
                 profile = new UserProfileData
                 {
                     Id = user.Id,
@@ -50,7 +59,7 @@ public class HomeController : Controller
                     FirstName = user.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? user.FullName,
                     Handle = user.Handle,
                     Bio = user.Bio,
-                    SchoolOrCompany = user.SchoolOrCompany,
+                    SchoolOrCompany = user.SchoolOrCompany ?? string.Empty,
                     Location = user.Location,
                     PickupLat = user.PickupLat,
                     PickupLng = user.PickupLng,
@@ -64,8 +73,18 @@ public class HomeController : Controller
                     Mbti = user.Mbti,
                     Zodiac = user.Zodiac,
                     VerificationStatus = user.VerificationStatus,
+                    HasSubmittedId = !string.IsNullOrWhiteSpace(user.IdCardImagePath),
                     TrustRating = user.TrustRating,
-                    AvatarUrl = user.AvatarUrl
+                    ReviewCount = user.ReviewCount,
+                    AvatarUrl = user.AvatarUrl,
+                    WalletBalance = user.WalletBalance,
+                    TermsAccepted = user.TermsAcceptedAt.HasValue,
+                    ActiveRideId = activeSession?.Id,
+                    ActivePartyCode = activeSession?.PartyCode,
+                    ActiveRideDestination = activeSession?.DestinationHub,
+                    ActiveRideStatus = activeSession != null
+                        ? WayferTimeHelper.MapRideStage(activeSession.Status, activeOcc, activeSession.SeaterTier).DisplayLabel
+                        : null
                 };
 
                 ViewBag.OtherWayfriends = await _db.Users
@@ -126,6 +145,13 @@ public class HomeController : Controller
     }
 
     public IActionResult Privacy() => View();
+
+    public async Task<IActionResult> Terms()
+    {
+        var u = User.Identity?.IsAuthenticated == true ? await _userManager.GetUserAsync(User) : null;
+        ViewBag.NeedsAgreement = u != null && !u.TermsAcceptedAt.HasValue;
+        return View();
+    }
 
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public IActionResult Error()

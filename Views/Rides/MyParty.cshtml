@@ -5,6 +5,9 @@
     var pins = ViewBag.NearbyPins as List<Wafer.Services.RidePartyItem> ?? new List<Wafer.Services.RidePartyItem>();
     var radiusKm = (double)(ViewBag.RadiusKm ?? 1.8);
     var fare = ViewBag.FareEstimate as Wafer.Services.GrabFareEstimate;
+    var isPendingApproval = (bool)(ViewBag.IsPendingApproval ?? false);
+    var stages = new[] { "Searching", "Matched", "Booking Confirmed", "Boarded", "Completed" };
+    var anyBooked = Model.BookedCount > 0 || Model.Status is "BookingConfirmed" or "Boarded" or "Completed";
 
     var pinsJson = JsonSerializer.Serialize(pins.Select(p => new
     {
@@ -28,44 +31,240 @@
         <a asp-controller="Account" asp-action="Profile" class="wafer-subtab">Profile</a>
     </div>
 
-    <header class="mb-3">
-        <div class="wafer-brand-tag mb-1">WAYFER</div>
-        <h1 class="wafer-page-title mb-0">Your next shared ride</h1>
-        <p class="wafer-page-subtitle mb-0">Live route tracker, editable pins &amp; Grab fare split.</p>
+    <header class="d-flex align-items-end justify-content-between gap-2 mb-3">
+        <div>
+            <div class="mb-1"><span class="wf-brand-text">WAYFER</span></div>
+            <h1 class="wafer-page-title mb-0" style="font-size:1.42rem;">Your Shared Ride</h1>
+            <p class="wafer-page-subtitle mb-0">Live route, departure countdown &amp; TNVS boarding status.</p>
+        </div>
+        @if (Model.HasActiveParty)
+        {
+            <button type="button"
+                    onclick="navigator.clipboard?.writeText('@Model.Passcode'); if(window.showWaferToast) showWaferToast('Copied Party Code @Model.Passcode');"
+                    class="btn btn-wafer-dark btn-sm rounded-pill px-3 py-1 fw-bold wafer-tap flex-shrink-0"
+                    style="font-size:0.74rem;letter-spacing:0.05em;"
+                    title="Copy Party Code">
+                #@Model.Passcode <i class="bi bi-copy ms-1"></i>
+            </button>
+        }
     </header>
 
-    <!-- Editable Route A -> B Glass Card with Location Autocomplete -->
-    <div class="wafer-glass rounded-4 p-3 mb-3 wafer-animate-in wafer-delay-1 position-relative" style="z-index: 30;">
-        <div class="d-flex flex-column gap-2 mb-2">
-            <div class="position-relative" id="mpOriginHost">
+    @if (!Model.HasActiveParty)
+    {
+        <div class="wf-elevated-card p-4 text-center mb-3 wafer-animate-in wafer-delay-1">
+            <img src="~/images/wayfer-mascot.png" alt="Wayfer Ride" class="wf-float-icon mb-2" style="width:78px;height:78px;object-fit:contain;" />
+            <div class="fw-bold mb-1">No active ride session</div>
+            <p class="text-muted small mb-3">Discover nearby Wayfriends, host your own 4 or 6-seater room, or enter a Party Code below.</p>
+            <div class="d-flex gap-2 justify-content-center mb-3">
+                <a asp-controller="Rides" asp-action="Discover" class="btn btn-wafer-dark rounded-pill px-4 btn-sm wafer-tap">Discover Parties</a>
+                <a asp-controller="Rides" asp-action="Create" class="btn rounded-pill px-4 btn-sm wafer-tap" style="background:var(--wafer-peach);color:var(--wafer-dark);font-weight:700;">+ Host Party</a>
+            </div>
+            <form asp-controller="Rides" asp-action="JoinByCode" method="post" class="wf-compact-code-bar mx-auto" style="max-width:320px;">
+                @Html.AntiForgeryToken()
+                <div class="d-flex align-items-center justify-content-between gap-2 w-100">
+                    <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
+                        <span class="wf-code-icon"><i class="bi bi-ticket-perforated-fill"></i></span>
+                        <input type="text" name="partyCode" maxlength="12"
+                               class="form-control form-control-sm border-0 bg-transparent shadow-none p-0 fw-bold text-uppercase"
+                               style="font-size:0.76rem;"
+                               placeholder="Enter code only" required />
+                    </div>
+                    <button type="submit" class="wf-code-go wafer-tap" aria-label="Join with code" title="Join"><i class="bi bi-arrow-right"></i></button>
+                </div>
+            </form>
+        </div>
+    }
+    else
+    {
+        <!-- PART 3: 5-STAGE RIDE STATUS, DEPARTURE & TNVS BOOKING / BOARDING CARD -->
+        <section class="wf-ride-status-card mb-3 wafer-animate-in wafer-delay-1" id="mpRideStatusCard">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
                 <div class="d-flex align-items-center gap-2">
-                    <span class="wafer-route-badge is-a">A</span>
-                    <input type="text" id="mpOriginInput" value="@Model.Origin" autocomplete="off"
-                           class="form-control form-control-sm wafer-sand-input py-2 small fw-semibold"
-                           placeholder="Edit pickup location..." />
+                    <span class="wafer-status-badge urgent" id="mpStageBadge">@Model.RideStatusDisplay</span>
+                    <span class="small text-muted fw-semibold" style="font-size:0.7rem;">
+                        Session #@Model.Id &bull; PIN <strong>@Model.BoardingPin</strong>
+                    </span>
+                </div>
+                <a asp-controller="Messages" asp-action="Chat" asp-route-id="ride-@Model.Id"
+                   class="btn btn-sm rounded-pill px-3 py-1 fw-bold wafer-tap"
+                   style="background:var(--wafer-dark);color:#FFF8EC;font-size:0.72rem;">
+                    <i class="bi bi-chat-dots-fill me-1"></i>Group Chat
+                </a>
+            </div>
+
+            <!-- 5-Stage Lifecycle Stepper: Searching -> Matched -> Booking Confirmed -> Boarded -> Completed -->
+            <div class="wf-stage-stepper mb-3" id="mpStageStepper">
+                @for (int i = 0; i < stages.Length; i++)
+                {
+                    var isDone = Model.RideStageIndex > i;
+                    var isCurrent = Model.RideStageIndex == i;
+                    <div class="wf-stage-step @(isDone ? "is-done" : "") @(isCurrent ? "is-current" : "")" data-stage-idx="@i">
+                        <span class="wf-stage-dot">
+                            @if (isDone)
+                            {
+                                <i class="bi bi-check"></i>
+                            }
+                            else
+                            {
+                                @(i + 1)
+                            }
+                        </span>
+                        <span class="wf-stage-label">@stages[i]</span>
+                    </div>
+                }
+            </div>
+
+            <!-- Compact Ride Details Grid (C. Ride Details) -->
+            <div class="wf-ride-meta-grid mb-2">
+                <div class="wf-ride-meta-cell">
+                    <span class="wf-meta-key"><i class="bi bi-clock-fill me-1"></i>DEPARTURE</span>
+                    <span class="wf-meta-val" id="mpDepartureCountdown"
+                          data-departure-utc="@Model.DepartureTimeUtc"
+                          data-urgency="@Model.BookingUrgency"
+                          data-status="@Model.Status">@Model.DepartureLabel</span>
+                </div>
+                <div class="wf-ride-meta-cell">
+                    <span class="wf-meta-key"><i class="bi bi-person-walking me-1"></i>PROXIMITY</span>
+                    <span class="wf-meta-val" id="mpProximityLabel">@Model.ProximityLabel</span>
+                </div>
+                <div class="wf-ride-meta-cell">
+                    <span class="wf-meta-key"><i class="bi bi-car-front-fill me-1"></i>VEHICLE</span>
+                    <span class="wf-meta-val">@Model.SeaterTier-Seater @Model.RideProvider (Seat @Model.ChosenSeat)</span>
+                </div>
+                <div class="wf-ride-meta-cell">
+                    <span class="wf-meta-key"><i class="bi bi-check2-all me-1"></i>TNVS STATUS</span>
+                    <span class="wf-meta-val" id="mpBookedBoardedSummary">
+                        @Model.BookedCount/@Model.OccupiedSeats Booked &bull; @Model.BoardedCount/@Model.OccupiedSeats Boarded
+                    </span>
                 </div>
             </div>
-            <div class="position-relative" id="mpDestHost">
-                <div class="d-flex align-items-center gap-2">
-                    <span class="wafer-route-badge is-b">B</span>
-                    <input type="text" id="mpDestInput" value="@Model.Destination" autocomplete="off"
-                           class="form-control form-control-sm wafer-sand-input py-2 small fw-semibold"
-                           placeholder="Edit destination..." />
+
+            @if (!string.IsNullOrWhiteSpace(Model.BookingReferenceCode))
+            {
+                <div class="px-2 py-1 rounded-3 mb-2 small d-flex align-items-center justify-content-between"
+                     id="mpBookingRefBox"
+                     style="background:rgba(28,139,75,0.10);color:#166534;font-size:0.72rem;">
+                    <span><i class="bi bi-receipt me-1"></i><strong>Confirmed TNVS Note:</strong> <span id="mpBookingRefVal">@Model.BookingReferenceCode</span></span>
+                </div>
+            }
+            else
+            {
+                <div class="px-2 py-1 rounded-3 mb-2 small d-none" id="mpBookingRefBox"
+                     style="background:rgba(28,139,75,0.10);color:#166534;font-size:0.72rem;">
+                    <span><i class="bi bi-receipt me-1"></i><strong>Confirmed TNVS Note:</strong> <span id="mpBookingRefVal"></span></span>
+                </div>
+            }
+
+            <!-- A & B: Individual Booking Confirmation & TNVS Boarding Confirmation Buttons -->
+            @if (isPendingApproval)
+            {
+                <div class="alert alert-warning rounded-3 py-2 px-3 small mb-0">
+                    <i class="bi bi-hourglass-split me-1"></i>Waiting for the host to approve your join request before booking/boarding controls unlock.
+                </div>
+            }
+            else if (Model.Status is not ("Cancelled" or "Expired" or "Completed"))
+            {
+                <div class="d-flex flex-column gap-2 pt-2 border-top" style="border-color:var(--glass-hairline) !important;">
+                    @if (!Model.CurrentUserHasBooked)
+                    {
+                        <form asp-controller="Rides" asp-action="ConfirmBooking" method="post" id="mpConfirmBookingForm" class="d-flex flex-column gap-2 m-0">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.Id" />
+                            <div class="d-flex gap-2">
+                                <input type="text" name="bookingReference" maxlength="50"
+                                       class="form-control form-control-sm wafer-sand-input py-1"
+                                       style="font-size:0.74rem;"
+                                       placeholder="Optional user booking ref / note" />
+                                <button type="submit" id="mpBtnBooked"
+                                        class="btn btn-sm rounded-pill px-3 py-1 fw-bold flex-shrink-0 wafer-tap"
+                                        style="background:#1C8B4B;color:#FFFFFF;font-size:0.75rem;">
+                                    <i class="bi bi-check2-circle me-1"></i>I've Booked My Ride
+                                </button>
+                            </div>
+                        </form>
+                    }
+                    else
+                    {
+                        <div class="d-flex align-items-center justify-content-between px-3 py-1 rounded-pill"
+                             style="background:rgba(28,139,75,0.12);color:#166534;font-size:0.74rem;">
+                            <span class="fw-bold"><i class="bi bi-check-circle-fill me-1"></i>You confirmed: I've Booked My Ride</span>
+                            <span class="badge rounded-pill text-bg-success" style="font-size:0.6rem;">Saved</span>
+                        </div>
+                    }
+
+                    <div class="d-flex flex-wrap gap-2">
+                        <form asp-controller="Rides" asp-action="ConfirmBoarding" method="post" id="mpConfirmBoardingForm" class="flex-grow-1 m-0">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.Id" />
+                            <button type="submit" id="mpBtnBoarded"
+                                    disabled="@(Model.CurrentUserHasBoarded || !anyBooked)"
+                                    class="btn btn-sm rounded-pill py-2 px-3 fw-bold w-100 wafer-tap"
+                                    style="background:@(Model.CurrentUserHasBoarded ? "rgba(130,57,25,0.16)" : "linear-gradient(135deg,#823919,#521908)");color:@(Model.CurrentUserHasBoarded ? "#521908" : "#FFFFFF");border:none;font-size:0.76rem;">
+                                <i class="bi @(Model.CurrentUserHasBoarded ? "bi-check-all" : "bi-box-arrow-in-right") me-1"></i>
+                                @(Model.CurrentUserHasBoarded ? "You've Boarded ✓" : (anyBooked ? "I've Boarded" : "I've Boarded (Book Ride First)"))
+                            </button>
+                        </form>
+
+                        @if (Model.IsHost && Model.Status == "Open" && Model.OccupiedSeats >= 2)
+                        {
+                            <form asp-controller="Rides" asp-action="LockMatch" method="post" class="m-0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@Model.Id" />
+                                <button type="submit" class="btn btn-wafer-dark btn-sm rounded-pill py-2 px-3 fw-bold wafer-tap" style="font-size:0.74rem;">
+                                    <i class="bi bi-people-fill me-1"></i>Lock Match (@Model.OccupiedSeats/@Model.SeaterTier)
+                                </button>
+                            </form>
+                        }
+
+                        @if (Model.IsHost && (Model.BoardedCount > 0 || Model.Status is "BookingConfirmed" or "Boarded"))
+                        {
+                            <form asp-controller="Rides" asp-action="CloseParty" method="post" class="m-0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@Model.Id" />
+                                <input type="hidden" name="status" value="Completed" />
+                                <button type="submit" class="btn btn-wafer-dark btn-sm rounded-pill py-2 px-3 fw-bold wafer-tap" style="font-size:0.74rem;">
+                                    <i class="bi bi-flag-fill me-1"></i>Complete Ride
+                                </button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            }
+        </section>
+
+        <!-- Editable Route A -> B Glass Card with Location Autocomplete -->
+        <div class="wafer-glass rounded-4 p-3 mb-3 wafer-animate-in wafer-delay-1 position-relative" style="z-index: 30;">
+            <div class="d-flex flex-column gap-2 mb-2">
+                <div class="position-relative" id="mpOriginHost">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="wafer-route-badge is-a">A</span>
+                        <input type="text" id="mpOriginInput" value="@Model.Origin" autocomplete="off"
+                               class="form-control form-control-sm wafer-sand-input py-2 small fw-semibold"
+                               placeholder="Pickup location..." />
+                    </div>
+                </div>
+                <div class="position-relative" id="mpDestHost">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="wafer-route-badge is-b">B</span>
+                        <input type="text" id="mpDestInput" value="@Model.Destination" autocomplete="off"
+                               class="form-control form-control-sm wafer-sand-input py-2 small fw-semibold"
+                               placeholder="Destination..." />
+                    </div>
                 </div>
             </div>
-        </div>
 
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2 pt-2 border-top small"
-             style="border-color: var(--glass-hairline) !important;">
-            <span class="text-muted">Seat <strong>@Model.ChosenSeat</strong> &bull; @Model.SeaterTier-Seater &bull; Code <strong>@Model.Passcode</strong></span>
-            <span class="fw-bold" id="mpFareBadge" style="color: var(--wafer-accent);">
-                Est. ₱@((fare?.SplitFare ?? Model.SplitFare).ToString("0"))–₱@((fare?.SplitFareHigh ?? Model.SplitFareHigh).ToString("0"))/pax (Total ₱@((fare?.EstimatedTotal ?? Model.EstimatedFare).ToString("0"))–₱@((fare?.PeakHighTotal ?? Model.PeakHighFare).ToString("0")))
-            </span>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2 pt-2 border-top small"
+                 style="border-color: var(--glass-hairline) !important; font-size:0.74rem;">
+                <span class="text-muted">Seat <strong>@Model.ChosenSeat</strong> &bull; @Model.SeaterTier-Seater &bull; Code <strong>@Model.Passcode</strong></span>
+                <span class="fw-bold" id="mpFareBadge" style="color: var(--wafer-accent); font-variant-numeric:tabular-nums;">
+                    Est. ₱@((fare?.SplitFare ?? Model.SplitFare).ToString("0"))–₱@((fare?.SplitFareHigh ?? Model.SplitFareHigh).ToString("0"))/pax (Total ₱@((fare?.EstimatedTotal ?? Model.EstimatedFare).ToString("0")))
+                </span>
+            </div>
         </div>
-    </div>
+    }
 
-    <!-- Real Interactive Leaflet.js Map (Replaces Dummy SVG Map) -->
-    <div class="wafer-leaflet-shell mb-4 wafer-animate-in wafer-delay-2" id="mpMapShell">
+    <!-- Interactive Map -->
+    <div class="wafer-leaflet-shell mb-3 wafer-animate-in wafer-delay-2" id="mpMapShell">
         <div class="wafer-map-hud-top">
             <div class="wafer-map-tap-group">
                 <button type="button" class="wafer-tap-mode active" data-mode="auto">Tap: Menu</button>
@@ -85,7 +284,7 @@
             </div>
         </div>
 
-        <div id="myPartyLeafletMap" class="wafer-leaflet-canvas" style="height: 265px;"></div>
+        <div id="myPartyLeafletMap" class="wafer-leaflet-canvas" style="height: 250px;"></div>
 
         <div class="wafer-map-hud-bottom">
             <div class="d-flex flex-wrap gap-1">
@@ -102,28 +301,27 @@
         </div>
     </div>
 
-    <!-- WAYFRIENDS COMPLETED! GUI (Shown when 4/4 or 6/6 match is complete) -->
     @if (Model.HasActiveParty)
     {
+        <!-- WAYFRIENDS MATCHED CARD -->
         <div id="wayfriendsCompletedCard"
              class="wafer-featured-brown-card rounded-4 p-4 mb-3 text-center shadow-lg wafer-animate-in @(Model.IsMatchCompleted ? "" : "d-none")">
             <div class="mb-2">
-                <img src="~/images/icons/match-created.png" alt="Match created" class="wf-wayfriend-celebrate-anim" style="width:94px;height:auto;" />
+                <img src="~/images/icons/match-created.png" alt="Match created" class="wf-wayfriend-celebrate-anim" style="width:86px;height:auto;" />
             </div>
             <div class="wafer-status-badge urgent mb-2" id="completedRatioBadge">
-                @Model.OccupiedSeats/@Model.SeaterTier MATCHED
+                @Model.OccupiedSeats/@Model.SeaterTier &bull; @Model.RideStatusDisplay
             </div>
-            <h2 class="h4 fw-bold text-white mb-1">Wayfriends completed!</h2>
+            <h2 class="h5 fw-bold text-white mb-1">Wayfriends Matched!</h2>
             <p class="small mb-3" style="color: rgba(255,248,236,0.85);">
-                All seats are filled! Your group chat with the host and members is ready.
+                Coordinate pickup, confirm TNVS booking &amp; boarding, and chat in real time.
             </p>
 
-            <!-- Overlapping Confirmed Member Avatars -->
             <div class="d-flex justify-content-center align-items-center mb-3">
                 @for (int i = 0; i < Model.ConfirmedMembers.Count; i++)
                 {
                     var m = Model.ConfirmedMembers[i];
-                    <span style="@(i > 0 ? "margin-left:-10px;" : "")">
+                    <span class="d-inline-flex" style="@(i > 0 ? "margin-left:-10px;" : "")">
                         <partial name="_Avatar" model="new Wafer.Services.AvatarModel(m.AvatarUrl, m.FullName, 40, m.UserId, Ring: true)" />
                     </span>
                 }
@@ -134,56 +332,33 @@
                asp-action="Chat"
                asp-route-id="ride-@Model.Id"
                class="btn rounded-pill px-4 py-2 fw-bold w-100 wafer-tap"
-               style="background:#FFF8EC;color:var(--wafer-dark);font-size:0.9rem;">
-                Proceed to chat <i class="bi bi-chat-dots-fill ms-1"></i>
+               style="background:#FFF8EC;color:var(--wafer-dark);font-size:0.88rem;">
+                Open Group Chat <i class="bi bi-chat-dots-fill ms-1"></i>
             </a>
         </div>
-    }
 
-    @if (!Model.HasActiveParty)
-    {
-        <div class="wf-elevated-card p-4 text-center mb-3 wafer-animate-in wafer-delay-3">
-            <img src="~/images/icons/car.jpg" alt="Wayfer Ride" class="wf-float-icon mb-3 rounded-4" style="width:76px;height:76px;object-fit:cover;" />
-            <div class="fw-bold mb-1">No active party yet</div>
-            <p class="text-muted small mb-3">Join a nearby party or host your own room to start matching.</p>
-            <div class="d-flex gap-2 justify-content-center">
-                <a asp-controller="Rides" asp-action="Discover" class="btn btn-wafer-dark rounded-pill px-4 btn-sm wafer-tap">Discover Parties</a>
-                <a asp-controller="Rides" asp-action="Create" class="btn rounded-pill px-4 btn-sm wafer-tap" style="background:var(--wafer-peach);color:var(--wafer-dark);font-weight:600;">+ Host Party</a>
-            </div>
-        </div>
-    }
-    else
-    {
-        <!-- Finding your wafriends! / Searching for wafriends... Collapsible Card -->
+        <!-- Party Members & Individual Booking / Boarding Status List -->
         var pendingRequests = Model.Requests.Where(r => r.Status == "Pending").ToList();
         <div class="wafer-glass rounded-4 p-3 mb-3 wafer-animate-in wafer-delay-3">
             <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
                 <div>
                     <h2 class="h6 fw-bold mb-0">
-                        @(pendingRequests.Count > 0 ? "Finding your wafriends!" : (Model.IsMatchCompleted ? "Your Wayfriends Party" : "Searching for wafriends..."))
+                        @(pendingRequests.Count > 0 ? "Join Requests & Riders" : (Model.IsMatchCompleted ? "Confirmed Riders" : "Searching for Wayfriends..."))
                     </h2>
-                    <p class="text-muted mb-0" style="font-size: 0.74rem;">
-                        @Model.OccupiedSeats/@Model.SeaterTier seats filled &bull; @(pendingRequests.Count > 0 ? "Review requests for your party" : "Live party status")
+                    <p class="text-muted mb-0" style="font-size: 0.72rem;">
+                        @Model.OccupiedSeats/@Model.SeaterTier seats filled &bull; Individual booking &amp; boarding status
                     </p>
                 </div>
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex align-items-center gap-1">
                     <button type="button" onclick="location.reload()"
                             class="btn btn-sm btn-light rounded-circle"
                             title="Refresh party"
-                            style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;">
+                            style="width:28px;height:28px;display:flex;align-items:center;justify-content:center;">
                         <i class="bi bi-arrow-clockwise small"></i>
                     </button>
-                    <span class="badge rounded-pill px-2 py-1" style="background:var(--wafer-peach);color:var(--wafer-dark);font-size:0.72rem;">
+                    <span class="badge rounded-pill px-2 py-1" style="background:var(--wafer-peach);color:var(--wafer-dark);font-size:0.7rem;">
                         @Model.OccupiedSeats/@Model.SeaterTier
                     </span>
-                    <button type="button"
-                            class="btn btn-sm btn-light rounded-circle"
-                            data-bs-toggle="collapse"
-                            data-bs-target="#partyRequestsBody"
-                            aria-expanded="true"
-                            style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;">
-                        <i class="bi bi-chevron-up small"></i>
-                    </button>
                 </div>
             </div>
 
@@ -196,75 +371,97 @@
                 @if (!Model.IsMatchCompleted && pendingRequests.Count == 0)
                 {
                     <div id="searchingStateBox" class="p-3 rounded-4 text-center mb-2 @(timedOutNoMatch ? "d-none" : "")" style="background: rgba(255,229,196,0.35);">
-                        <div class="d-flex justify-content-end mb-1">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="small fw-bold" style="font-size:0.7rem;color:var(--wafer-brown);">Share Code: <strong>@Model.Passcode</strong></span>
                             @if (Model.IsHost)
                             {
-                                <form asp-controller="Rides" asp-action="CloseParty" method="post">
+                                <form asp-controller="Rides" asp-action="CloseParty" method="post" class="m-0">
+                                    @Html.AntiForgeryToken()
                                     <input type="hidden" name="id" value="@Model.Id" />
                                     <input type="hidden" name="status" value="Cancelled" />
-                                    <button type="submit" class="btn btn-wafer-dark btn-sm rounded-pill px-3" style="font-size:0.7rem;">Delete Party</button>
+                                    <button type="submit" class="btn btn-wafer-dark btn-sm rounded-pill px-3" style="font-size:0.68rem;">Cancel Party</button>
                                 </form>
                             }
                             else
                             {
-                                <form asp-controller="Rides" asp-action="LeaveParty" method="post">
+                                <form asp-controller="Rides" asp-action="LeaveParty" method="post" class="m-0">
+                                    @Html.AntiForgeryToken()
                                     <input type="hidden" name="id" value="@Model.Id" />
-                                    <button type="submit" class="btn btn-wafer-dark btn-sm rounded-pill px-3" style="font-size:0.7rem;">Leave</button>
+                                    <button type="submit" class="btn btn-wafer-dark btn-sm rounded-pill px-3" style="font-size:0.68rem;">Leave Party</button>
                                 </form>
                             }
                         </div>
                         <div class="my-2">
-                            <img src="~/images/icons/searching-wayfriends.png" alt="Searching for wayfriends" class="wf-wayfriend-search-anim" style="width:88px;height:auto;" />
+                            <img src="~/images/icons/searching-wayfriends.png" alt="Searching for wayfriends" class="wf-wayfriend-search-anim" style="width:82px;height:auto;" />
                         </div>
                         <div class="wf-infinite-loader mx-auto mb-3">
                             <div class="wf-infinite-loader-bar"></div>
                         </div>
                         <a asp-controller="Messages" asp-action="Chat" asp-route-id="ride-@Model.Id"
                            class="btn btn-wafer-dark btn-sm rounded-pill px-4 py-1 fw-bold wafer-tap" style="font-size:0.74rem;">
-                            <i class="bi bi-chat-dots-fill me-1"></i>Enter Chat
+                            <i class="bi bi-chat-dots-fill me-1"></i>Enter Group Chat
                         </a>
                     </div>
 
                     <div id="noWayfriendsFoundBox" class="p-3 rounded-4 text-center mb-2 @(timedOutNoMatch ? "" : "d-none")" style="background: rgba(255,229,196,0.45);">
                         <div class="my-2">
-                            <img src="~/images/icons/no-wayfriends.png" alt="No wayfriends found" class="wf-wayfriend-sad-anim" style="width:88px;height:auto;" />
+                            <img src="~/images/icons/no-wayfriends.png" alt="No wayfriends found" class="wf-wayfriend-sad-anim" style="width:82px;height:auto;" />
                         </div>
-                        <div class="fw-bold small mb-1" style="color:var(--wafer-dark);">No wayfriends found</div>
-                        <p class="text-muted mb-2" style="font-size:0.72rem;">We've been searching for over 10 minutes. Try adjusting your settings or deleting this party.</p>
+                        <div class="fw-bold small mb-1" style="color:var(--wafer-dark);">No Wayfriends matched yet</div>
+                        <p class="text-muted mb-2" style="font-size:0.72rem;">Share your Party Code <strong>@Model.Passcode</strong> or adjust your party settings.</p>
                         @if (Model.IsHost)
                         {
                             <div class="d-flex justify-content-center gap-2">
                                 <button type="button" class="btn btn-sm rounded-pill px-3 fw-semibold"
                                         style="background:var(--wafer-peach);color:var(--wafer-dark);font-size:0.72rem;"
                                         data-bs-toggle="modal" data-bs-target="#partySettingsModal">
-                                    Change settings
+                                    Edit settings
                                 </button>
                                 <form asp-controller="Rides" asp-action="CloseParty" method="post" class="m-0">
+                                    @Html.AntiForgeryToken()
                                     <input type="hidden" name="id" value="@Model.Id" />
                                     <input type="hidden" name="status" value="Cancelled" />
-                                    <button type="submit" class="btn btn-danger btn-sm rounded-pill px-3 fw-semibold" style="font-size:0.72rem;">Delete Party</button>
+                                    <button type="submit" class="btn btn-danger btn-sm rounded-pill px-3 fw-semibold" style="font-size:0.72rem;">Cancel Party</button>
                                 </form>
                             </div>
                         }
                     </div>
                 }
 
-                <!-- Confirmed Party Members -->
-                <div class="d-flex flex-column gap-2 mb-2">
+                <!-- Confirmed Party Members with Individual Booking & Boarding Badges -->
+                <div class="d-flex flex-column gap-2 mb-2" id="mpConfirmedMembersList">
                     @foreach (var member in Model.ConfirmedMembers)
                     {
-                        <div class="p-2 px-3 rounded-4 d-flex align-items-center justify-content-between gap-2" style="background: rgba(255,255,255,0.65);">
+                        <div class="p-2 px-3 rounded-4 d-flex align-items-center justify-content-between gap-2"
+                             data-member-uid="@member.UserId"
+                             style="background: rgba(255,255,255,0.72); border:1px solid rgba(82,25,8,0.06);">
                             <div class="d-flex align-items-center gap-2 min-w-0">
                                 <partial name="_Avatar" model="new Wafer.Services.AvatarModel(member.AvatarUrl, member.FullName, 38, member.UserId)" />
                                 <div class="min-w-0">
                                     <div class="fw-bold small text-truncate">@member.FullName @(member.IsHost ? "(Host)" : "")</div>
-                                    <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="@member.UserId"
-                                       class="text-muted text-decoration-none" style="font-size: 0.7rem;">
-                                        View Profile &bull; @member.Mbti
-                                    </a>
+                                    <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                        <span class="badge rounded-pill" style="background:rgba(82,25,8,0.08);color:var(--wafer-dark);font-size:0.6rem;">
+                                            Seat @member.Seat
+                                        </span>
+                                        <span class="wf-member-book-badge badge rounded-pill @(member.HasBooked ? "" : "d-none")"
+                                              style="background:rgba(28,139,75,0.14);color:#166534;font-size:0.6rem;">
+                                            <i class="bi bi-check2-circle me-1"></i>Booked @(!string.IsNullOrEmpty(member.BookedAtLabel) ? $"• {member.BookedAtLabel}" : "")
+                                        </span>
+                                        <span class="wf-member-board-badge badge rounded-pill @(member.HasBoarded ? "" : "d-none")"
+                                              style="background:rgba(130,57,25,0.15);color:#521908;font-size:0.6rem;">
+                                            <i class="bi bi-car-front-fill me-1"></i>Boarded @(!string.IsNullOrEmpty(member.BoardedAtLabel) ? $"• {member.BoardedAtLabel}" : "")
+                                        </span>
+                                        @if (!member.HasBooked && !member.HasBoarded)
+                                        {
+                                            <span class="wf-member-wait-badge text-muted" style="font-size:0.64rem;">Awaiting booking</span>
+                                        }
+                                    </div>
                                 </div>
                             </div>
-                            <span class="wafer-status-badge urgent">Seat @member.Seat</span>
+                            <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="@member.UserId"
+                               class="btn btn-light btn-sm rounded-pill px-2 py-1 fw-semibold flex-shrink-0" style="font-size:0.68rem;">
+                                Profile
+                            </a>
                         </div>
                     }
                 </div>
@@ -273,84 +470,101 @@
                 <div class="d-flex flex-column gap-2">
                     @foreach (var req in pendingRequests)
                     {
-                        <div class="p-2 px-3 rounded-4 d-flex align-items-center justify-content-between gap-2" style="background: rgba(255,255,255,0.85);">
+                        <div class="p-2 px-3 rounded-4 d-flex align-items-center justify-content-between gap-2" style="background: rgba(255,255,255,0.88);">
                             <div class="d-flex align-items-center gap-2 min-w-0">
-                                <partial name="_Avatar" model="new Wafer.Services.AvatarModel(req.AvatarUrl, req.Name, 40, req.UserId)" />
+                                <partial name="_Avatar" model="new Wafer.Services.AvatarModel(req.AvatarUrl, req.Name, 38, req.UserId)" />
                                 <div class="min-w-0">
                                     <div class="fw-bold small text-truncate">@req.Name</div>
                                     <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="@req.UserId"
-                                       class="text-muted text-decoration-none" style="font-size: 0.72rem;">
-                                        View Profile &bull; @req.Mbti
+                                       class="text-muted text-decoration-none" style="font-size: 0.7rem;">
+                                        Seat @req.ChosenSeat &bull; View Profile
                                     </a>
                                 </div>
                             </div>
-                            <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                                <form asp-controller="Rides" asp-action="HandleRequest" method="post">
-                                    <input type="hidden" name="requestId" value="@req.Id" />
-                                    <input type="hidden" name="decision" value="Accept" />
-                                    <button type="submit" class="btn btn-wafer-dark btn-sm rounded-pill px-3 wafer-tap" style="font-size: 0.72rem;">
-                                        Accept
-                                    </button>
-                                </form>
-                                <form asp-controller="Rides" asp-action="HandleRequest" method="post">
-                                    <input type="hidden" name="requestId" value="@req.Id" />
-                                    <input type="hidden" name="decision" value="Reject" />
-                                    <button type="submit" class="btn btn-sm rounded-pill px-3 wafer-tap"
-                                            style="background: var(--wafer-cream); color: var(--wafer-dark); font-size: 0.72rem; font-weight: 600;">
-                                        Reject
-                                    </button>
-                                </form>
-                            </div>
+                            @if (Model.IsHost)
+                            {
+                                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                    <form asp-controller="Rides" asp-action="HandleRequest" method="post" class="m-0">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="requestId" value="@req.Id" />
+                                        <input type="hidden" name="decision" value="Accept" />
+                                        <button type="submit" class="btn btn-wafer-dark btn-sm rounded-pill px-3 wafer-tap" style="font-size: 0.7rem;">
+                                            Accept
+                                        </button>
+                                    </form>
+                                    <form asp-controller="Rides" asp-action="HandleRequest" method="post" class="m-0">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="requestId" value="@req.Id" />
+                                        <input type="hidden" name="decision" value="Reject" />
+                                        <button type="submit" class="btn btn-sm rounded-pill px-3 wafer-tap"
+                                                style="background: var(--wafer-cream); color: var(--wafer-dark); font-size: 0.7rem; font-weight: 600;">
+                                            Decline
+                                        </button>
+                                    </form>
+                                </div>
+                            }
                         </div>
                     }
                 </div>
 
-                @if (Model.IsHost)
-                {
-                    <div class="d-flex justify-content-between align-items-center gap-2 mt-2 pt-2 border-top" style="border-color:var(--glass-hairline) !important;">
+                <div class="d-flex justify-content-between align-items-center gap-2 mt-2 pt-2 border-top" style="border-color:var(--glass-hairline) !important;">
+                    @if (Model.IsHost)
+                    {
                         <form asp-controller="Rides" asp-action="CloseParty" method="post" class="m-0">
+                            @Html.AntiForgeryToken()
                             <input type="hidden" name="id" value="@Model.Id" />
                             <input type="hidden" name="status" value="Cancelled" />
                             <button type="submit" class="btn btn-sm rounded-pill px-3 fw-semibold wafer-tap"
-                                    style="background:rgba(217,38,28,0.12);color:#D9261C;font-size:0.74rem;">
-                                <i class="bi bi-trash3 me-1"></i>Delete Party
+                                    style="background:rgba(217,38,28,0.12);color:#D9261C;font-size:0.72rem;">
+                                <i class="bi bi-x-circle me-1"></i>Cancel Party
                             </button>
                         </form>
                         <button type="button"
                                 class="btn btn-sm rounded-pill px-3 fw-semibold wafer-tap"
-                                style="background: var(--wafer-peach); color: var(--wafer-dark); font-size: 0.74rem;"
+                                style="background: var(--wafer-peach); color: var(--wafer-dark); font-size: 0.72rem;"
                                 data-bs-toggle="modal"
                                 data-bs-target="#partySettingsModal">
-                            Change party settings
+                            <i class="bi bi-sliders2 me-1"></i>Party &amp; Departure Settings
                         </button>
-                    </div>
-                }
+                    }
+                    else
+                    {
+                        <form asp-controller="Rides" asp-action="LeaveParty" method="post" class="m-0 ms-auto">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.Id" />
+                            <button type="submit" class="btn btn-sm rounded-pill px-3 fw-semibold wafer-tap"
+                                    style="background:rgba(217,38,28,0.12);color:#D9261C;font-size:0.72rem;">
+                                <i class="bi bi-box-arrow-right me-1"></i>Leave Party
+                            </button>
+                        </form>
+                    }
+                </div>
             </div>
         </div>
     }
 </div>
 
-<!-- Match Succeeded Celebration Popup Modal (Auto-proceeds to Group Chat) -->
+<!-- Match Succeeded Celebration Popup Modal -->
 @if (Model.HasActiveParty)
 {
     <div class="modal fade" id="matchSucceededModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content border-0 bg-transparent shadow-none">
                 <div class="wf-match-success-card p-4 text-center">
-                    <img src="~/images/icons/match-success.svg" alt="Match Succeeded" class="wf-float-icon mb-2" style="width:84px;height:84px;" />
+                    <img src="~/images/icons/match-success.svg" alt="Match Succeeded" class="wf-float-icon mb-2" style="width:80px;height:80px;" />
                     <div class="wafer-status-badge urgent mb-2" id="modalMatchRatio">
                         @Model.OccupiedSeats/@Model.SeaterTier WAYFRIENDS MATCHED
                     </div>
                     <h2 class="h4 fw-bold text-white mb-1">Match Succeeded!</h2>
                     <p class="small mb-3" style="color: rgba(255,248,236,0.88);">
-                        Wayfriends completed! Auto-proceeding to your group chat...
+                        Opening your Wayfer group chat...
                     </p>
 
                     <div class="d-flex justify-content-center align-items-center mb-3">
                         @for (int i = 0; i < Model.ConfirmedMembers.Count; i++)
                         {
                             var m = Model.ConfirmedMembers[i];
-                            <span style="@(i > 0 ? "margin-left:-10px;" : "")">
+                            <span class="d-inline-flex" style="@(i > 0 ? "margin-left:-10px;" : "")">
                                 <partial name="_Avatar" model="new Wafer.Services.AvatarModel(m.AvatarUrl, m.FullName, 42, m.UserId, Ring: true)" />
                             </span>
                         }
@@ -365,7 +579,7 @@
                        asp-action="Chat"
                        asp-route-id="ride-@Model.Id"
                        class="btn rounded-pill px-4 py-2 fw-bold w-100 wafer-tap"
-                       style="background:#FFF8EC;color:var(--wafer-dark);font-size:0.92rem;">
+                       style="background:#FFF8EC;color:var(--wafer-dark);font-size:0.9rem;">
                         Proceed to chat now <i class="bi bi-arrow-right ms-1"></i>
                     </a>
                 </div>
@@ -374,36 +588,58 @@
     </div>
 }
 
-<!-- Party Settings Modal -->
+<!-- Party & Departure Settings Modal -->
 <div class="modal fade" id="partySettingsModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 wafer-glass-strong">
-            <form asp-controller="Rides" asp-action="UpdatePartySettings" method="post">
+            <form asp-controller="Rides" asp-action="UpdatePartySettings" method="post" id="partySettingsForm">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.Id" />
+                <input type="hidden" name="scheduledDepartureIso" id="settingsScheduledIso" value="" />
+                <input type="hidden" name="clientTzOffsetMinutes" id="settingsTzOffset" value="" />
                 <div class="modal-header border-0 pb-0">
-                    <h5 class="modal-title fw-bold">Party Settings</h5>
+                    <h5 class="modal-title fw-bold">Party &amp; Departure Settings</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body d-flex flex-column gap-3">
-                    <div>
-                        <label class="wafer-field-label">Seater Tier</label>
-                        <select name="maxPassengers" class="form-select wafer-sand-input">
-                            <option value="4" selected="@(Model.SeaterTier == 4)">4-Seater Grab</option>
-                            <option value="6" selected="@(Model.SeaterTier == 6)">6-Seater Grab</option>
-                        </select>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="wafer-field-label">Vehicle Type</label>
+                            <select name="maxPassengers" class="form-select wafer-sand-input">
+                                <option value="4" selected="@(Model.SeaterTier == 4)">4-Seater Grab</option>
+                                <option value="6" selected="@(Model.SeaterTier == 6)">6-Seater Grab</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="wafer-field-label">Schedule Type</label>
+                            <select name="bookingUrgency" id="settingsUrgencySelect" class="form-select wafer-sand-input"
+                                    onchange="document.getElementById('settingsDepartureRow').classList.toggle('d-none', this.value !== 'Upcoming')">
+                                <option value="Urgent" selected="@(Model.BookingUrgency != "Upcoming")">Urgent (Now)</option>
+                                <option value="Upcoming" selected="@(Model.BookingUrgency == "Upcoming")">Upcoming</option>
+                            </select>
+                        </div>
                     </div>
+
+                    <div id="settingsDepartureRow" class="@(Model.BookingUrgency == "Upcoming" ? "" : "d-none")">
+                        <label class="wafer-field-label">Departure Date &amp; Time</label>
+                        <input type="datetime-local" name="scheduledDeparture" id="settingsScheduledInput"
+                               data-init-utc="@Model.DepartureTimeUtc"
+                               class="form-control wafer-sand-input" />
+                    </div>
+
                     <div>
                         <label class="wafer-field-label">Co-passenger Preference</label>
                         <select name="preference" class="form-select wafer-sand-input">
-                            <option value="Anyone" selected>Anyone</option>
-                            <option value="Same age as you">Same / nearest age bracket (e.g. 18-22)</option>
-                            <option value="Same sex as you">Same sex as you</option>
+                            <option value="Anyone" selected="@(Model.Preference == "Anyone")">Anyone</option>
+                            <option value="Same age as you" selected="@(Model.Preference == "Same age as you")">Same age bracket (18–25, 26–40, 41+)</option>
+                            <option value="Same sex as you" selected="@(Model.Preference == "Same sex as you")">Same gender as me</option>
                         </select>
                     </div>
                     <div>
                         <label class="wafer-field-label">Join Confirmation</label>
                         <select name="requiresHostApproval" class="form-select wafer-sand-input">
                             <option value="false" selected="@(!Model.RequiresHostApproval)">Auto-Confirm (Instant join)</option>
-                            <option value="true" selected="@(Model.RequiresHostApproval)">Manual Approval (Accept / Reject)</option>
+                            <option value="true" selected="@(Model.RequiresHostApproval)">Manual Approval (Accept / Decline)</option>
                         </select>
                     </div>
                     <div>
@@ -424,9 +660,125 @@
             const hasActiveParty = @(Model.HasActiveParty ? "true" : "false");
             const activeRideId = @Model.Id;
             const matchJustCompleted = @(TempData["MatchJustCompleted"] as string == "true" ? "true" : "false");
+            const proximityMinutes = @Model.ProximityMinutes;
             let autoRedirectTimer = null;
+            let matchRedirectInProgress = false;
+            let proximityAlertShown = false;
+
+            // Hydrate settings datetime-local input in local device timezone
+            const schedInp = document.getElementById('settingsScheduledInput');
+            if (schedInp) {
+                const initUtc = schedInp.getAttribute('data-init-utc');
+                const dt = initUtc ? new Date(initUtc) : new Date(Date.now() + 3600 * 1000);
+                if (!Number.isNaN(dt.getTime())) {
+                    const localDt = new Date(dt.getTime() - dt.getTimezoneOffset() * 60000);
+                    schedInp.value = localDt.toISOString().slice(0, 16);
+                }
+                const nowLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
+                schedInp.min = nowLocal.toISOString().slice(0, 16);
+            }
+
+            document.getElementById('partySettingsForm')?.addEventListener('submit', (e) => {
+                document.getElementById('settingsTzOffset').value = String(new Date().getTimezoneOffset());
+                const urg = document.getElementById('settingsUrgencySelect')?.value;
+                if (urg === 'Upcoming' && schedInp && schedInp.value) {
+                    const parsed = new Date(schedInp.value);
+                    if (Number.isNaN(parsed.getTime()) || parsed.getTime() < Date.now() - 60000) {
+                        e.preventDefault();
+                        if (window.showWaferToast) window.showWaferToast('Departure time cannot be in the past.');
+                        return;
+                    }
+                    document.getElementById('settingsScheduledIso').value = parsed.toISOString();
+                }
+            });
+
+            // Live Departure Countdown & Proximity Alert
+            function tickDepartureCountdown() {
+                const el = document.getElementById('mpDepartureCountdown');
+                if (!el || !window.WaferGeo) return;
+                const iso = el.getAttribute('data-departure-utc');
+                const urg = el.getAttribute('data-urgency');
+                const st = el.getAttribute('data-status');
+                if (!iso) return;
+                el.textContent = WaferGeo.formatDepartureUtc(iso, urg, st);
+
+                const dt = new Date(iso);
+                if (!Number.isNaN(dt.getTime()) && st !== 'Completed' && st !== 'Boarded' && st !== 'Cancelled') {
+                    const minsLeft = (dt.getTime() - Date.now()) / 60000;
+                    if (!proximityAlertShown && minsLeft > -2 && minsLeft <= Math.max(5, proximityMinutes + 2)) {
+                        proximityAlertShown = true;
+                        if (window.showWaferToast) {
+                            const label = minsLeft <= 1 ? 'Departing now — meet at your pickup hub!' : `Departing in ~${Math.max(1, Math.round(minsLeft))} min — head to pickup hub!`;
+                            window.showWaferToast(label);
+                        }
+                    }
+                }
+            }
+            if (hasActiveParty) {
+                tickDepartureCountdown();
+                setInterval(tickDepartureCountdown, 15000);
+            }
+
+            function applyRideStatusPayload(payload) {
+                if (!payload || payload.rideSessionId !== activeRideId) return;
+                const badge = document.getElementById('mpStageBadge');
+                if (badge && payload.statusDisplay) badge.textContent = payload.statusDisplay;
+
+                const summary = document.getElementById('mpBookedBoardedSummary');
+                if (summary) summary.textContent = `${payload.bookedCount}/${payload.totalConfirmed} Booked • ${payload.boardedCount}/${payload.totalConfirmed} Boarded`;
+
+                if (payload.bookingReference) {
+                    const refBox = document.getElementById('mpBookingRefBox');
+                    const refVal = document.getElementById('mpBookingRefVal');
+                    if (refVal) refVal.textContent = payload.bookingReference;
+                    if (refBox) refBox.classList.remove('d-none');
+                }
+
+                const depEl = document.getElementById('mpDepartureCountdown');
+                if (depEl && payload.departureTimeUtc) {
+                    depEl.setAttribute('data-departure-utc', payload.departureTimeUtc);
+                    if (payload.status) depEl.setAttribute('data-status', payload.status);
+                    tickDepartureCountdown();
+                }
+
+                if (typeof payload.stageIndex === 'number') {
+                    document.querySelectorAll('#mpStageStepper .wf-stage-step').forEach(step => {
+                        const idx = Number(step.getAttribute('data-stage-idx'));
+                        step.classList.toggle('is-done', payload.stageIndex > idx);
+                        step.classList.toggle('is-current', payload.stageIndex === idx);
+                        const dot = step.querySelector('.wf-stage-dot');
+                        if (dot) dot.innerHTML = payload.stageIndex > idx ? '<i class="bi bi-check"></i>' : String(idx + 1);
+                    });
+                }
+
+                if (Array.isArray(payload.members)) {
+                    payload.members.forEach(m => {
+                        const row = document.querySelector(`[data-member-uid="${m.userId}"]`);
+                        if (!row) return;
+                        const bookB = row.querySelector('.wf-member-book-badge');
+                        const boardB = row.querySelector('.wf-member-board-badge');
+                        const waitB = row.querySelector('.wf-member-wait-badge');
+                        if (bookB) {
+                            bookB.classList.toggle('d-none', !m.hasBooked);
+                            if (m.hasBooked) bookB.innerHTML = `<i class="bi bi-check2-circle me-1"></i>Booked${m.bookedAtLabel ? ' • ' + m.bookedAtLabel : ''}`;
+                        }
+                        if (boardB) {
+                            boardB.classList.toggle('d-none', !m.hasBoarded);
+                            if (m.hasBoarded) boardB.innerHTML = `<i class="bi bi-car-front-fill me-1"></i>Boarded${m.boardedAtLabel ? ' • ' + m.boardedAtLabel : ''}`;
+                        }
+                        if (waitB) waitB.classList.toggle('d-none', Boolean(m.hasBooked || m.hasBoarded));
+                    });
+                }
+
+                const boardBtn = document.getElementById('mpBtnBoarded');
+                if (boardBtn && payload.bookedCount > 0 && !boardBtn.textContent.includes('✓')) {
+                    boardBtn.disabled = false;
+                    boardBtn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i>I\'ve Boarded';
+                }
+            }
 
             function showMatchSucceededAndRedirect(chatUrl, occupied, tier) {
+                matchRedirectInProgress = true;
                 const card = document.getElementById('wayfriendsCompletedCard');
                 if (card) {
                     card.classList.remove('d-none');
@@ -449,7 +801,7 @@
                 clearTimeout(autoRedirectTimer);
                 autoRedirectTimer = setTimeout(() => {
                     window.location.href = targetUrl;
-                }, 3200);
+                }, 3000);
             }
 
             if (hasActiveParty && matchJustCompleted) {
@@ -463,17 +815,20 @@
                         showMatchSucceededAndRedirect(payload.chatUrl, payload.occupiedSeats, payload.seaterTier);
                     }
                 });
+                conn.on('RideStatusUpdated', (payload) => applyRideStatusPayload(payload));
                 conn.on('PartyListUpdated', () => {
-                    setTimeout(() => location.reload(), 450);
+                    if (matchRedirectInProgress) return;
+                    setTimeout(() => {
+                        if (!matchRedirectInProgress) location.reload();
+                    }, 500);
                 });
                 conn.on('PartyCancelled', (payload) => {
                     if (window.showWaferToast) window.showWaferToast(payload?.message || 'The host has cancelled the party.');
-                    setTimeout(() => { window.location.href = '/Rides/Discover'; }, 1800);
+                    setTimeout(() => { window.location.href = '/Rides/Discover'; }, 1600);
                 });
                 conn.start().then(() => conn.invoke('JoinRideGroup', activeRideId)).catch(() => {});
             }
 
-            // 10-minute search timeout prompt ("No wayfriends found")
             const createdMs = Date.parse('@DateTime.SpecifyKind(Model.CreatedAtUtc, DateTimeKind.Utc).ToString("O")');
             const occupied = @Model.OccupiedSeats;
             const pendingCount = @(Model.Requests.Count(r => r.Status == "Pending"));
@@ -505,50 +860,56 @@
                 seaterTier,
                 parties: pinsData,
                 onPickupTextChange(p) {
-                    originInput.value = p.label;
+                    if (originInput) originInput.value = p.label;
                 },
                 onDestTextChange(d) {
-                    destInput.value = d.label;
+                    if (destInput) destInput.value = d.label;
                 },
                 onRouteUpdated(info) {
                     const f = seaterTier === 6 ? info.fare6 : info.fare4;
-                    if (f) {
-                        document.getElementById('mpFareBadge').textContent =
-                            `Est. ₱${Math.round(f.splitFare)}/pax (Grab ₱${Math.round(f.estimatedTotal)}) • ${f.distanceKm.toFixed(1)} km`;
+                    const badge = document.getElementById('mpFareBadge');
+                    if (f && badge) {
+                        badge.textContent = `Est. ₱${Math.round(f.splitFare)}/pax (Grab ₱${Math.round(f.estimatedTotal)}) • ${f.distanceKm.toFixed(1)} km`;
                     }
-                    fetch('/Rides/UpdateRoute', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            pickup: originInput.value,
-                            pickupLat: info.pickup.lat,
-                            pickupLng: info.pickup.lng,
-                            destination: destInput.value,
-                            destLat: info.dest.lat,
-                            destLng: info.dest.lng,
-                            radiusKm: info.radiusKm,
-                            distanceKm: info.distanceKm,
-                            durationMinutes: info.durationMinutes
-                        })
-                    }).catch(() => {});
+                    if (originInput && destInput) {
+                        fetch('/Rides/UpdateRoute', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                pickup: originInput.value,
+                                pickupLat: info.pickup.lat,
+                                pickupLng: info.pickup.lng,
+                                destination: destInput.value,
+                                destLat: info.dest.lat,
+                                destLng: info.dest.lng,
+                                radiusKm: info.radiusKm,
+                                distanceKm: info.distanceKm,
+                                durationMinutes: info.durationMinutes
+                            })
+                        }).catch(() => {});
+                    }
                 }
             });
 
-            WaferAutocomplete.attach({
-                input: originInput,
-                dropdownHost: '#mpOriginHost',
-                showGps: true,
-                getBiasCoords: () => ({ lat: mapMgr.state.pickup.lat, lon: mapMgr.state.pickup.lng }),
-                onSelect: (place) => mapMgr.setPoint('pickup', place.lat, place.lon, place.fullAddress || place.name, true)
-            });
+            if (originInput) {
+                WaferAutocomplete.attach({
+                    input: originInput,
+                    dropdownHost: '#mpOriginHost',
+                    showGps: true,
+                    getBiasCoords: () => ({ lat: mapMgr.state.pickup.lat, lon: mapMgr.state.pickup.lng }),
+                    onSelect: (place) => mapMgr.setPoint('pickup', place.lat, place.lon, place.fullAddress || place.name, true)
+                });
+            }
 
-            WaferAutocomplete.attach({
-                input: destInput,
-                dropdownHost: '#mpDestHost',
-                showGps: false,
-                getBiasCoords: () => ({ lat: mapMgr.state.pickup.lat, lon: mapMgr.state.pickup.lng }),
-                onSelect: (place) => mapMgr.setPoint('dest', place.lat, place.lon, place.fullAddress || place.name, true)
-            });
+            if (destInput) {
+                WaferAutocomplete.attach({
+                    input: destInput,
+                    dropdownHost: '#mpDestHost',
+                    showGps: false,
+                    getBiasCoords: () => ({ lat: mapMgr.state.pickup.lat, lon: mapMgr.state.pickup.lng }),
+                    onSelect: (place) => mapMgr.setPoint('dest', place.lat, place.lon, place.fullAddress || place.name, true)
+                });
+            }
 
             document.querySelectorAll('.wafer-tap-mode').forEach(btn => {
                 btn.addEventListener('click', () => {
@@ -558,20 +919,20 @@
                 });
             });
 
-            document.getElementById('mpLayerSelect').addEventListener('change', e => mapMgr.setTileLayer(e.target.value));
+            document.getElementById('mpLayerSelect')?.addEventListener('change', e => mapMgr.setTileLayer(e.target.value));
             document.querySelectorAll('.wafer-tracker-chip').forEach(btn => {
                 btn.addEventListener('click', () => btn.classList.toggle('active', mapMgr.toggleTracker(btn.dataset.tracker)));
             });
 
-            document.getElementById('mpZoomInBtn').addEventListener('click', () => mapMgr.zoomIn());
-            document.getElementById('mpZoomOutBtn').addEventListener('click', () => mapMgr.zoomOut());
-            document.getElementById('mpFitBtn').addEventListener('click', () => mapMgr.fitRoute());
-            document.getElementById('mpLocateBtn').addEventListener('click', () => mapMgr.locateUser());
-            document.getElementById('mpExpandBtn').addEventListener('click', () => {
+            document.getElementById('mpZoomInBtn')?.addEventListener('click', () => mapMgr.zoomIn());
+            document.getElementById('mpZoomOutBtn')?.addEventListener('click', () => mapMgr.zoomOut());
+            document.getElementById('mpFitBtn')?.addEventListener('click', () => mapMgr.fitRoute());
+            document.getElementById('mpLocateBtn')?.addEventListener('click', () => mapMgr.locateUser());
+            document.getElementById('mpExpandBtn')?.addEventListener('click', () => {
                 const shell = document.getElementById('mpMapShell');
                 const canvas = document.getElementById('myPartyLeafletMap');
                 const expanded = shell.classList.toggle('is-expanded');
-                canvas.style.height = expanded ? '62dvh' : '265px';
+                canvas.style.height = expanded ? '62dvh' : '250px';
                 mapMgr.invalidateSize();
             });
         })();

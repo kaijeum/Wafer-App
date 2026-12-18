@@ -61,28 +61,28 @@ public static class FareCalculator
         return Math.Round(Math.Min(12.0, extended), 1);
     }
 
+    public static bool IsSupportedVehicleTier(int seaterTier) => seaterTier is 4 or 6;
+
     public static GrabFareEstimate CalculateGrabFare(
         double roadDistanceKm,
         double? durationMinutes,
         int seaterTier,
         int? splitWays = null)
     {
-        var isPremium = seaterTier == 8;
-        var tier = isPremium ? 4 : (seaterTier == 6 ? 6 : 4);
+        var tier = seaterTier == 6 ? 6 : 4;
         var cleanKm = Math.Max(0.2, Math.Round(roadDistanceKm, 2));
         var mins = durationMinutes.HasValue && durationMinutes.Value > 0
             ? Math.Max(4, (int)Math.Round(durationMinutes.Value))
             : EstimateDurationMinutes(cleanKm);
 
-        // 2026 Philippines GrabCar Reference Rates (calculators.ph):
+        // 2026 Philippines GrabCar Reference Rates (4-Seater & 6-Seater only; Premium removed):
         // GrabCar (4-seater): ₱65 base, ₱15/km, ₱2/min
         // GrabCar (6-seater): ₱75 base, ₱18/km, ₱2/min
-        // GrabCar Premium:    ₱165 base, ₱22/km, ₱2.50/min
-        decimal baseFare = isPremium ? 165m : (tier == 6 ? 75m : 65m);
-        decimal perKm = isPremium ? 22m : (tier == 6 ? 18m : 15m);
-        decimal perMin = isPremium ? 2.5m : 2.0m;
+        decimal baseFare = tier == 6 ? 75m : 65m;
+        decimal perKm = tier == 6 ? 18m : 15m;
+        decimal perMin = 2.0m;
         decimal bookingFee = 0m;
-        decimal minimumFare = isPremium ? 185m : (tier == 6 ? 95m : 80m);
+        decimal minimumFare = tier == 6 ? 95m : 80m;
 
         var distanceFee = Math.Round((decimal)cleanKm * perKm, 0);
         var timeFee = Math.Round(mins * perMin, 0);

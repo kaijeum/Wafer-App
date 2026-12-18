@@ -11,11 +11,29 @@ namespace Wafer.Controllers;
 [Route("api/locations")]
 public class LocationsController : ControllerBase
 {
+    private const string HttpUserAgent = "WayferCommuterApp/2.0 (contact: wayfertech@gmail.com)";
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly GoogleMapsService _googleMaps;
 
-    public LocationsController(IHttpClientFactory httpClientFactory)
+    public LocationsController(IHttpClientFactory httpClientFactory, GoogleMapsService googleMaps)
     {
         _httpClientFactory = httpClientFactory;
+        _googleMaps = googleMaps;
+    }
+
+    [HttpGet("maps-status")]
+    public IActionResult MapsStatus()
+    {
+        var cfg = _googleMaps.GetClientConfig(HttpContext);
+        return Ok(new
+        {
+            hasGoogleApiKey = cfg.HasGoogleApiKey,
+            isHostInConfiguredReferrers = cfg.IsHostInConfiguredReferrers,
+            enableFallback = cfg.EnableFallback,
+            environment = cfg.EnvironmentName,
+            origin = cfg.CurrentOrigin,
+            notice = cfg.DiagnosticNotice
+        });
     }
 
     public sealed record PlaceSuggestion(
@@ -96,13 +114,61 @@ public class LocationsController : ControllerBase
         }
 
         var results = new List<PlaceSuggestion>();
+        var googleKey = _googleMaps.GetServerGeocodingKey();
+        if (!string.IsNullOrWhiteSpace(googleKey))
+        {
+            try
+            {
+                using var gCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                gCts.CancelAfter(TimeSpan.FromMilliseconds(2400));
+                var gClient = _httpClientFactory.CreateClient();
+                var gUrl = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"https://maps.googleapis.com/maps/api/geocode/json?address={Uri.EscapeDataString(query)}&components=country:PH&key={Uri.EscapeDataString(googleKey)}");
+                var gResp = await gClient.GetAsync(gUrl, gCts.Token);
+                if (gResp.IsSuccessStatusCode)
+                {
+                    await using var gStream = await gResp.Content.ReadAsStreamAsync(gCts.Token);
+                    using var gDoc = await JsonDocument.ParseAsync(gStream, cancellationToken: gCts.Token);
+                    if (gDoc.RootElement.TryGetProperty("status", out var st) && st.GetString() == "OK" &&
+                        gDoc.RootElement.TryGetProperty("results", out var gResults))
+                    {
+                        foreach (var item in gResults.EnumerateArray().Take(6))
+                        {
+                            if (!item.TryGetProperty("geometry", out var geom) ||
+                                !geom.TryGetProperty("location", out var loc)) continue;
+                            var pLat = loc.GetProperty("lat").GetDouble();
+                            var pLon = loc.GetProperty("lng").GetDouble();
+                            var formatted = GetStr(item, "formatted_address") ?? query;
+                            var parts = formatted.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                            var name = parts.FirstOrDefault() ?? query;
+                            var subtitle = string.Join(", ", parts.Skip(1).Take(3));
+                            results.Add(new PlaceSuggestion(
+                                Name: name,
+                                Subtitle: string.IsNullOrWhiteSpace(subtitle) ? "Philippines" : subtitle,
+                                FullAddress: formatted,
+                                Lat: pLat,
+                                Lon: pLon,
+                                Category: "pin",
+                                DistanceKm: Math.Round(FareCalculator.CalculateHaversineKm(lat, lon, pLat, pLon), 2)));
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Fall back to Photon/Nominatim/local hubs if Google Geocoding key is restricted by HTTP referrer or unreachable
+            }
+        }
+
+        if (results.Count < 3)
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromMilliseconds(2600));
 
             var client = _httpClientFactory.CreateClient();
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("WaFerRideApp/1.0 (https://localhost)");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(HttpUserAgent);
 
             var photonUrl = string.Create(
                 CultureInfo.InvariantCulture,
@@ -173,7 +239,7 @@ public class LocationsController : ControllerBase
                 cts.CancelAfter(TimeSpan.FromMilliseconds(2200));
 
                 var client = _httpClientFactory.CreateClient();
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("WaFerRideApp/1.0 (https://localhost)");
+                client.DefaultRequestHeaders.UserAgent.ParseAdd(HttpUserAgent);
 
                 var nomUrl = $"https://nominatim.openstreetmap.org/search?format=jsonv2&q={Uri.EscapeDataString(query)}&countrycodes=ph&limit=5";
                 var resp = await client.GetAsync(nomUrl, cts.Token);
@@ -232,13 +298,47 @@ public class LocationsController : ControllerBase
         [FromQuery] double lon,
         CancellationToken ct = default)
     {
+        var googleKey = _googleMaps.GetServerGeocodingKey();
+        if (!string.IsNullOrWhiteSpace(googleKey))
+        {
+            try
+            {
+                using var gCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                gCts.CancelAfter(TimeSpan.FromMilliseconds(2200));
+                var gClient = _httpClientFactory.CreateClient();
+                var gUrl = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"https://maps.googleapis.com/maps/api/geocode/json?latlng={lat},{lon}&key={Uri.EscapeDataString(googleKey)}");
+                var gResp = await gClient.GetAsync(gUrl, gCts.Token);
+                if (gResp.IsSuccessStatusCode)
+                {
+                    await using var gStream = await gResp.Content.ReadAsStreamAsync(gCts.Token);
+                    using var gDoc = await JsonDocument.ParseAsync(gStream, cancellationToken: gCts.Token);
+                    if (gDoc.RootElement.TryGetProperty("status", out var st) && st.GetString() == "OK" &&
+                        gDoc.RootElement.TryGetProperty("results", out var gRes) && gRes.GetArrayLength() > 0)
+                    {
+                        var formatted = GetStr(gRes[0], "formatted_address");
+                        if (!string.IsNullOrWhiteSpace(formatted))
+                        {
+                            var parts = formatted.Split(',', StringSplitOptions.TrimEntries);
+                            return Ok(new { address = string.Join(", ", parts.Take(3)), lat, lon });
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Fall back to Nominatim / local landmark
+            }
+        }
+
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromMilliseconds(2400));
 
             var client = _httpClientFactory.CreateClient();
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("WaFerRideApp/1.0 (https://localhost)");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(HttpUserAgent);
 
             var url = string.Create(
                 CultureInfo.InvariantCulture,
@@ -298,6 +398,11 @@ public class LocationsController : ControllerBase
         [FromQuery] int seaterTier = 4,
         CancellationToken ct = default)
     {
+        if (!FareCalculator.IsSupportedVehicleTier(seaterTier))
+        {
+            return BadRequest(new { error = "Unsupported vehicle type. Only 4-Seater and 6-Seater options are allowed." });
+        }
+
         double? roadKm = null;
         double? durationMins = null;
         List<double[]>? coordinates = null;
@@ -309,7 +414,7 @@ public class LocationsController : ControllerBase
             cts.CancelAfter(TimeSpan.FromMilliseconds(2800));
 
             var client = _httpClientFactory.CreateClient();
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("WaFerRideApp/1.0 (https://localhost)");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(HttpUserAgent);
 
             var osrmUrl = string.Create(
                 CultureInfo.InvariantCulture,
@@ -366,8 +471,7 @@ public class LocationsController : ControllerBase
 
         var fare4 = FareCalculator.CalculateGrabFare(roadKm.Value, durationMins, 4);
         var fare6 = FareCalculator.CalculateGrabFare(roadKm.Value, durationMins, 6);
-        var farePremium = FareCalculator.CalculateGrabFare(roadKm.Value, durationMins, 8);
-        var activeFare = seaterTier == 8 ? farePremium : (seaterTier == 6 ? fare6 : fare4);
+        var activeFare = seaterTier == 6 ? fare6 : fare4;
 
         return Ok(new
         {
@@ -377,8 +481,7 @@ public class LocationsController : ControllerBase
             recommendedRadiusKm = activeFare.RecommendedRadiusKm,
             coordinates,
             fare4,
-            fare6,
-            farePremium
+            fare6
         });
     }
 

@@ -9,8 +9,8 @@ public class ApplicationUser : IdentityUser
     [Required, StringLength(100)]
     public string FullName { get; set; } = string.Empty;
 
-    [Required, StringLength(120)]
-    public string SchoolOrCompany { get; set; } = string.Empty;
+    [StringLength(120)]
+    public string? SchoolOrCompany { get; set; } = string.Empty;
 
     [Required, StringLength(30)]
     public string CommuterType { get; set; } = "Student";
@@ -31,7 +31,10 @@ public class ApplicationUser : IdentityUser
     public string Classification { get; set; } = string.Empty;
 
     [StringLength(50)]
-    public string IdNumber { get; set; } = string.Empty;
+    public string? IdNumber { get; set; } = string.Empty;
+
+    public DateTime? TermsAcceptedAt { get; set; }
+    public DateTime? LastSeenUtc { get; set; }
 
     public string? AvatarUrl { get; set; }
 

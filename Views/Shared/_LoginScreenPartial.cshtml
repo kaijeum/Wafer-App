@@ -16,10 +16,10 @@
         <div class="wafer-login-hero-overlay d-none d-xl-flex flex-column justify-content-end p-5">
             <div class="wafer-floating-preview-card wafer-animate-in">
                 <div class="d-flex align-items-center gap-3 mb-2">
-                    <img src="~/images/icons/wafer.svg" alt="Wayfer" style="width:36px;height:36px;" />
+                    <img src="~/images/wayfer-mascot.png" alt="Wayfer" style="width:44px;height:44px;object-fit:contain;" />
                     <div>
-                        <h2 class="fw-bold mb-0 text-white" style="font-size: 1.85rem; letter-spacing: -0.03em;">WAYFER</h2>
-                        <div class="small" style="color: rgba(255,229,196,0.85);">A shared ride. A new connection.</div>
+                        <span class="wf-brand-text">WAYFER</span>
+                        <div class="small" style="color: rgba(255,229,196,0.88);">A shared ride. A new connection.</div>
                     </div>
                 </div>
                 <p class="mb-0 opacity-75 small" style="max-width: 340px;">
@@ -38,7 +38,9 @@
                     <img src="~/images/icons/shield.svg" alt="Verified" style="width:14px;height:14px;" />
                     VERIFIED RIDESHARE
                 </div>
-                <h1 class="wafer-wordmark mb-1">WAYFER</h1>
+                <div class="mb-1">
+                    <span class="wf-brand-text">WAYFER</span>
+                </div>
                 <p class="wafer-tagline mb-0">
                     Smart carpooling &amp; shared rides built for your daily route.
                 </p>
@@ -156,6 +158,10 @@
                 <div class="text-center mt-3 wafer-card-footer-text">
                     No account yet?
                     <a asp-controller="Account" asp-action="Register" class="wafer-inline-link">Sign up</a>
+                    <div class="mt-1" style="font-size:0.72rem;">
+                        By continuing, you agree to our
+                        <a href="javascript:void(0)" onclick="if(window.openWayferTermsModal) openWayferTermsModal(); else window.location.href='/Home/Terms';" class="fw-bold text-decoration-none" style="color:var(--wafer-brown);">Terms &amp; Conditions</a>.
+                    </div>
                 </div>
 
                 <div class="mt-3 pt-3 text-center" style="border-top: 1px solid rgba(92, 38, 12, 0.14);">

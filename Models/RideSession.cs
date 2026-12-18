@@ -24,8 +24,8 @@ public class RideSession
 
     public DateTime DepartureTime { get; set; }
 
-    [Range(1, 6)]
-    public int MaxSeats { get; set; } = 2;
+    [Range(4, 6)]
+    public int MaxSeats { get; set; } = 4;
 
     [Column(TypeName = "decimal(10,2)")]
     public decimal EstimatedTotalFare { get; set; }
@@ -33,7 +33,7 @@ public class RideSession
     [Required, StringLength(50)]
     public string RideProvider { get; set; } = "GrabCar";
 
-    [Required, StringLength(20)]
+    [Required, StringLength(30)]
     public string Status { get; set; } = "Open";
 
     [StringLength(12)]
@@ -57,10 +57,17 @@ public class RideSession
     [StringLength(150)]
     public string? ExactLandmark { get; set; }
 
+    [Range(4, 6)]
     public int SeaterTier { get; set; } = 4;
 
     [StringLength(10)]
     public string HostSeat { get; set; } = "L2";
+
+    public bool HostBooked { get; set; } = false;
+    public DateTime? HostBookedAt { get; set; }
+
+    public bool HostBoarded { get; set; } = false;
+    public DateTime? HostBoardedAt { get; set; }
 
     public int LuggageCount { get; set; } = 1;
 

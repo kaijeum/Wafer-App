@@ -56,6 +56,8 @@ public class MessagesController : Controller
                 var memberNames = members.Select(m => m.FirstName).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().Take(4).ToList();
                 var groupTitle = $"[{s.PartyCode}] {string.Join(", ", memberNames)}";
                 var lastMsgTime = s.Messages.OrderByDescending(m => m.SentAt).Select(m => (DateTime?)m.SentAt).FirstOrDefault() ?? s.CreatedAt;
+                var acceptedCount = 1 + s.Participants.Count(p => p.Status == "Accepted");
+                var (stageDisplay, stageIdx) = WayferTimeHelper.MapRideStage(s.Status, acceptedCount, s.SeaterTier);
 
                 threads.Add(new ChatThreadItem
                 {
@@ -72,6 +74,8 @@ public class MessagesController : Controller
                     GroupInitials = members.Select(m => m.Initials).Take(4).ToList(),
                     IsHighlighted = true,
                     PartyStatus = s.Status,
+                    RideStatusDisplay = stageDisplay,
+                    RideStageIndex = stageIdx,
                     LastActivityUtc = lastMsgTime,
                     Members = members,
                     Messages = s.Messages.OrderBy(m => m.SentAt).Select(m => new ChatBubbleItem
@@ -92,8 +96,8 @@ public class MessagesController : Controller
                         ReplyToPreview = m.ReplyToPreview,
                         Reactions = ParseReactions(m.ReactionsJson),
                         IsMine = m.SenderUserId == user.Id,
-                        TimeLabel = m.SentAt.ToLocalTime().ToString("h:mm tt"),
-                        SentAtUtc = m.SentAt
+                        TimeLabel = WayferTimeHelper.FormatShortTime(m.SentAt),
+                        SentAtUtc = WayferTimeHelper.EnsureUtc(m.SentAt)
                     }).ToList()
                 });
             }
@@ -146,8 +150,8 @@ public class MessagesController : Controller
                         ReplyToPreview = m.ReplyToPreview,
                         Reactions = ParseReactions(m.ReactionsJson),
                         IsMine = m.SenderUserId == user.Id,
-                        TimeLabel = m.SentAt.ToLocalTime().ToString("h:mm tt"),
-                        SentAtUtc = m.SentAt
+                        TimeLabel = WayferTimeHelper.FormatShortTime(m.SentAt),
+                        SentAtUtc = WayferTimeHelper.EnsureUtc(m.SentAt)
                     }).ToList()
                 });
             }
@@ -191,6 +195,15 @@ public class MessagesController : Controller
                     .Where(v => v.RideSessionId == s.Id)
                     .ToListAsync();
 
+                var isHost = s.HostUserId == user.Id;
+                var acceptedParts = s.Participants.Where(p => p.Status == "Accepted").ToList();
+                var myPart = isHost ? null : acceptedParts.FirstOrDefault(p => p.PassengerUserId == user.Id);
+                var totalConfirmed = 1 + acceptedParts.Count;
+                var bookedCount = (s.HostBooked ? 1 : 0) + acceptedParts.Count(p => p.HasBooked);
+                var boardedCount = (s.HostBoarded ? 1 : 0) + acceptedParts.Count(p => p.HasBoarded);
+                var (stageDisplay, stageIdx) = WayferTimeHelper.MapRideStage(s.Status, totalConfirmed, s.SeaterTier);
+                var splitFare = myPart?.SplitAmount ?? Math.Ceiling(s.EstimatedTotalFare / Math.Max(1, s.SeaterTier));
+
                 var dbThread = new ChatThreadItem
                 {
                     Id = $"ride-{s.Id}",
@@ -200,8 +213,26 @@ public class MessagesController : Controller
                     Title = groupTitle,
                     MembersHeader = string.Join(", ", memberNames),
                     VehicleLabel = $"{s.SeaterTier}-Seater GrabCar • {s.OriginHub} → {s.DestinationHub}",
+                    Origin = s.OriginHub,
+                    Destination = s.DestinationHub,
+                    SeaterTier = s.SeaterTier,
+                    RideProvider = s.RideProvider,
                     PartyCode = s.PartyCode,
+                    BoardingPin = s.BoardingPin,
+                    BookingReferenceCode = s.BookingReferenceCode,
                     PartyStatus = s.Status,
+                    RideStatusDisplay = stageDisplay,
+                    RideStageIndex = stageIdx,
+                    DepartureLabel = WayferTimeHelper.FormatDepartureLabel(s.DepartureTime, s.BookingUrgency, s.Status),
+                    DepartureTimeUtc = WayferTimeHelper.ToIsoUtc(s.DepartureTime),
+                    BookingUrgency = s.BookingUrgency,
+                    EstimatedTotalFare = s.EstimatedTotalFare,
+                    SplitFare = splitFare,
+                    IsHost = isHost,
+                    CurrentUserHasBooked = isHost ? s.HostBooked : (myPart?.HasBooked == true),
+                    CurrentUserHasBoarded = isHost ? s.HostBoarded : (myPart?.HasBoarded == true),
+                    BookedCount = bookedCount,
+                    BoardedCount = boardedCount,
                     LastActivityUtc = s.Messages.OrderByDescending(m => m.SentAt).Select(m => (DateTime?)m.SentAt).FirstOrDefault() ?? s.CreatedAt,
                     Members = members,
                     KickVoteCounts = votes.GroupBy(v => v.TargetUserId).ToDictionary(g => g.Key, g => g.Count()),
@@ -224,8 +255,8 @@ public class MessagesController : Controller
                         ReplyToPreview = m.ReplyToPreview,
                         Reactions = ParseReactions(m.ReactionsJson),
                         IsMine = m.SenderUserId == user.Id,
-                        TimeLabel = m.SentAt.ToLocalTime().ToString("h:mm tt"),
-                        SentAtUtc = m.SentAt
+                        TimeLabel = WayferTimeHelper.FormatShortTime(m.SentAt),
+                        SentAtUtc = WayferTimeHelper.EnsureUtc(m.SentAt)
                     }).ToList()
                 };
                 await AttachSeenReceiptsAsync($"ride-{s.Id}", user.Id, dbThread.Messages);
@@ -277,8 +308,8 @@ public class MessagesController : Controller
                         ReplyToPreview = m.ReplyToPreview,
                         Reactions = ParseReactions(m.ReactionsJson),
                         IsMine = m.SenderUserId == user.Id,
-                        TimeLabel = m.SentAt.ToLocalTime().ToString("h:mm tt"),
-                        SentAtUtc = m.SentAt
+                        TimeLabel = WayferTimeHelper.FormatShortTime(m.SentAt),
+                        SentAtUtc = WayferTimeHelper.EnsureUtc(m.SentAt)
                     }).ToList()
                 };
                 await AttachSeenReceiptsAsync(RideHub.DmGroup(user.Id, otherUser.Id), user.Id, dmThread.Messages);
@@ -405,7 +436,7 @@ public class MessagesController : Controller
                 replyToPreview = msg.ReplyToPreview,
                 reactions = new Dictionary<string, List<string>>(),
                 sentAt = msg.SentAt,
-                timeLabel = msg.SentAt.ToLocalTime().ToString("h:mm tt")
+                timeLabel = WayferTimeHelper.FormatShortTime(msg.SentAt)
             });
 
             var bubble = new ChatBubbleItem
@@ -423,7 +454,7 @@ public class MessagesController : Controller
                 ReplyToSenderName = msg.ReplyToSenderName,
                 ReplyToPreview = msg.ReplyToPreview,
                 IsMine = true,
-                TimeLabel = DateTime.Now.ToString("h:mm tt")
+                TimeLabel = WayferTimeHelper.FormatShortTime(msg.SentAt)
             };
 
             if (Request.Headers.XRequestedWith == "XMLHttpRequest")
@@ -496,7 +527,7 @@ public class MessagesController : Controller
                 replyToPreview = dm.ReplyToPreview,
                 reactions = new Dictionary<string, List<string>>(),
                 sentAt = dm.SentAt,
-                timeLabel = dm.SentAt.ToLocalTime().ToString("h:mm tt")
+                timeLabel = WayferTimeHelper.FormatShortTime(dm.SentAt)
             });
 
             var bubble = new ChatBubbleItem
@@ -514,7 +545,7 @@ public class MessagesController : Controller
                 ReplyToSenderName = dm.ReplyToSenderName,
                 ReplyToPreview = dm.ReplyToPreview,
                 IsMine = true,
-                TimeLabel = DateTime.Now.ToString("h:mm tt")
+                TimeLabel = WayferTimeHelper.FormatShortTime(dm.SentAt)
             };
 
             if (Request.Headers.XRequestedWith == "XMLHttpRequest")
@@ -1003,6 +1034,10 @@ public class MessagesController : Controller
                 Mbti = s.HostUser?.Mbti ?? "ENFP",
                 Seat = s.HostSeat,
                 IsHost = true,
+                HasBooked = s.HostBooked,
+                BookedAtLabel = s.HostBookedAt.HasValue ? WayferTimeHelper.FormatShortTime(s.HostBookedAt.Value) : null,
+                HasBoarded = s.HostBoarded,
+                BoardedAtLabel = s.HostBoardedAt.HasValue ? WayferTimeHelper.FormatShortTime(s.HostBoardedAt.Value) : null,
                 AvatarBg = "#521908"
             }
         };
@@ -1023,6 +1058,10 @@ public class MessagesController : Controller
                 Mbti = p.PassengerUser?.Mbti ?? "ENFP",
                 Seat = p.ChosenSeat,
                 IsHost = false,
+                HasBooked = p.HasBooked,
+                BookedAtLabel = p.BookedAt.HasValue ? WayferTimeHelper.FormatShortTime(p.BookedAt.Value) : null,
+                HasBoarded = p.HasBoarded,
+                BoardedAtLabel = p.BoardedAt.HasValue ? WayferTimeHelper.FormatShortTime(p.BoardedAt.Value) : null,
                 AvatarBg = colors[idx++ % colors.Length]
             });
         }
