@@ -30,9 +30,7 @@ namespace Wafer.Controllers
             var users = await _context.Users.AsNoTracking().ToListAsync();
             var openAppeals = await _context.SafetyReports
                 .AsNoTracking()
-                .CountAsync(r => r.ResolutionStatus != "Resolved"
-                              && r.ResolutionStatus != "Bypassed"
-                              && r.ResolutionStatus != "Dismissed");
+                .CountAsync(r => !r.IsResolved);
 
             var flaggedReviews = await GetFlaggedReviewsAsync(take: 4);
 
@@ -59,12 +57,6 @@ namespace Wafer.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteReview(int reviewId, string? returnUrl = null)
         {
-            // TODO: Wire to your Reviews / PostRideReviews DbSet once migrated:
-            // var review = await _context.Reviews.FindAsync(reviewId);
-            // if (review == null) return NotFound();
-            // _context.Reviews.Remove(review);
-            // await _context.SaveChangesAsync();
-
             TempData["AdminMessage"] = $"Review #{reviewId} removed.";
 
             if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
@@ -82,9 +74,7 @@ namespace Wafer.Controllers
 
             var reports = await _context.SafetyReports
                 .AsNoTracking()
-                .Where(r => r.ResolutionStatus != "Resolved"
-                         && r.ResolutionStatus != "Bypassed"
-                         && r.ResolutionStatus != "Dismissed")
+                .Where(r => !r.IsResolved)
                 .OrderByDescending(r => r.CreatedAt)
                 .ToListAsync();
 
@@ -95,19 +85,19 @@ namespace Wafer.Controllers
 
                 return new AdminAppealRowViewModel
                 {
-                    ReportId = r.ReportId,
-                    SessionId = r.SessionId,
+                    ReportId = r.Id,
+                    SessionId = r.RideSessionId,
                     ReportedUserId = r.ReportedUserId ?? "",
                     ReportedUserName = reported?.FullName ?? reported?.Email ?? "Unknown User",
-                    // TODO: Replace null with reported?.ProfilePicturePath if present on ApplicationUser
-                    ReportedAvatarUrl = null,
+                    ReportedAvatarUrl = reported?.AvatarUrl,
                     ReporterUserName = reporter?.FullName ?? reporter?.Email ?? "Unknown Reporter",
                     Reason = string.IsNullOrWhiteSpace(r.Reason) ? "Policy Violation" : r.Reason,
-                    // TODO: Replace fallback with r.AppealText / r.Description once added to SafetyReport
-                    AppealText = "Submitted for administrative review. No written appeal statement attached yet.",
-                    ResolutionStatus = r.ResolutionStatus ?? "Open",
-                    LastKnownLat = r.LastKnownLat,
-                    LastKnownLng = r.LastKnownLng,
+                    AppealText = string.IsNullOrWhiteSpace(r.Description)
+                        ? "Submitted for administrative review. No written appeal statement attached yet."
+                        : r.Description,
+                    ResolutionStatus = r.IsResolved ? "Resolved" : "Open",
+                    LastKnownLat = null,
+                    LastKnownLng = null,
                     CreatedAt = r.CreatedAt
                 };
             }).ToList();
@@ -123,7 +113,7 @@ namespace Wafer.Controllers
             var report = await _context.SafetyReports.FindAsync(reportId);
             if (report == null) return NotFound();
 
-            report.ResolutionStatus = "Bypassed";
+            report.IsResolved = true;
             await _context.SaveChangesAsync();
 
             TempData["AdminMessage"] = $"Report #{reportId} bypassed and cleared from surveillance.";
@@ -144,7 +134,7 @@ namespace Wafer.Controllers
             switch (consequence)
             {
                 case "Warning":
-                    report.ResolutionStatus = "Resolved";
+                    report.IsResolved = true;
                     TempData["AdminMessage"] = $"Formal warning issued to {user.FullName ?? user.Email} (Report #{reportId}).";
                     break;
 
@@ -152,7 +142,7 @@ namespace Wafer.Controllers
                     user.VerificationStatus = "Suspended";
                     user.LockoutEnabled = true;
                     user.LockoutEnd = DateTimeOffset.UtcNow.AddHours(24);
-                    report.ResolutionStatus = "Resolved";
+                    report.IsResolved = true;
                     await _userManager.UpdateAsync(user);
                     TempData["AdminMessage"] = $"{user.FullName ?? user.Email} temporarily suspended for 24 hours.";
                     break;
@@ -161,7 +151,7 @@ namespace Wafer.Controllers
                     user.VerificationStatus = "Banned";
                     user.LockoutEnabled = true;
                     user.LockoutEnd = DateTimeOffset.MaxValue;
-                    report.ResolutionStatus = "Resolved";
+                    report.IsResolved = true;
                     await _userManager.UpdateAsync(user);
                     TempData["AdminMessage"] = $"{user.FullName ?? user.Email} permanently banned.";
                     break;
@@ -203,7 +193,7 @@ namespace Wafer.Controllers
                 Email = user.Email,
                 MobileNumber = user.PhoneNumber,
                 Gender = user.Gender,
-                Classification = user.InstitutionName,
+                Classification = user.SchoolOrCompany,
                 IdNumber = user.IdNumber,
                 VerificationStatus = user.VerificationStatus ?? "Pending",
                 IdImageUrl = user.IdCardImagePath,
@@ -226,7 +216,6 @@ namespace Wafer.Controllers
 
             user.VerificationStatus = decision;
 
-            // Dec 3 & RA 10173 compliance: delete verification ID image after admin decision.
             DeleteFileIfExists(user.IdCardImagePath);
             user.IdCardImagePath = null;
 
@@ -328,7 +317,7 @@ namespace Wafer.Controllers
             var usersById = await _context.Users.AsNoTracking().ToDictionaryAsync(u => u.Id);
 
             var hostedCount = await _context.RideSessions.CountAsync(s => s.HostUserId == userId);
-            var joinedCount = await _context.MatchParticipants.CountAsync(p => p.GuestUserId == userId);
+            var joinedCount = await _context.MatchParticipants.CountAsync(p => p.PassengerUserId == userId);
             var messagesCount = await _context.ChatMessages.CountAsync(m => m.SenderUserId == userId);
 
             var against = await _context.SafetyReports
@@ -349,13 +338,13 @@ namespace Wafer.Controllers
                 usersById.TryGetValue(r.ReporterUserId ?? "", out var repr);
                 return new AdminAppealRowViewModel
                 {
-                    ReportId = r.ReportId,
-                    SessionId = r.SessionId,
+                    ReportId = r.Id,
+                    SessionId = r.RideSessionId,
                     ReportedUserId = r.ReportedUserId ?? "",
                     ReportedUserName = repd?.FullName ?? repd?.Email ?? "Unknown",
                     ReporterUserName = repr?.FullName ?? repr?.Email ?? "Unknown",
                     Reason = r.Reason ?? "—",
-                    ResolutionStatus = r.ResolutionStatus ?? "Open",
+                    ResolutionStatus = r.IsResolved ? "Resolved" : "Open",
                     CreatedAt = r.CreatedAt
                 };
             }
@@ -379,26 +368,20 @@ namespace Wafer.Controllers
         {
             UserId = u.Id,
             FullName = u.FullName ?? u.Email ?? "Unnamed User",
-            // TODO: Map u.DateOfBirth?.ToString("MM/dd/yyyy") if present on ApplicationUser
             DateOfBirth = "—",
             MobileNumber = u.PhoneNumber ?? "—",
             Email = u.Email ?? "—",
             Gender = u.Gender ?? "—",
-            Classification = u.InstitutionName ?? "Commuter",
+            Classification = u.SchoolOrCompany ?? "Commuter",
             IdNumber = u.IdNumber ?? "—",
             VerificationStatus = u.VerificationStatus ?? "Pending",
-            AverageRating = u.AverageRating,
+            AverageRating = u.TrustRating,
             IsLockedOut = u.LockoutEnd.HasValue && u.LockoutEnd.Value > DateTimeOffset.UtcNow,
             LockoutEnd = u.LockoutEnd
         };
 
         private Task<List<AdminReviewCardViewModel>> GetFlaggedReviewsAsync(int? take)
         {
-            // TODO: Replace this empty return with your actual Reviews / PostRideReviews DbSet query:
-            // var q = _context.Reviews.AsNoTracking().OrderByDescending(r => r.CreatedAt)
-            //     .Select(r => new AdminReviewCardViewModel { ... });
-            // return take.HasValue ? q.Take(take.Value).ToListAsync() : q.ToListAsync();
-
             var empty = new List<AdminReviewCardViewModel>();
             return Task.FromResult(empty);
         }

@@ -2002,40 +2002,111 @@ body.wafer-has-auth-stage {
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
 }
 
+/* Wayf live-member marker: color-coded SVG pin stacked above the Wayf mascot */
+.wafer-leaflet-wf-wrap {
+    background: transparent;
+    border: 0;
+}
+
 .wafer-leaflet-wf {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 3px 8px 3px 3px;
+    --wf-pin: #E63946;
+    position: relative;
+    width: 44px;
+    height: 77px;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+/* Top layer: dynamic teardrop pin (color set inline via --wf-pin / SVG fill) */
+.wafer-leaflet-wf .wf-pin {
+    position: absolute;
+    top: 0;
+    left: 10px;
+    width: 24px;
+    height: 32px;
+    z-index: 2;
+    filter: drop-shadow(0 3px 3px rgba(82, 25, 8, 0.38));
+    animation: wf-pin-float 2.4s ease-in-out infinite;
+    will-change: transform;
+}
+
+.wafer-leaflet-wf .wf-pin-svg {
+    display: block;
+    width: 24px;
+    height: 32px;
+    overflow: visible;
+}
+
+/* Bottom layer: mascot cropped so the red pin baked into the PNG (top ~32%) is hidden.
+   Source PNG is 480x564; the pin lives above y~185, Wayf spans y~214-531.
+   Showing source rect x:100-420, y:205-545 at 0.1375 scale -> 44x47px box. */
+.wafer-leaflet-wf .wf-mascot {
+    position: absolute;
+    left: 0;
+    top: 30px;
+    width: 44px;
+    height: 47px;
+    overflow: hidden;
+    z-index: 1;
+    filter: drop-shadow(0 3px 2px rgba(82, 25, 8, 0.28));
+}
+
+.wafer-leaflet-wf .wf-mascot img {
+    position: absolute;
+    left: -13.75px;
+    top: -28.2px;
+    width: 66px;
+    height: auto;
+    max-width: none;
+    user-select: none;
+    -webkit-user-drag: none;
+    pointer-events: none;
+}
+
+/* Distance / fare chip under Wayf's feet (outside the 44x77 icon box, so the anchor stays on the feet) */
+.wafer-leaflet-wf .wf-meta {
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    margin-top: 2px;
+    padding: 1px 7px;
     border-radius: 999px;
     background: #521908;
     color: #FFF8EC;
-    border: 2px solid #FFFFFF;
-    box-shadow: 0 6px 16px rgba(82, 25, 8, 0.35);
-    font-size: 0.65rem;
+    border: 1.5px solid #FFFFFF;
+    box-shadow: 0 3px 8px rgba(82, 25, 8, 0.3);
+    font-size: 0.6rem;
     font-weight: 800;
+    line-height: 1.5;
     white-space: nowrap;
+    pointer-events: none;
 }
 
-.wafer-leaflet-wf.out-radius {
-    background: rgba(110, 91, 78, 0.75);
-    opacity: 0.72;
+.wafer-leaflet-wf.out-radius .wf-mascot,
+.wafer-leaflet-wf.out-radius .wf-pin {
+    opacity: 0.7;
 }
 
-.wafer-leaflet-wf.is-joined {
+.wafer-leaflet-wf.out-radius .wf-meta {
+    background: rgba(110, 91, 78, 0.8);
+}
+
+.wafer-leaflet-wf.is-joined .wf-meta {
     background: #1C8B4B;
 }
 
-.wafer-leaflet-wf .wf-avatar {
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    background: #FFDBAF;
-    color: #521908;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.62rem;
+.wafer-leaflet-wf:hover .wf-pin {
+    animation-duration: 1.2s;
+}
+
+@keyframes wf-pin-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wafer-leaflet-wf .wf-pin { animation: none; }
 }
 
 .wafer-leaflet-hub {
