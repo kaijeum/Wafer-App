@@ -4,9 +4,9 @@
     'use strict';
 
     const IMG = {
-        wave: '/images/icons/wayf-wave.png',
-        search: '/images/icons/wayf-search.png',
-        cheer: '/images/icons/wayf-cheer.png'
+        wave: '/images/wayf-wave.png',
+        search: '/images/wayf-search.png',
+        cheer: '/images/wayf-cheer.png'
     };
 
     // Each target is a data-wf-tour="..." hook that exists in Home/Index.cshtml or _Layout.cshtml.
