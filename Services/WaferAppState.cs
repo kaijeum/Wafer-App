@@ -202,6 +202,16 @@ public class ChatBubbleItem
     public bool IsMine { get; set; }
     public string TimeLabel { get; set; } = "";
     public DateTime SentAtUtc { get; set; } = DateTime.UtcNow;
+
+    public List<SeenUserInfo> SeenBy { get; set; } = new();
+}
+
+public class SeenUserInfo
+{
+    public string UserId { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Initials { get; set; } = string.Empty;
+    public string? AvatarUrl { get; set; }
 }
 
 public class WayfriendPublicProfile
