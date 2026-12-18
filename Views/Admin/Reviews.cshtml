@@ -1,0 +1,62 @@
+﻿@model List<Wafer.Models.AdminReviewCardViewModel>
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Reviews";
+}
+
+<h1 class="wf-page-title">Posted reviews under investigation</h1>
+
+<section class="wf-panel">
+    <div class="wf-scroll">
+        @if (!Model.Any())
+        {
+            <div class="text-center py-5 text-muted">
+                <div class="fw-bold fs-5 mb-1">All clear</div>
+                <p class="small mb-0">There are currently no posted reviews under investigation.</p>
+            </div>
+        }
+        else
+        {
+            <div class="row g-3">
+                @foreach (var review in Model)
+                {
+                    var initials = string.Concat(review.ReviewerName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(s => s[0])).ToUpper();
+                    <div class="col-12 col-lg-6">
+                        <div class="wf-review-card h-100">
+                            @if (!string.IsNullOrWhiteSpace(review.AvatarUrl))
+                            {
+                                <img src="@review.AvatarUrl" alt="@review.ReviewerName" class="wf-review-avatar" />
+                            }
+                            else
+                            {
+                                <div class="wf-review-avatar">@initials</div>
+                            }
+                            <div class="flex-grow-1 d-flex flex-column justify-content-between">
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="fw-bold small">@review.ReviewerName</span>
+                                        <span class="text-muted" style="font-size:0.75rem;">@review.CreatedAt.ToString("MMM dd")</span>
+                                    </div>
+                                    <p class="small text-secondary mb-2">@review.Content</p>
+                                </div>
+                                <div class="text-end">
+                                    <form asp-action="DeleteReview" method="post" class="d-inline"
+                                          onsubmit="return confirm('Delete this review permanently?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="reviewId" value="@review.ReviewId" />
+                                        <input type="hidden" name="returnUrl" value="@Context.Request.Path" />
+                                        <button type="submit" class="wf-trash-btn" title="Delete review">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                                                <path d="M9 3h6l1 2h4v2H4V5h4l1-2zm1 6h2v9h-2V9zm4 0h2v9h-2V9zM6 9h2v9H6V9z" />
+                                            </svg>
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>

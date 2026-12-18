@@ -1,0 +1,51 @@
+﻿@model List<Wafer.Models.AdminUserRowViewModel>
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Users Info and validation";
+}
+
+<h1 class="wf-page-title">Users Info and validation</h1>
+
+<section class="wf-panel">
+    <div class="wf-scroll table-responsive">
+        @if (!Model.Any())
+        {
+            <div class="text-center py-5 text-muted">No users found.</div>
+        }
+        else
+        {
+            <table class="wf-table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Date of Birth</th>
+                        <th>Mobile No.</th>
+                        <th>Email Address</th>
+                        <th>Gender</th>
+                        <th>Classification</th>
+                        <th class="text-end" style="width:120px;"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var user in Model)
+                    {
+                        <tr>
+                            <td class="fw-semibold text-nowrap">@user.FullName</td>
+                            <td class="text-nowrap">@user.DateOfBirth</td>
+                            <td class="text-nowrap">@user.MobileNumber</td>
+                            <td>@user.Email</td>
+                            <td class="text-nowrap">@user.Gender</td>
+                            <td class="text-nowrap">@user.Classification</td>
+                            <td class="text-end">
+                                <a asp-action="Validate" asp-route-userId="@user.UserId"
+                                   class="btn btn-wf-dark btn-sm px-3">
+                                    Validate
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</section>
