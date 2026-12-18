@@ -1,0 +1,43 @@
+@{
+    ViewData["Title"] = "Terms and Conditions";
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
+}
+
+<div class="wafer-animate-in pb-4">
+    <header class="d-flex align-items-center justify-content-between gap-2 mb-3 pt-1">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <a href="javascript:history.back()"
+               class="btn btn-sm rounded-circle wafer-tap flex-shrink-0"
+               style="width:34px;height:34px;background:var(--glass-bg-strong);border:1px solid var(--glass-border);display:inline-flex;align-items:center;justify-content:center;">
+                <i class="bi bi-chevron-left"></i>
+            </a>
+            <div class="min-w-0">
+                <div class="mb-1"><span class="wf-brand-text">WAYFER</span></div>
+                <h1 class="wafer-page-title mb-0" style="font-size:1.35rem;">Terms &amp; Conditions</h1>
+            </div>
+        </div>
+        <span class="wafer-status-badge upcoming">RA 10173</span>
+    </header>
+
+    <div class="wf-elevated-card p-3 mb-3" @((ViewBag.NeedsAgreement == true) ? "data-terms-interactive" : "")>
+        <partial name="_TermsContentPartial" />
+    </div>
+
+    @if (isAuthenticated && ViewBag.NeedsAgreement == true)
+    {
+        <form asp-controller="Account" asp-action="AcceptTerms" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="returnUrl" value="/" />
+            <button type="submit" data-terms-submit disabled class="btn wafer-primary-btn w-100 wafer-tap">
+                <i class="bi bi-shield-check me-2"></i>I Agree &amp; Continue
+            </button>
+        </form>
+    }
+    else if (!isAuthenticated)
+    {
+        <div class="d-flex gap-2">
+            <a asp-controller="Account" asp-action="Login" class="btn btn-light rounded-pill py-2 fw-bold flex-grow-1">Back to Log In</a>
+            <a asp-controller="Account" asp-action="Register" class="btn wafer-primary-btn py-2 flex-grow-1">Create Account</a>
+        </div>
+    }
+</div>

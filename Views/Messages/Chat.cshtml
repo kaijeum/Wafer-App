@@ -3,69 +3,204 @@
     ViewData["Title"] = Model.Title;
     var currentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "";
     var requiredVotes = Model.Members.Count <= 2 ? 1 : Math.Max(2, (int)Math.Ceiling((Model.Members.Count - 1) / 2.0));
+    var anyRideBooked = Model.BookedCount > 0 || Model.PartyStatus is "BookingConfirmed" or "Boarded" or "Completed";
 }
 
 <div class="wafer-chat-shell wafer-animate-in">
-    <!-- FB Messenger Style Header (Wayfer Palette) -->
-    <div class="wf-fb-header mb-2">
-        <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
-            <a asp-controller="Messages" asp-action="Index" asp-route-tab="@(Model.IsSpam ? "spam" : "primary")"
-               class="wf-fb-action-icon wafer-tap flex-shrink-0 text-decoration-none" title="Back to Inbox">
-                <i class="bi bi-chevron-left"></i>
-            </a>
+    @if (Model.IsGroupChat)
+    {
+        <!-- RESTORED ORIGINAL WAYFER GROUP CHAT HEADER -->
+        <div class="pt-1 pb-2 text-center position-relative">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <a asp-controller="Messages" asp-action="Index" asp-route-tab="@(Model.IsSpam ? "spam" : "primary")"
+                   class="btn btn-sm rounded-circle wafer-tap flex-shrink-0"
+                   style="width:36px;height:36px;background:var(--glass-bg-strong);border:1px solid var(--glass-border);display:flex;align-items:center;justify-content:center;"
+                   title="Back to Messages">
+                    <i class="bi bi-arrow-left"></i>
+                </a>
 
-            <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1"
-                 style="@(Model.IsGroupChat ? "cursor:pointer;" : "")"
-                 data-bs-toggle="@(Model.IsGroupChat ? "modal" : "")"
-                 data-bs-target="@(Model.IsGroupChat ? "#chatMembersModal" : "")">
-                @if (Model.IsGroupChat)
+                <div class="text-center">
+                    <div class="mb-1"><span class="wf-brand-text">WAYFER</span></div>
+                    <span class="px-3 py-1 rounded-pill fw-bold small d-inline-flex align-items-center gap-1"
+                          style="background:var(--glass-bg-strong);border:1px solid var(--glass-border);font-size:0.74rem;letter-spacing:0.05em;">
+                        #@Model.PartyCode
+                        <span class="badge rounded-pill" id="chatTopStatusBadge"
+                              style="background:var(--wafer-peach);color:var(--wafer-dark);font-size:0.58rem;">
+                            @Model.RideStatusDisplay
+                        </span>
+                    </span>
+                </div>
+
+                <button type="button"
+                        class="btn btn-sm rounded-pill px-3 fw-semibold wafer-tap flex-shrink-0"
+                        style="background:rgba(217,56,72,0.12);color:#D93848;font-size:0.72rem;"
+                        data-bs-toggle="modal"
+                        data-bs-target="#leaveGroupChatModal">
+                    <i class="bi bi-box-arrow-right me-1"></i>Leave
+                </button>
+            </div>
+
+            <!-- Overlapping Circular WayFriends Avatar Cluster (Live-updated via SignalR) -->
+            <div id="chatAvatarCluster" class="d-flex justify-content-center align-items-center mb-1"
+                 style="margin-top: 0.15rem; cursor: pointer;"
+                 data-bs-toggle="modal" data-bs-target="#chatMembersModal" title="View group members, statuses &amp; vote kick">
+                @for (int i = 0; i < Model.Members.Count; i++)
                 {
-                    <span class="wf-group-logo flex-shrink-0" style="width:36px;height:36px;border-radius:11px;">
-                        @foreach (var ini in Model.GroupInitials.Take(4))
-                        {
-                            <span class="wf-group-logo-cell" style="font-size:0.48rem;">@ini</span>
-                        }
+                    var member = Model.Members[i];
+                    var size = member.IsHost ? 42 : 34;
+                    <span class="d-inline-flex align-items-center justify-content-center flex-shrink-0"
+                          style="@(i > 0 ? "margin-left:-8px;" : "")@(member.IsHost ? "z-index:2;" : "")">
+                        <partial name="_Avatar" model="new Wafer.Services.AvatarModel(member.AvatarUrl, member.FullName, size, member.UserId, Ring: true)" />
                     </span>
                 }
-                else
+            </div>
+
+            <h1 id="chatMembersHeader" class="h6 fw-bold mb-0">@Model.MembersHeader</h1>
+            <div class="text-muted mb-2" style="font-size:0.72rem;">
+                @Model.VehicleLabel
+                @if (!string.IsNullOrWhiteSpace(Model.DepartureLabel))
                 {
-                    <partial name="_Avatar" model="new Wafer.Services.AvatarModel(Model.AvatarUrl, Model.Title, 36, Model.OtherUserId, Ring: true)" />
+                    <span>&bull; <span id="chatDepartureLabel" data-departure-utc="@Model.DepartureTimeUtc" data-urgency="@Model.BookingUrgency" data-status="@Model.PartyStatus">@Model.DepartureLabel</span></span>
                 }
-                <div class="min-w-0">
-                    <h1 id="chatMembersHeader" class="fw-bold mb-0 text-truncate" style="font-size:0.86rem;">@Model.Title</h1>
-                    <div class="text-muted text-truncate" style="font-size:0.66rem;">
-                        @if (Model.IsGroupChat)
-                        {
-                            <span><span id="chatMemberCountNum">@Model.Members.Count</span> members &bull; @Model.PartyCode</span>
-                        }
-                        else
-                        {
-                            <span>@Model.MembersHeader</span>
-                        }
-                    </div>
-                </div>
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-center align-items-center gap-1">
+                <button type="button"
+                        onclick="copyPartyCode('@Model.PartyCode')"
+                        class="btn btn-wafer-dark btn-sm rounded-pill px-3 py-1 fw-bold wafer-tap"
+                        style="font-size: 0.7rem; letter-spacing: 0.06em;">
+                    @Model.PartyCode <i class="bi bi-copy ms-1"></i>
+                </button>
+                <button type="button" id="chatMemberCountBtn"
+                        class="btn btn-sm rounded-pill px-3 py-1 fw-semibold wafer-tap"
+                        style="background:var(--wafer-peach);color:var(--wafer-dark);font-size:0.7rem;"
+                        data-bs-toggle="modal"
+                        data-bs-target="#chatMembersModal">
+                    <i class="bi bi-people-fill me-1"></i><span id="chatMemberCountNum">@Model.Members.Count</span> Members
+                </button>
+                <button type="button"
+                        class="btn btn-sm rounded-pill px-3 py-1 fw-bold wafer-tap"
+                        style="background:rgba(28,139,75,0.13);color:#166534;font-size:0.7rem;"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#chatRideStatusCollapse"
+                        aria-expanded="false">
+                    <i class="bi bi-car-front-fill me-1"></i>
+                    <span id="chatBoardCountPill">@Model.BoardedCount/@Model.Members.Count Boarded</span>
+                    <i class="bi bi-chevron-down ms-1"></i>
+                </button>
+                <button type="button" onclick="startZoomCall('audio')"
+                        class="btn btn-sm rounded-circle wafer-tap"
+                        style="width:28px;height:28px;background:var(--glass-bg-strong);border:1px solid var(--glass-border);display:inline-flex;align-items:center;justify-content:center;color:var(--wafer-brown);"
+                        title="Voice Call">
+                    <i class="bi bi-telephone-fill" style="font-size:0.72rem;"></i>
+                </button>
+                <button type="button" onclick="startZoomCall('video')"
+                        class="btn btn-sm rounded-circle wafer-tap"
+                        style="width:28px;height:28px;background:var(--glass-bg-strong);border:1px solid var(--glass-border);display:inline-flex;align-items:center;justify-content:center;color:var(--wafer-brown);"
+                        title="Video Call">
+                    <i class="bi bi-camera-video-fill" style="font-size:0.72rem;"></i>
+                </button>
             </div>
         </div>
 
-        <div class="d-flex align-items-center gap-1 flex-shrink-0">
-            <button type="button" onclick="startZoomCall('audio')"
-                    class="wf-fb-action-icon wafer-tap" title="Zoom Voice Call">
-                <i class="bi bi-telephone-fill"></i>
-            </button>
-            <button type="button" onclick="startZoomCall('video')"
-                    class="wf-fb-action-icon wafer-tap" title="Zoom Video Call">
-                <i class="bi bi-camera-video-fill"></i>
-            </button>
-            @if (Model.IsGroupChat)
-            {
-                <button type="button"
-                        class="wf-fb-action-icon wafer-tap text-danger"
-                        data-bs-toggle="modal"
-                        data-bs-target="#leaveGroupChatModal"
-                        title="Leave group chat">
-                    <i class="bi bi-box-arrow-right"></i>
-                </button>
-            }
+        <!-- Collapsible TNVS Booking, Boarding & Ride Details Panel inside Group Chat -->
+        <div class="collapse mb-2" id="chatRideStatusCollapse">
+            <div class="p-2 px-3 rounded-4 wafer-glass-strong" style="font-size:0.74rem;">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                    <div>
+                        <span class="fw-bold" style="color:var(--wafer-dark);">TNVS Ride Details</span>
+                        <span class="text-muted ms-1">&bull; PIN <strong>@Model.BoardingPin</strong> &bull; ₱@Model.SplitFare.ToString("0")/pax</span>
+                    </div>
+                    <a asp-controller="Rides" asp-action="MyParty" asp-route-id="@Model.RideSessionId"
+                       class="fw-bold text-decoration-none" style="color:var(--wafer-brown);font-size:0.7rem;">
+                        Full Map &rarr;
+                    </a>
+                </div>
+                <div class="d-flex flex-column gap-1 mb-2 px-2 py-1 rounded-3" style="background:rgba(130,57,25,0.05);font-size:0.7rem;">
+                    <div class="text-truncate"><strong>Pickup:</strong> @Model.Origin</div>
+                    <div class="text-truncate"><strong>Dest:</strong> @Model.Destination</div>
+                    <div>
+                        <strong>Status:</strong> <span id="chatDrawerStatusText">@Model.RideStatusDisplay</span>
+                        (<span id="chatDrawerCountsText">@Model.BookedCount/@Model.Members.Count Booked &bull; @Model.BoardedCount/@Model.Members.Count Boarded</span>)
+                    </div>
+                </div>
+
+                @if (Model.PartyStatus is not ("Cancelled" or "Expired" or "Completed"))
+                {
+                    <div class="d-flex flex-wrap gap-2">
+                        <form asp-controller="Rides" asp-action="ConfirmBooking" method="post" class="flex-grow-1 m-0" id="chatConfirmBookingForm">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.RideSessionId" />
+                            <input type="hidden" name="returnTo" value="chat" />
+                            <button type="submit" id="chatBtnBooked"
+                                    disabled="@Model.CurrentUserHasBooked"
+                                    class="btn btn-sm rounded-pill py-1 px-3 fw-bold w-100 wafer-tap"
+                                    style="background:@(Model.CurrentUserHasBooked ? "rgba(28,139,75,0.16)" : "#1C8B4B");color:@(Model.CurrentUserHasBooked ? "#166534" : "#FFFFFF");border:none;font-size:0.72rem;">
+                                <i class="bi bi-check2-circle me-1"></i>@(Model.CurrentUserHasBooked ? "Ride Booked ✓" : "I've Booked My Ride")
+                            </button>
+                        </form>
+                        <form asp-controller="Rides" asp-action="ConfirmBoarding" method="post" class="flex-grow-1 m-0" id="chatConfirmBoardingForm">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.RideSessionId" />
+                            <input type="hidden" name="returnTo" value="chat" />
+                            <button type="submit" id="chatBtnBoarded"
+                                    disabled="@(Model.CurrentUserHasBoarded || !anyRideBooked)"
+                                    class="btn btn-sm rounded-pill py-1 px-3 fw-bold w-100 wafer-tap"
+                                    style="background:@(Model.CurrentUserHasBoarded ? "rgba(130,57,25,0.16)" : "#823919");color:@(Model.CurrentUserHasBoarded ? "#521908" : "#FFFFFF");border:none;font-size:0.72rem;">
+                                <i class="bi bi-car-front-fill me-1"></i>@(Model.CurrentUserHasBoarded ? "Boarded ✓" : "I've Boarded")
+                            </button>
+                        </form>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <hr class="my-1 opacity-25" />
+    }
+    else
+    {
+        <!-- Direct Message Header -->
+        <div class="wf-ios-chat-header mb-2">
+            <div class="d-flex align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <a asp-controller="Messages" asp-action="Index" asp-route-tab="@(Model.IsSpam ? "spam" : "primary")"
+                       class="btn btn-sm rounded-circle wafer-tap flex-shrink-0"
+                       style="width:34px;height:34px;background:rgba(130,57,25,0.08);display:flex;align-items:center;justify-content:center;"
+                       title="Back to Inbox">
+                        <i class="bi bi-arrow-left"></i>
+                    </a>
+                    <partial name="_Avatar" model="new Wafer.Services.AvatarModel(Model.AvatarUrl, Model.Title, 38, Model.OtherUserId, Ring: true)" />
+                    <div class="min-w-0">
+                        <h1 class="fw-bold mb-0 text-truncate" style="font-size:0.9rem;">@Model.Title</h1>
+                        <div class="text-muted text-truncate" style="font-size:0.68rem;">@Model.MembersHeader</div>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <button type="button" onclick="startZoomCall('audio')" class="wf-fb-action-icon wafer-tap" title="Voice Call">
+                        <i class="bi bi-telephone-fill"></i>
+                    </button>
+                    <button type="button" onclick="startZoomCall('video')" class="wf-fb-action-icon wafer-tap" title="Video Call">
+                        <i class="bi bi-camera-video-fill"></i>
+                    </button>
+                    <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="@Model.OtherUserId"
+                       class="wf-fb-action-icon wafer-tap text-decoration-none" title="View Profile">
+                        <i class="bi bi-person-circle"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Incoming WebRTC Call Banner -->
+    <div id="incomingCallBanner" class="d-none rounded-4 p-2 px-3 mb-2 d-flex align-items-center justify-content-between gap-2 shadow-sm"
+         style="background:linear-gradient(135deg,#1C8B4B,#146636);color:#FFFFFF;">
+        <div class="min-w-0">
+            <div class="fw-bold small text-truncate" id="incomingCallTitle">Incoming Call</div>
+            <div style="font-size:0.68rem;opacity:0.9;" id="incomingCallSub">Tap Accept to join</div>
+        </div>
+        <div class="d-flex gap-1 flex-shrink-0">
+            <button type="button" class="btn btn-sm btn-light rounded-pill px-3 fw-bold text-success" onclick="acceptIncomingCall()">Accept</button>
+            <button type="button" class="btn btn-sm btn-danger rounded-pill px-2 fw-bold" onclick="declineIncomingCall()">Decline</button>
         </div>
     </div>
 
@@ -87,7 +222,7 @@
         @(Model.PartyStatus == "Cancelled" ? "The host has cancelled the party." : "Chat expired. Users inactive.")
     </div>
 
-    <!-- Scrollable IG/FB DM Chat Feed (3-min grouping & 30-min timestamps) -->
+    <!-- Scrollable Wayfer Chat Messages Feed -->
     <div id="chatMessagesList" class="flex-grow-1 d-flex flex-column gap-1 py-2 px-1 pe-2 overflow-auto">
         @{
             string? prevSenderId = null;
@@ -99,7 +234,7 @@
             var showTimeDivider = !prevDividerTime.HasValue || (msg.SentAtUtc - prevDividerTime.Value).TotalMinutes >= 30.0;
             if (showTimeDivider)
             {
-                <div class="text-center my-2">
+                <div class="text-center my-2 flex-shrink-0">
                     <span class="small text-muted fw-semibold" style="font-size:0.68rem;">@msg.TimeLabel</span>
                 </div>
                 prevDividerTime = msg.SentAtUtc;
@@ -107,9 +242,9 @@
 
             if (msg.IsSystem)
             {
-                <div class="text-center my-1">
+                <div class="text-center my-1 flex-shrink-0">
                     <span class="px-3 py-1 rounded-pill small text-muted"
-                          style="background:rgba(130,57,25,0.07);font-size:0.7rem;display:inline-block;">
+                          style="background:rgba(130,57,25,0.08);font-size:0.7rem;display:inline-block;">
                         @msg.Content
                     </span>
                 </div>
@@ -121,7 +256,7 @@
                 var showMineGroupHeader = prevSenderId != msg.SenderId || !prevMsgTime.HasValue || (msg.SentAtUtc - prevMsgTime.Value).TotalMinutes >= 3.0;
                 prevSenderId = msg.SenderId;
                 prevMsgTime = msg.SentAtUtc;
-                <div class="dm-row d-flex align-items-end justify-content-end gap-2 @(showMineGroupHeader ? "mt-2" : "")" data-msg-id="@msg.Id">
+                <div class="dm-row d-flex align-items-end justify-content-end gap-2 flex-shrink-0 @(showMineGroupHeader ? "mt-2" : "")" data-msg-id="@msg.Id">
                     <div class="dm-actions d-flex align-items-center gap-1 opacity-75">
                         @if (!msg.IsUnsent)
                         {
@@ -131,6 +266,10 @@
                         }
                     </div>
                     <div class="text-end position-relative" style="max-width:74%;">
+                        @if (showMineGroupHeader)
+                        {
+                            <div class="text-muted mb-1" style="font-size:0.64rem;">@msg.SenderName &bull; @msg.TimeLabel</div>
+                        }
                         @if (!msg.IsUnsent && !string.IsNullOrWhiteSpace(msg.ReplyToPreview))
                         {
                             <div class="px-2 py-1 rounded-3 mb-1 small text-start opacity-75" style="background:rgba(82,25,8,0.12);font-size:0.68rem;">
@@ -190,6 +329,14 @@
                             }
                         </div>
                     </div>
+                    @if (showMineGroupHeader)
+                    {
+                        <partial name="_Avatar" model="new Wafer.Services.AvatarModel(msg.AvatarUrl, msg.SenderName, 30, msg.SenderId)" />
+                    }
+                    else
+                    {
+                        <span style="width:30px;min-width:30px;flex-shrink:0;"></span>
+                    }
                 </div>
             }
             else
@@ -197,19 +344,19 @@
                 var showOtherGroupHeader = prevSenderId != msg.SenderId || !prevMsgTime.HasValue || (msg.SentAtUtc - prevMsgTime.Value).TotalMinutes >= 3.0;
                 prevSenderId = msg.SenderId;
                 prevMsgTime = msg.SentAtUtc;
-                <div class="dm-row d-flex align-items-end gap-2 @(showOtherGroupHeader ? "mt-2" : "")" data-msg-id="@msg.Id">
+                <div class="dm-row d-flex align-items-end gap-2 flex-shrink-0 @(showOtherGroupHeader ? "mt-2" : "")" data-msg-id="@msg.Id">
                     @if (showOtherGroupHeader)
                     {
                         <partial name="_Avatar" model="new Wafer.Services.AvatarModel(msg.AvatarUrl, msg.SenderName, 30, msg.SenderId)" />
                     }
                     else
                     {
-                        <span style="width:30px;flex-shrink:0;"></span>
+                        <span style="width:30px;min-width:30px;flex-shrink:0;"></span>
                     }
                     <div class="position-relative" style="max-width:74%;">
                         @if (showOtherGroupHeader)
                         {
-                            <div class="text-muted mb-1 fw-semibold" style="font-size: 0.66rem;">@msg.SenderName</div>
+                            <div class="text-muted mb-1 fw-semibold" style="font-size: 0.65rem;">@msg.SenderName &bull; @msg.TimeLabel</div>
                         }
                         @if (!msg.IsUnsent && !string.IsNullOrWhiteSpace(msg.ReplyToPreview))
                         {
@@ -263,7 +410,7 @@
                         </div>
                     }
                 </div>
-                <div class="wf-seen-row @(msg.SeenBy.Any() ? "" : "d-none")" id="seen-row-@msg.Id">
+                <div class="wf-seen-row flex-shrink-0 @(msg.SeenBy.Any() ? "" : "d-none")" id="seen-row-@msg.Id">
                     @foreach (var su in msg.SeenBy)
                     {
                         <span class="wf-seen-avatar" data-seen-uid="@su.UserId" title="Seen by @su.FullName">
@@ -283,13 +430,13 @@
     </div>
 
     <!-- Live Typing Indicator -->
-    <div id="typingIndicatorRow" class="d-none align-items-center gap-2 px-2 py-1">
+    <div id="typingIndicatorRow" class="d-none align-items-center gap-2 px-2 py-1 flex-shrink-0">
         <div class="wf-typing-dots"><span></span><span></span><span></span></div>
         <span id="typingIndicatorLabel" class="text-muted" style="font-size:0.68rem;">Typing...</span>
     </div>
 
-    <!-- Reply Preview Bar (IG DM Style) -->
-    <div id="replyPreviewBar" class="d-none align-items-center justify-content-between px-3 py-2 rounded-4 mt-2"
+    <!-- Reply Preview Bar -->
+    <div id="replyPreviewBar" class="d-none align-items-center justify-content-between px-3 py-2 rounded-4 mt-1 flex-shrink-0"
          style="background:var(--glass-bg-strong);border:1px solid var(--glass-border);">
         <div class="min-w-0 small">
             <div class="fw-bold" id="replyToNameLabel">Replying to...</div>
@@ -299,7 +446,7 @@
     </div>
 
     <!-- Live Voice Recording Status Bar -->
-    <div id="voiceRecordingBar" class="d-none align-items-center justify-content-between px-3 py-2 rounded-pill mt-2"
+    <div id="voiceRecordingBar" class="d-none align-items-center justify-content-between px-3 py-2 rounded-pill mt-1 flex-shrink-0"
          style="background:rgba(217,56,72,0.14);color:#D93848;">
         <span class="small fw-bold d-flex align-items-center gap-2">
             <span class="spinner-grow spinner-grow-sm"></span>
@@ -311,43 +458,11 @@
         </div>
     </div>
 
-    <!-- Expandable Apps Bar (Zoom Calls & Media, Wayfer Palette) -->
-    <div id="wayferAppsDrawer" class="wf-apps-bar mt-2 d-none">
-        <button type="button" class="wf-app-pill wafer-tap" onclick="startZoomCall('audio')">
-            <span class="wf-app-pill-icon is-accent"><i class="bi bi-telephone-fill"></i></span>
-            <span>Zoom Voice</span>
-        </button>
-        <button type="button" class="wf-app-pill wafer-tap" onclick="startZoomCall('video')">
-            <span class="wf-app-pill-icon is-accent"><i class="bi bi-camera-video-fill"></i></span>
-            <span>Zoom Video</span>
-        </button>
-        <button type="button" class="wf-app-pill wafer-tap" onclick="document.getElementById('chatImageInput').click()">
-            <span class="wf-app-pill-icon"><i class="bi bi-images"></i></span>
-            <span>Photos</span>
-        </button>
-        <button type="button" class="wf-app-pill wafer-tap" onclick="document.getElementById('chatCameraInput').click()">
-            <span class="wf-app-pill-icon"><i class="bi bi-camera-fill"></i></span>
-            <span>Camera</span>
-        </button>
-        <button type="button" class="wf-app-pill wafer-tap" onclick="document.getElementById('chatFileInput').click()">
-            <span class="wf-app-pill-icon"><i class="bi bi-folder-fill"></i></span>
-            <span>Files</span>
-        </button>
-        <button type="button" class="wf-app-pill wafer-tap" onclick="toggleLocationDrawer()">
-            <span class="wf-app-pill-icon"><i class="bi bi-geo-alt-fill"></i></span>
-            <span>Location</span>
-        </button>
-        <button type="button" id="voiceRecordAppBtn" class="wf-app-pill wafer-tap" onclick="document.getElementById('voiceRecordBtn')?.click()">
-            <span class="wf-app-pill-icon"><i class="bi bi-mic-fill"></i></span>
-            <span>Voice</span>
-        </button>
-    </div>
-
-    <!-- FB Messenger @@mention / /silent Command Popover -->
-    <div id="chatCmdPopover" class="wf-cmd-popover mt-2 d-none"></div>
+    <!-- Mention / Command Popover -->
+    <div id="chatCmdPopover" class="wf-cmd-popover mt-1 d-none"></div>
 
     <!-- Inline Location App Drawer -->
-    <div id="locationShareDrawer" class="d-none mt-2 p-3 rounded-4 wafer-glass-strong">
+    <div id="locationShareDrawer" class="d-none mt-1 p-3 rounded-4 wafer-glass-strong flex-shrink-0">
         <div class="d-flex align-items-center justify-content-between mb-2">
             <span class="fw-bold small"><i class="bi bi-geo-alt-fill me-1 text-danger"></i>Share Current Location</span>
             <button type="button" class="btn-close btn-sm" onclick="toggleLocationDrawer()"></button>
@@ -358,45 +473,55 @@
         </button>
     </div>
 
-    <!-- Bottom FB Messenger Style Composer (Wayfer Palette) -->
-    <form id="chatSendForm" asp-controller="Messages" asp-action="Send" method="post" enctype="multipart/form-data" class="wf-fb-composer mt-1">
+    <!-- RESTORED ORIGINAL WAYFER DARK ESPRESSO PILL COMPOSER -->
+    <form id="chatSendForm" asp-controller="Messages" asp-action="Send" method="post" enctype="multipart/form-data" class="wafer-chat-composer mt-2 flex-shrink-0">
+        @Html.AntiForgeryToken()
         <input type="hidden" name="id" value="@Model.Id" />
         <input type="hidden" name="replyToMessageId" id="replyToMessageIdInput" value="" />
         <input type="file" id="chatCameraInput" accept="image/*" capture="environment" hidden />
         <input type="file" id="chatImageInput" accept="image/*" hidden />
         <input type="file" id="chatFileInput" hidden />
-        <button type="button" id="voiceRecordBtn" hidden></button>
 
-        <button type="button" id="toggleAppsBarBtn" class="wf-fb-action-icon wafer-tap" title="More Apps"
-                onclick="toggleAppsBar()">
-            <i class="bi bi-chevron-right"></i>
+        <button type="button" class="btn btn-link text-white p-1 wafer-tap" title="Camera"
+                onclick="document.getElementById('chatCameraInput').click()">
+            <i class="bi bi-camera-fill"></i>
+        </button>
+        <button type="button" class="btn btn-link text-white p-1 wafer-tap" title="Photos"
+                onclick="document.getElementById('chatImageInput').click()">
+            <i class="bi bi-image-fill"></i>
+        </button>
+        <button type="button" class="btn btn-link text-white p-1 wafer-tap" title="Attach file"
+                onclick="document.getElementById('chatFileInput').click()">
+            <i class="bi bi-paperclip"></i>
+        </button>
+        <button type="button" class="btn btn-link text-white p-1 wafer-tap" title="Share location"
+                onclick="toggleLocationDrawer()">
+            <i class="bi bi-geo-alt-fill"></i>
+        </button>
+        <button type="button" id="voiceRecordBtn" class="btn btn-link text-white p-1 wafer-tap" title="Record voice message">
+            <i class="bi bi-mic-fill"></i>
         </button>
 
-        <div class="wf-fb-input-pill">
-            <input type="text"
-                   name="content"
-                   id="chatInput"
-                   class="form-control small"
-                   placeholder="Message..."
-                   autocomplete="off" />
-            <button type="button" class="btn btn-link p-0 ms-1 text-decoration-none" style="color:var(--wafer-brown);"
-                    title="Quick Emoji" onclick="insertQuickEmoji()">
-                <i class="bi bi-emoji-smile-fill"></i>
-            </button>
-        </div>
+        <input type="text"
+               name="content"
+               id="chatInput"
+               class="form-control border-0 rounded-pill px-3 py-2 small shadow-none"
+               style="background:#FFFDF9;color:#1E1611;"
+               placeholder="@(Model.IsGroupChat ? "Message your Wayfriends..." : "Write a message...")"
+               autocomplete="off" />
 
-        <button type="submit" class="wf-fb-action-icon wafer-tap" aria-label="Send message">
-            <i class="bi bi-send-fill"></i>
+        <button type="submit" class="btn btn-link text-white p-1 wafer-tap" aria-label="Send message">
+            <i class="bi bi-send-fill fs-5"></i>
         </button>
     </form>
 </div>
 
-<!-- Group Members & Vote-Kick Modal -->
+<!-- Group Members, Individual Booking/Boarding Status & Vote-Kick Modal -->
 <div class="modal fade" id="chatMembersModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 wafer-glass-strong">
             <div class="modal-header border-0 pb-0">
-                <h5 class="modal-title fw-bold">Wayfriends in this Chat (<span id="modalMembersCount">@Model.Members.Count</span>)</h5>
+                <h5 class="modal-title fw-bold">Wayfriends in Party (<span id="modalMembersCount">@Model.Members.Count</span>)</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body d-flex flex-column gap-2" id="chatMembersModalBody">
@@ -404,14 +529,24 @@
                 {
                     var votes = Model.KickVoteCounts.TryGetValue(member.UserId, out var c) ? c : 0;
                     var iVoted = Model.MyKickVotes.Contains(member.UserId);
-                    <div class="d-flex align-items-center justify-content-between p-2 px-3 rounded-4 wafer-glass">
+                    <div class="d-flex align-items-center justify-content-between p-2 px-3 rounded-4 wafer-glass" data-chat-member-uid="@member.UserId">
                         <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="@member.UserId"
                            class="d-flex align-items-center gap-2 min-w-0 text-decoration-none" style="color: inherit;">
                             <partial name="_Avatar" model="new Wafer.Services.AvatarModel(member.AvatarUrl, member.FullName, 38, member.UserId)" />
                             <div class="min-w-0">
                                 <div class="fw-bold small text-truncate">@member.FullName</div>
-                                <div class="text-muted" style="font-size:0.72rem;">
+                                <div class="text-muted" style="font-size:0.7rem;">
                                     @(member.IsHost ? "Host" : "Wayfriend") &bull; Seat @member.Seat
+                                </div>
+                                <div class="d-flex flex-wrap gap-1 mt-1">
+                                    <span class="wf-chat-m-book badge rounded-pill @(member.HasBooked ? "" : "d-none")"
+                                          style="background:rgba(28,139,75,0.14);color:#166534;font-size:0.58rem;">
+                                        Booked ✓
+                                    </span>
+                                    <span class="wf-chat-m-board badge rounded-pill @(member.HasBoarded ? "" : "d-none")"
+                                          style="background:rgba(130,57,25,0.15);color:#521908;font-size:0.58rem;">
+                                        Boarded ✓
+                                    </span>
                                 </div>
                             </div>
                         </a>
@@ -419,12 +554,13 @@
                         @if (member.UserId != currentUserId)
                         {
                             <form asp-controller="Messages" asp-action="VoteKick" method="post" class="m-0 flex-shrink-0">
+                                @Html.AntiForgeryToken()
                                 <input type="hidden" name="id" value="@Model.Id" />
                                 <input type="hidden" name="targetUserId" value="@member.UserId" />
                                 <button type="submit"
                                         disabled="@iVoted"
                                         class="btn btn-sm rounded-pill px-3 fw-semibold"
-                                        style="background:rgba(217,56,72,0.12);color:#D93848;font-size:0.7rem;">
+                                        style="background:rgba(217,56,72,0.12);color:#D93848;font-size:0.68rem;">
                                     @(iVoted ? $"Voted ({votes}/{requiredVotes})" : $"Vote Kick ({votes}/{requiredVotes})")
                                 </button>
                             </form>
@@ -445,18 +581,19 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 wafer-glass-strong">
             <div class="modal-header border-0 pb-0">
-                <h5 class="modal-title fw-bold">Leave Queue &amp; Chat?</h5>
+                <h5 class="modal-title fw-bold">Leave Party &amp; Chat?</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body small text-muted">
-                This will notify the group chat that you want to leave the queue, release your seat in <strong>@Model.PartyCode</strong>, and reopen the party for other Wayfriends.
+                This will notify the group chat that you left the party, release your seat in <strong>@Model.PartyCode</strong>, and reopen the seat for other Wayfriends.
             </div>
             <div class="modal-footer border-0 pt-0 d-flex gap-2">
                 <button type="button" class="btn btn-light rounded-pill px-4 flex-grow-1" data-bs-dismiss="modal">Stay</button>
-                <form asp-controller="Messages" asp-action="LeaveChat" method="post" class="flex-grow-1">
+                <form asp-controller="Messages" asp-action="LeaveChat" method="post" class="flex-grow-1 m-0">
+                    @Html.AntiForgeryToken()
                     <input type="hidden" name="id" value="@Model.Id" />
                     <button type="submit" class="btn btn-danger rounded-pill px-4 w-100 fw-bold wafer-tap">
-                        Leave Queue
+                        Leave Party
                     </button>
                 </form>
             </div>
@@ -497,7 +634,7 @@
     </div>
 
     <div id="audioCallAvatarStage" class="text-center my-auto position-relative" style="z-index:4;">
-        <div class="d-inline-block p-2 rounded-circle" style="background:rgba(255,248,236,0.12);">
+        <div class="d-inline-flex p-2 rounded-circle" style="background:rgba(255,248,236,0.12);">
             <partial name="_Avatar" model="new Wafer.Services.AvatarModel(Model.AvatarUrl, Model.Title, 96, Model.Id, Ring: true)" />
         </div>
     </div>
@@ -570,6 +707,105 @@
         const isDirectMessage = @(Model.IsDirectMessage ? "true" : "false");
         const otherUserId = '@Model.OtherUserId';
         const threadId = '@Model.Id';
+
+        // Hydrate live departure countdown in chat header
+        function refreshChatDepartureLabel() {
+            const el = document.getElementById('chatDepartureLabel');
+            if (!el || !window.WaferGeo) return;
+            const iso = el.getAttribute('data-departure-utc');
+            const urg = el.getAttribute('data-urgency');
+            const st = el.getAttribute('data-status');
+            if (iso) el.textContent = WaferGeo.formatDepartureUtc(iso, urg, st);
+        }
+        refreshChatDepartureLabel();
+        setInterval(refreshChatDepartureLabel, 20000);
+
+        // AJAX Booking & Boarding Handlers inside Group Chat
+        document.getElementById('chatConfirmBookingForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('chatBtnBooked');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await fetch(e.target.action, {
+                    method: 'POST',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    body: new FormData(e.target)
+                });
+                const data = await res.json();
+                if (res.ok && data.ok) {
+                    if (btn) {
+                        btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Ride Booked ✓';
+                        btn.style.background = 'rgba(28,139,75,0.16)';
+                        btn.style.color = '#166534';
+                    }
+                    const boardBtn = document.getElementById('chatBtnBoarded');
+                    if (boardBtn && !boardBtn.textContent.includes('✓')) boardBtn.disabled = false;
+                    if (window.showWaferToast) window.showWaferToast(data.message || 'Booking confirmed!');
+                } else {
+                    if (btn) btn.disabled = false;
+                    if (window.showWaferToast) window.showWaferToast(data.error || 'Could not confirm booking.');
+                }
+            } catch (_) {
+                e.target.submit();
+            }
+        });
+
+        document.getElementById('chatConfirmBoardingForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('chatBtnBoarded');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await fetch(e.target.action, {
+                    method: 'POST',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    body: new FormData(e.target)
+                });
+                const data = await res.json();
+                if (res.ok && data.ok) {
+                    if (btn) {
+                        btn.innerHTML = '<i class="bi bi-car-front-fill me-1"></i>Boarded ✓';
+                        btn.style.background = 'rgba(130,57,25,0.16)';
+                        btn.style.color = '#521908';
+                    }
+                    if (window.showWaferToast) window.showWaferToast(data.message || 'Boarding confirmed!');
+                } else {
+                    if (btn) btn.disabled = false;
+                    if (window.showWaferToast) window.showWaferToast(data.error || 'Could not confirm boarding.');
+                }
+            } catch (_) {
+                e.target.submit();
+            }
+        });
+
+        function applyChatRideStatus(payload) {
+            if (!payload || payload.rideSessionId !== rideSessionId) return;
+            const topBadge = document.getElementById('chatTopStatusBadge');
+            if (topBadge && payload.statusDisplay) topBadge.textContent = payload.statusDisplay;
+            const boardPill = document.getElementById('chatBoardCountPill');
+            if (boardPill) boardPill.textContent = `${payload.boardedCount}/${payload.totalConfirmed} Boarded`;
+            const drSt = document.getElementById('chatDrawerStatusText');
+            if (drSt && payload.statusDisplay) drSt.textContent = payload.statusDisplay;
+            const drCnt = document.getElementById('chatDrawerCountsText');
+            if (drCnt) drCnt.textContent = `${payload.bookedCount}/${payload.totalConfirmed} Booked • ${payload.boardedCount}/${payload.totalConfirmed} Boarded`;
+            const depEl = document.getElementById('chatDepartureLabel');
+            if (depEl && payload.departureTimeUtc) {
+                depEl.setAttribute('data-departure-utc', payload.departureTimeUtc);
+                if (payload.status) depEl.setAttribute('data-status', payload.status);
+                refreshChatDepartureLabel();
+            }
+            const boardBtn = document.getElementById('chatBtnBoarded');
+            if (boardBtn && payload.bookedCount > 0 && !boardBtn.textContent.includes('✓')) {
+                boardBtn.disabled = false;
+            }
+            if (Array.isArray(payload.members)) {
+                payload.members.forEach(m => {
+                    const row = document.querySelector(`[data-chat-member-uid="${m.userId}"]`);
+                    if (!row) return;
+                    row.querySelector('.wf-chat-m-book')?.classList.toggle('d-none', !m.hasBooked);
+                    row.querySelector('.wf-chat-m-board')?.classList.toggle('d-none', !m.hasBoarded);
+                });
+            }
+        }
 
         window.openMediaLightbox = function (url, name) {
             const box = document.getElementById('chatMediaLightbox');
@@ -688,9 +924,9 @@
             if (!chatList) return;
             if (msg.isSystem) {
                 const sys = document.createElement('div');
-                sys.className = 'text-center my-1';
-                sys.innerHTML = `<span class="px-3 py-1 rounded-pill small text-muted" style="background:rgba(130,57,25,0.07);font-size:0.7rem;display:inline-block;"></span>`;
-                sys.querySelector('span').textContent = `${msg.content} • ${msg.timeLabel || ''}`;
+                sys.className = 'text-center my-1 flex-shrink-0';
+                sys.innerHTML = `<span class="px-3 py-1 rounded-pill small text-muted" style="background:rgba(130,57,25,0.08);font-size:0.7rem;display:inline-block;"></span>`;
+                sys.querySelector('span').textContent = `${msg.content}${msg.timeLabel ? ' • ' + msg.timeLabel : ''}`;
                 chatList.appendChild(sys);
                 scrollToBottom(isMine);
                 return;
@@ -704,17 +940,18 @@
             const msgId = msg.id || Date.now();
             const isImageOnly = msg.attachmentType === 'image' && !msg.content;
             const avatarHtml = isNewSenderGroup
-                ? `<span class="wf-avatar flex-shrink-0" style="width:30px;height:30px;font-size:11px;background:${isMine ? '#521908' : '#CA7B42'};">
+                ? `<span class="wf-avatar flex-shrink-0" style="width:30px;height:30px;min-width:30px;max-width:30px;min-height:30px;max-height:30px;font-size:11px;background:${isMine ? '#521908' : '#CA7B42'};">
                     ${msg.avatarUrl ? `<img src="${msg.avatarUrl}" alt="" onerror="this.remove();" />` : ''}
                     <span class="wf-avatar-initials"></span>
                 </span>`
-                : `<span style="width:30px;flex-shrink:0;"></span>`;
+                : `<span style="width:30px;min-width:30px;flex-shrink:0;"></span>`;
             const attachHtml = renderAttachmentHtml(msg, isMine);
             const replyHtml = msg.replyToPreview
                 ? `<div class="px-2 py-1 rounded-3 mb-1 small opacity-75" style="background:rgba(82,25,8,0.10);font-size:0.68rem;"><div class="fw-bold">Replying to ${msg.replyToSenderName || ''}</div><div class="text-truncate">${msg.replyToPreview}</div></div>`
                 : '';
+            const timeTxt = msg.timeLabel || new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
-            row.className = (isMine ? 'dm-row d-flex align-items-end justify-content-end gap-2 wf-msg-enter' : 'dm-row d-flex align-items-end gap-2 wf-msg-enter') + (isNewSenderGroup ? ' mt-2' : '');
+            row.className = (isMine ? 'dm-row d-flex align-items-end justify-content-end gap-2 flex-shrink-0 wf-msg-enter' : 'dm-row d-flex align-items-end gap-2 flex-shrink-0 wf-msg-enter') + (isNewSenderGroup ? ' mt-2' : '');
             row.dataset.msgId = msgId;
 
             if (isMine) {
@@ -724,6 +961,7 @@
                         <button type="button" class="btn btn-link p-0 text-danger small" onclick="unsendMessage(${msgId})"><i class="bi bi-trash3"></i></button>
                     </div>
                     <div class="text-end position-relative" style="max-width:74%;">
+                        ${isNewSenderGroup ? `<div class="text-muted mb-1 wf-sender-top-name" style="font-size: 0.64rem;"></div>` : ''}
                         ${replyHtml}
                         <div class="wafer-chat-bubble mine text-start ${isImageOnly ? 'wf-media-only' : ''}" id="bubble-${msgId}">${attachHtml}<div class="wf-msg-text"></div></div>
                         <div class="dm-reactions d-flex justify-content-end gap-1 mt-1" id="reacts-${msgId}"></div>
@@ -736,7 +974,7 @@
                 row.innerHTML = `
                     ${avatarHtml}
                     <div class="position-relative" style="max-width:74%;">
-                        ${isNewSenderGroup ? `<div class="text-muted mb-1 fw-semibold wf-sender-top-name" style="font-size: 0.66rem;"></div>` : ''}
+                        ${isNewSenderGroup ? `<div class="text-muted mb-1 fw-semibold wf-sender-top-name" style="font-size: 0.65rem;"></div>` : ''}
                         ${replyHtml}
                         <div class="wafer-chat-bubble theirs ${isImageOnly ? 'wf-media-only' : ''}" id="bubble-${msgId}">${attachHtml}<div class="wf-msg-text"></div></div>
                         <div class="dm-reactions d-flex gap-1 mt-1" id="reacts-${msgId}"></div>
@@ -746,13 +984,13 @@
                     </div>`;
             }
             const nameEl = row.querySelector('.wf-sender-top-name');
-            if (nameEl) nameEl.textContent = msg.senderName || 'Wayfriend';
+            if (nameEl) nameEl.textContent = `${msg.senderName || (isMine ? 'You' : 'Wayfriend')} • ${timeTxt}`;
             const txtEl = row.querySelector('.wf-msg-text');
             if (txtEl) txtEl.textContent = msg.content || '';
             const iniEl = row.querySelector('.wf-avatar-initials');
             if (iniEl) iniEl.textContent = msg.initials || 'WF';
             const seenRow = document.createElement('div');
-            seenRow.className = 'wf-seen-row d-none';
+            seenRow.className = 'wf-seen-row flex-shrink-0 d-none';
             seenRow.id = `seen-row-${msgId}`;
             chatList.appendChild(row);
             chatList.appendChild(seenRow);
@@ -807,9 +1045,9 @@
             if (modalCount) modalCount.textContent = payload.members.length;
             if (cluster) {
                 cluster.innerHTML = payload.members.map((m, i) => {
-                    const size = m.isHost ? 44 : 36;
-                    return `<span style="${i > 0 ? 'margin-left:-8px;' : ''}${m.isHost ? 'z-index:2;' : ''}">
-                        <span class="wf-avatar wf-avatar-ring" style="width:${size}px;height:${size}px;font-size:${Math.round(size*0.36)}px;background:#521908;">
+                    const size = m.isHost ? 42 : 34;
+                    return `<span class="d-inline-flex align-items-center justify-content-center flex-shrink-0" style="${i > 0 ? 'margin-left:-8px;' : ''}${m.isHost ? 'z-index:2;' : ''}">
+                        <span class="wf-avatar wf-avatar-ring" style="width:${size}px;height:${size}px;min-width:${size}px;max-width:${size}px;min-height:${size}px;max-height:${size}px;font-size:${Math.round(size*0.36)}px;background:#521908;">
                             ${m.avatarUrl ? `<img src="${m.avatarUrl}" alt="" onerror="this.remove();" />` : ''}
                             <span class="wf-avatar-initials">${m.initials || 'WF'}</span>
                         </span>
@@ -873,6 +1111,7 @@
                 if (msg.id) markLatestMessageSeen(msg.id);
             });
             conn.on('ThreadSeenUpdated', (info) => updateSeenIndicator(info));
+            conn.on('RideStatusUpdated', (payload) => applyChatRideStatus(payload));
             let typingHideTimer = null;
             conn.on('UserTyping', (info) => {
                 if (!info || info.userId === currentUserId) return;
@@ -1099,15 +1338,6 @@
             }).catch(() => {});
         }
 
-        window.toggleAppsBar = function () {
-            const drawer = document.getElementById('wayferAppsDrawer');
-            const btn = document.getElementById('toggleAppsBarBtn');
-            if (!drawer) return;
-            const opening = drawer.classList.contains('d-none');
-            drawer.classList.toggle('d-none', !opening);
-            if (btn) btn.innerHTML = opening ? '<i class="bi bi-chevron-left small"></i>' : '<i class="bi bi-chevron-right small"></i>';
-        };
-
         window.toggleLocationDrawer = function () {
             document.getElementById('locationShareDrawer')?.classList.toggle('d-none');
         };
@@ -1116,7 +1346,7 @@
             const sendCoords = async (lat, lng) => {
                 const fd = new FormData();
                 fd.append('id', threadId);
-                fd.append('content', `📍 Current Location: https://maps.google.com/?q=${lat.toFixed(5)},${lng.toFixed(5)}`);
+                fd.append('content', `📍 Current Location (${lat.toFixed(5)}, ${lng.toFixed(5)}): https://www.openstreetmap.org/?mlat=${lat.toFixed(5)}&mlon=${lng.toFixed(5)}#map=17/${lat.toFixed(5)}/${lng.toFixed(5)}`);
                 await sendPayload(fd);
                 document.getElementById('locationShareDrawer')?.classList.add('d-none');
             };
@@ -1144,24 +1374,16 @@
                     if (window.showWaferToast) window.showWaferToast(`Zoom ${callType === 'audio' ? 'Voice' : 'Video'} Call created!`);
                 } else if (typeof window.startWayferCall === 'function') {
                     window.startWayferCall(callType || 'video');
-                    if (window.showWaferToast) window.showWaferToast('Starting live Wayfer call (add Zoom keys in appsettings.json to use Zoom)');
+                    if (window.showWaferToast) window.showWaferToast('Starting live Wayfer call...');
                 } else {
-                    if (window.showWaferToast) window.showWaferToast(data.error || 'Zoom API is not configured yet in appsettings.json.');
+                    if (window.showWaferToast) window.showWaferToast(data.error || 'Unable to start call.');
                 }
             } catch (_) {
                 if (typeof window.startWayferCall === 'function') window.startWayferCall(callType || 'video');
-                else if (window.showWaferToast) window.showWaferToast('Unable to start call.');
             }
         };
 
         const chatMembersForMentions = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Members.Select(m => new { m.FullName, m.FirstName, m.Initials, m.AvatarUrl })));
-
-        window.insertQuickEmoji = function () {
-            const inp = document.getElementById('chatInput');
-            if (!inp) return;
-            inp.value = (inp.value || '') + ' 😊';
-            inp.focus();
-        };
 
         window.applyCmdSuggestion = function (textToInsert) {
             const inp = document.getElementById('chatInput');
@@ -1183,9 +1405,6 @@
 
         document.getElementById('chatInput')?.addEventListener('input', (e) => {
             const val = e.target.value || '';
-            if (val.length > 18) {
-                document.getElementById('wayferAppsDrawer')?.classList.add('d-none');
-            }
             const pop = document.getElementById('chatCmdPopover');
             if (!pop) return;
             const lastWord = val.split(/\s+/).pop() || '';
@@ -1194,7 +1413,7 @@
                 const matches = chatMembersForMentions.filter(m => m.FullName.toLowerCase().includes(q));
                 const items = matches.map(m => `
                     <button type="button" class="wf-cmd-item" onclick="applyCmdSuggestion('@@${m.FirstName}')">
-                        <span class="wf-avatar flex-shrink-0" style="width:28px;height:28px;font-size:10px;background:#823919;">
+                        <span class="wf-avatar flex-shrink-0" style="width:28px;height:28px;min-width:28px;max-width:28px;min-height:28px;max-height:28px;font-size:10px;background:#823919;">
                             ${m.AvatarUrl ? `<img src="${m.AvatarUrl}" alt="" onerror="this.remove();" />` : ''}
                             <span class="wf-avatar-initials">${m.Initials}</span>
                         </span>

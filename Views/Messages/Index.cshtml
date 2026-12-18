@@ -10,7 +10,7 @@
 <div class="wafer-animate-in">
     <header class="d-flex align-items-center justify-content-between mb-3 pt-1">
         <div>
-            <div class="wafer-brand-tag mb-1">WAYFER</div>
+            <div class="mb-1"><span class="wf-brand-text">WAYFER</span></div>
             <h1 class="wafer-page-title mb-0">Messages</h1>
             <p class="wafer-page-subtitle mb-0">Communicate with your Wayfriends!</p>
         </div>
@@ -43,12 +43,12 @@
                    class="wafer-thread-row wafer-tap @(thread.IsHighlighted ? "is-highlighted" : "") @(hiddenByTab ? "d-none" : "")">
                     @if (thread.IsGroupChat)
                     {
-                        <span class="wf-group-logo flex-shrink-0" title="@thread.Title">
-                            @foreach (var ini in thread.GroupInitials.Take(4))
+                        <div class="wf-pfp-stack flex-shrink-0" style="min-width:44px;">
+                            @foreach (var m in thread.Members.Take(2))
                             {
-                                <span class="wf-group-logo-cell">@ini</span>
+                                <partial name="_Avatar" model="new Wafer.Services.AvatarModel(m.AvatarUrl, m.FullName, 30, m.UserId)" />
                             }
-                        </span>
+                        </div>
                     }
                     else
                     {
@@ -58,9 +58,9 @@
                         <div class="d-flex justify-content-between align-items-center gap-2">
                             <span class="fw-bold small text-truncate">@thread.Title</span>
                             <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                                @if (thread.PartyStatus is "Cancelled" or "Completed" or "Expired")
+                                @if (thread.IsGroupChat && !string.IsNullOrWhiteSpace(thread.RideStatusDisplay))
                                 {
-                                    <span class="wafer-status-badge upcoming" style="font-size:0.56rem;padding:0.15rem 0.45rem;">@thread.PartyStatus</span>
+                                    <span class="wafer-status-badge upcoming" style="font-size:0.56rem;padding:0.14rem 0.45rem;">@thread.RideStatusDisplay</span>
                                 }
                                 <span class="text-muted" style="font-size: 0.68rem;">@(lastMsg?.TimeLabel ?? "")</span>
                             </div>

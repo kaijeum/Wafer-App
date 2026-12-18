@@ -32,6 +32,12 @@ public class UserProfileData
     public double TrustRating { get; set; } = 0.0;
     public int ReviewCount { get; set; } = 0;
     public string? AvatarUrl { get; set; }
+    public decimal WalletBalance { get; set; }
+    public bool TermsAccepted { get; set; }
+    public int? ActiveRideId { get; set; }
+    public string? ActivePartyCode { get; set; }
+    public string? ActiveRideStatus { get; set; }
+    public string? ActiveRideDestination { get; set; }
     public List<string> Interests { get; set; } = new() { "Carpooling", "Commuting" };
 }
 
@@ -47,17 +53,12 @@ public class PartyMemberItem
     public string GenderPreference { get; set; } = "Anyone";
     public string Seat { get; set; } = "";
     public bool IsHost { get; set; }
+    public bool HasBooked { get; set; }
+    public string? BookedAtLabel { get; set; }
+    public bool HasBoarded { get; set; }
+    public string? BoardedAtLabel { get; set; }
     public string AvatarBg { get; set; } = "#521908";
     public string? AvatarUrl { get; set; }
-
-    // Proximity to the meeting hub (MyParty only)
-    public double? Lat { get; set; }
-    public double? Lng { get; set; }
-    public bool HasLiveLocation { get; set; }
-    public int DistanceMeters { get; set; }
-    public int EtaMinutes { get; set; }
-    public int EtaSeconds { get; set; }
-    public bool Arrived { get; set; }
 }
 
 public class RidePartyItem
@@ -89,8 +90,9 @@ public class RidePartyItem
     public decimal SplitFareHigh { get; set; }
     public decimal CurrentSplitFare { get; set; }
     public string DepartureLabel { get; set; } = "";
-    /// <summary>Server-authoritative departure instant (UTC ISO-8601) for client countdowns.</summary>
-    public string DepartureUtc { get; set; } = "";
+    public string DepartureTimeUtc { get; set; } = "";
+    public int ProximityMinutes { get; set; }
+    public string ProximityLabel { get; set; } = "";
     public string BookingUrgency { get; set; } = "Urgent";
     public bool RequiresHostApproval { get; set; }
     public bool InRadius { get; set; } = true;
@@ -127,19 +129,28 @@ public class ActivePartyRoom
     public int MaxPassengers { get; set; } = 4;
     public string ChosenSeat { get; set; } = "L2";
     public string Passcode { get; set; } = "";
+    public string BoardingPin { get; set; } = "";
+    public string? BookingReferenceCode { get; set; }
+    public string RideProvider { get; set; } = "GrabCar";
     public string Status { get; set; } = "Open";
+    public string RideStatusDisplay { get; set; } = "Searching";
+    public int RideStageIndex { get; set; } = 0;
     public string BookingUrgency { get; set; } = "Urgent";
     public string DepartureLabel { get; set; } = "Leaving now";
-    public string DepartureUtc { get; set; } = "";
-    public string ServerNowUtc { get; set; } = "";
-    public string CurrentUserId { get; set; } = "";
+    public string DepartureTimeUtc { get; set; } = "";
+    public int ProximityMinutes { get; set; }
+    public string ProximityLabel { get; set; } = "";
     public bool RequiresHostApproval { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public int LuggageCount { get; set; }
     public string Preference { get; set; } = "";
     public string Notes { get; set; } = "";
     public int OccupiedSeats { get; set; } = 1;
-    public bool IsMatchCompleted => HasActiveParty && OccupiedSeats >= SeaterTier;
+    public bool CurrentUserHasBooked { get; set; }
+    public bool CurrentUserHasBoarded { get; set; }
+    public int BookedCount { get; set; }
+    public int BoardedCount { get; set; }
+    public bool IsMatchCompleted => HasActiveParty && (OccupiedSeats >= SeaterTier || Status is "Matched" or "BookingConfirmed" or "Boarded" or "Completed");
     public List<PartyMemberItem> ConfirmedMembers { get; set; } = new();
     public List<JoinRequestItem> Requests { get; set; } = new();
 }
@@ -175,6 +186,24 @@ public class ChatThreadItem
     public List<string> GroupInitials { get; set; } = new();
     public bool IsHighlighted { get; set; }
     public string PartyStatus { get; set; } = "Open";
+    public string RideStatusDisplay { get; set; } = "Searching";
+    public int RideStageIndex { get; set; } = 0;
+    public string Origin { get; set; } = "";
+    public string Destination { get; set; } = "";
+    public int SeaterTier { get; set; } = 4;
+    public string RideProvider { get; set; } = "GrabCar";
+    public string BoardingPin { get; set; } = "";
+    public string? BookingReferenceCode { get; set; }
+    public string DepartureLabel { get; set; } = "";
+    public string DepartureTimeUtc { get; set; } = "";
+    public string BookingUrgency { get; set; } = "Urgent";
+    public decimal EstimatedTotalFare { get; set; }
+    public decimal SplitFare { get; set; }
+    public bool IsHost { get; set; }
+    public bool CurrentUserHasBooked { get; set; }
+    public bool CurrentUserHasBoarded { get; set; }
+    public int BookedCount { get; set; }
+    public int BoardedCount { get; set; }
     public DateTime LastActivityUtc { get; set; } = DateTime.UtcNow;
     public List<PartyMemberItem> Members { get; set; } = new();
     public Dictionary<string, int> KickVoteCounts { get; set; } = new();
@@ -202,15 +231,14 @@ public class ChatBubbleItem
     public bool IsMine { get; set; }
     public string TimeLabel { get; set; } = "";
     public DateTime SentAtUtc { get; set; } = DateTime.UtcNow;
-
     public List<SeenUserInfo> SeenBy { get; set; } = new();
 }
 
 public class SeenUserInfo
 {
-    public string UserId { get; set; } = string.Empty;
-    public string FullName { get; set; } = string.Empty;
-    public string Initials { get; set; } = string.Empty;
+    public string UserId { get; set; } = "";
+    public string FullName { get; set; } = "";
+    public string Initials { get; set; } = "";
     public string? AvatarUrl { get; set; }
 }
 
@@ -274,7 +302,12 @@ public class RideActivityItem
     public string Title { get; set; } = "";
     public string VehicleLabel { get; set; } = "";
     public string DateLabel { get; set; } = "";
+    public string DepartureLabel { get; set; } = "";
+    public string DepartureTimeUtc { get; set; } = "";
     public string Status { get; set; } = "";
+    public string RideStatusDisplay { get; set; } = "";
+    public bool HasBooked { get; set; }
+    public bool HasBoarded { get; set; }
     public decimal SplitAmount { get; set; }
     public string PartyCode { get; set; } = "";
     public string BoardingPin { get; set; } = "";

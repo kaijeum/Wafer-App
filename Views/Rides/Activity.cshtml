@@ -3,54 +3,80 @@
     ViewData["Title"] = "Activity";
 }
 
-<div class="wafer-animate-in">
+<div class="wafer-animate-in pb-3">
     <header class="d-flex align-items-center justify-content-between gap-2 mb-3">
         <div class="min-w-0">
-            <div class="wafer-brand-tag mb-1">WAYFER</div>
-            <h1 class="wafer-page-title mb-0">Ride Activity</h1>
-            <p class="wafer-page-subtitle mb-0">Your active parties, boarding PINs, and fare splits.</p>
+            <div class="mb-1"><span class="wf-brand-text">WAYFER</span></div>
+            <h1 class="wafer-page-title mb-0" style="font-size:1.42rem;">Ride Activity</h1>
+            <p class="wafer-page-subtitle mb-0">Sessions, TNVS booking &amp; boarding status, and fare splits.</p>
         </div>
         <a asp-controller="Rides" asp-action="Discover" class="btn btn-wafer-dark btn-sm rounded-pill px-3 py-2 flex-shrink-0 wafer-tap">
             Find Rides
         </a>
     </header>
 
-    <div class="d-flex flex-column gap-3">
+    <div class="d-flex flex-column gap-2">
         @if (!Model.Any())
         {
-            <div class="wafer-glass rounded-4 p-4 text-center small text-muted">
-                No ride activity yet. Discover or host a party to get started!
+            <div class="wf-elevated-card p-4 text-center small text-muted">
+                <img src="~/images/wayfer-mascot.png" alt="Wayfer" style="width:62px;height:62px;object-fit:contain;" class="mb-2" />
+                <div class="fw-bold text-dark mb-1">No ride activity yet</div>
+                <div>Discover or host a party to get started!</div>
             </div>
         }
         @foreach (var item in Model)
         {
-            <div class="wafer-glass rounded-4 p-3 wafer-tap">
+            <div class="wf-elevated-card p-3">
                 <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                     <div class="min-w-0">
                         <div class="d-flex align-items-center gap-2 mb-1">
-                            <span class="wafer-route-badge is-a" style="width:18px;height:18px;font-size:0.62rem;">A</span>
+                            <span class="badge rounded-pill" style="background:rgba(82,25,8,0.09);color:var(--wafer-dark);font-size:0.62rem;">
+                                #@item.PartyCode
+                            </span>
+                            @if (item.HasBooked)
+                            {
+                                <span class="badge rounded-pill" style="background:rgba(28,139,75,0.14);color:#1C8B4B;font-size:0.6rem;">
+                                    <i class="bi bi-check2-circle me-1"></i>Booked
+                                </span>
+                            }
+                            @if (item.HasBoarded)
+                            {
+                                <span class="badge rounded-pill" style="background:rgba(130,57,25,0.14);color:#823919;font-size:0.6rem;">
+                                    <i class="bi bi-car-front-fill me-1"></i>Boarded
+                                </span>
+                            }
+                        </div>
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <span class="wafer-route-badge is-a" style="width:18px;height:18px;font-size:0.6rem;">A</span>
                             <span class="fw-bold small text-truncate">@item.Origin</span>
                         </div>
                         <div class="d-flex align-items-center gap-2 mb-1">
-                            <span class="wafer-route-badge is-b" style="width:18px;height:18px;font-size:0.62rem;">B</span>
+                            <span class="wafer-route-badge is-b" style="width:18px;height:18px;font-size:0.6rem;">B</span>
                             <span class="fw-bold small text-truncate">@item.Destination</span>
                         </div>
-                        <div class="text-muted text-truncate" style="font-size: 0.74rem;">@item.VehicleLabel</div>
+                        <div class="text-muted text-truncate" style="font-size: 0.72rem;">@item.VehicleLabel</div>
                     </div>
-                    <span class="wafer-status-badge flex-shrink-0 @(item.Status == "Completed" ? "upcoming" : "urgent")">
+                    <span class="wafer-status-badge flex-shrink-0 @(item.Status is "Completed" or "Boarded" ? "upcoming" : "urgent")">
                         @item.Status
                     </span>
                 </div>
 
                 <div class="d-flex justify-content-between align-items-center gap-2 pt-2 border-top" style="border-color: var(--glass-hairline) !important;">
-                    <div class="small text-muted text-truncate" style="font-size: 0.72rem;">
-                        @item.DateLabel &bull; PIN <strong>@item.BoardingPin</strong>
+                    <div class="small text-muted text-truncate" style="font-size: 0.7rem;">
+                        @item.DateLabel &bull; <span data-utc-dep="@item.DepartureTimeUtc">@item.DepartureLabel</span> &bull; PIN <strong>@item.BoardingPin</strong>
                     </div>
-                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                        <span class="fw-bold small" style="color: var(--wafer-accent);">₱@item.SplitAmount.ToString("0.00")</span>
+                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                        <span class="fw-bold small me-1" style="color: var(--wafer-accent); font-variant-numeric:tabular-nums;">₱@item.SplitAmount.ToString("0")</span>
+                        @if (item.Status is not ("Cancelled" or "Expired" or "Completed"))
+                        {
+                            <a asp-controller="Rides" asp-action="MyParty" asp-route-id="@item.Id"
+                               class="btn btn-light btn-sm rounded-pill px-2 py-1 fw-bold" style="font-size:0.7rem;">
+                                Details
+                            </a>
+                        }
                         <a asp-controller="Messages" asp-action="Chat" asp-route-id="@item.ThreadId"
-                           class="btn btn-wafer-dark btn-sm rounded-pill px-3"
-                           style="font-size: 0.72rem;">
+                           class="btn btn-wafer-dark btn-sm rounded-pill px-3 py-1"
+                           style="font-size: 0.7rem;">
                             Chat
                         </a>
                     </div>

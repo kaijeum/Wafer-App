@@ -7,6 +7,9 @@ using Wafer.Models;
 using Wafer.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Configuration.AddJsonFile("appsettings.Secrets.json", optional: true, reloadOnChange: true);
+builder.Configuration.AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.local.json", optional: true, reloadOnChange: true);
+builder.Configuration.AddEnvironmentVariables();
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") ?? string.Empty;
 var useSqlite = builder.Configuration.GetValue<bool>("ConnectionStrings:UseSqlite") ||
@@ -51,6 +54,9 @@ builder.Services.AddSignalR();
 builder.Services.AddSingleton<WaferAppState>();
 builder.Services.AddSingleton<OtpService>();
 builder.Services.AddSingleton<EmailService>();
+builder.Services.AddSingleton<GoogleMapsService>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddHostedService<InactivityCleanupService>();
 
 var keysDir = new DirectoryInfo(Path.Combine(Path.GetTempPath(), "WayferDataProtectionKeys"));
 keysDir.Create();
@@ -93,6 +99,50 @@ if (useSqlite)
     {
         await db.Database.ExecuteSqlRawAsync("ALTER TABLE AspNetUsers ADD COLUMN GenderPreference TEXT NOT NULL DEFAULT 'Anyone';");
     }
+    if (!existingCols.Contains("TermsAcceptedAt"))
+    {
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE AspNetUsers ADD COLUMN TermsAcceptedAt TEXT NULL;");
+    }
+    if (!existingCols.Contains("LastSeenUtc"))
+    {
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE AspNetUsers ADD COLUMN LastSeenUtc TEXT NULL;");
+    }
+
+    var rideCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    await using (var cmd = conn.CreateCommand())
+    {
+        cmd.CommandText = "PRAGMA table_info('RideSessions');";
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            rideCols.Add(reader.GetString(1));
+    }
+    if (!rideCols.Contains("BookingUrgency"))
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE RideSessions ADD COLUMN BookingUrgency TEXT NOT NULL DEFAULT 'Urgent';");
+    if (!rideCols.Contains("HostBooked"))
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE RideSessions ADD COLUMN HostBooked INTEGER NOT NULL DEFAULT 0;");
+    if (!rideCols.Contains("HostBookedAt"))
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE RideSessions ADD COLUMN HostBookedAt TEXT NULL;");
+    if (!rideCols.Contains("HostBoarded"))
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE RideSessions ADD COLUMN HostBoarded INTEGER NOT NULL DEFAULT 0;");
+    if (!rideCols.Contains("HostBoardedAt"))
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE RideSessions ADD COLUMN HostBoardedAt TEXT NULL;");
+
+    var partCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    await using (var cmd = conn.CreateCommand())
+    {
+        cmd.CommandText = "PRAGMA table_info('MatchParticipants');";
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            partCols.Add(reader.GetString(1));
+    }
+    if (!partCols.Contains("HasBooked"))
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE MatchParticipants ADD COLUMN HasBooked INTEGER NOT NULL DEFAULT 0;");
+    if (!partCols.Contains("BookedAt"))
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE MatchParticipants ADD COLUMN BookedAt TEXT NULL;");
+    if (!partCols.Contains("HasBoarded"))
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE MatchParticipants ADD COLUMN HasBoarded INTEGER NOT NULL DEFAULT 0;");
+    if (!partCols.Contains("BoardedAt"))
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE MatchParticipants ADD COLUMN BoardedAt TEXT NULL;");
 
     // Ensure UserMoments.Shares, MomentComments, and DirectMessages exist in SQLite
     var momentCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -255,9 +305,36 @@ else
             ALTER TABLE [dbo].[AspNetUsers] ADD [ReviewCount] int NOT NULL CONSTRAINT [DF_AspNetUsers_ReviewCount] DEFAULT 0;
         IF COL_LENGTH(N'dbo.AspNetUsers', N'GenderPreference') IS NULL
             ALTER TABLE [dbo].[AspNetUsers] ADD [GenderPreference] nvarchar(40) NOT NULL CONSTRAINT [DF_AspNetUsers_GenderPreference] DEFAULT N'Anyone';
+        IF COL_LENGTH(N'dbo.AspNetUsers', N'TermsAcceptedAt') IS NULL
+            ALTER TABLE [dbo].[AspNetUsers] ADD [TermsAcceptedAt] datetime2 NULL;
+IF COL_LENGTH(N'dbo.AspNetUsers', N'LastSeenUtc') IS NULL
+ALTER TABLE [dbo].[AspNetUsers] ADD [LastSeenUtc] datetime2 NULL;
+        IF COLUMNPROPERTY(OBJECT_ID(N'dbo.AspNetUsers'), N'SchoolOrCompany', 'AllowsNull') = 0
+            ALTER TABLE [dbo].[AspNetUsers] ALTER COLUMN [SchoolOrCompany] nvarchar(120) NULL;
+        IF COLUMNPROPERTY(OBJECT_ID(N'dbo.AspNetUsers'), N'IdNumber', 'AllowsNull') = 0
+            ALTER TABLE [dbo].[AspNetUsers] ALTER COLUMN [IdNumber] nvarchar(50) NULL;
 
         IF COL_LENGTH(N'dbo.RideSessions', N'BookingUrgency') IS NULL
             ALTER TABLE [dbo].[RideSessions] ADD [BookingUrgency] nvarchar(20) NOT NULL CONSTRAINT [DF_RideSessions_BookingUrgency] DEFAULT N'Urgent';
+        IF COL_LENGTH(N'dbo.RideSessions', N'Status') IS NOT NULL AND COL_LENGTH(N'dbo.RideSessions', N'Status') < 60
+            ALTER TABLE [dbo].[RideSessions] ALTER COLUMN [Status] nvarchar(30) NOT NULL;
+        IF COL_LENGTH(N'dbo.RideSessions', N'HostBooked') IS NULL
+            ALTER TABLE [dbo].[RideSessions] ADD [HostBooked] bit NOT NULL CONSTRAINT [DF_RideSessions_HostBooked] DEFAULT 0;
+        IF COL_LENGTH(N'dbo.RideSessions', N'HostBookedAt') IS NULL
+            ALTER TABLE [dbo].[RideSessions] ADD [HostBookedAt] datetime2 NULL;
+        IF COL_LENGTH(N'dbo.RideSessions', N'HostBoarded') IS NULL
+            ALTER TABLE [dbo].[RideSessions] ADD [HostBoarded] bit NOT NULL CONSTRAINT [DF_RideSessions_HostBoarded] DEFAULT 0;
+        IF COL_LENGTH(N'dbo.RideSessions', N'HostBoardedAt') IS NULL
+            ALTER TABLE [dbo].[RideSessions] ADD [HostBoardedAt] datetime2 NULL;
+
+        IF COL_LENGTH(N'dbo.MatchParticipants', N'HasBooked') IS NULL
+            ALTER TABLE [dbo].[MatchParticipants] ADD [HasBooked] bit NOT NULL CONSTRAINT [DF_MatchParticipants_HasBooked] DEFAULT 0;
+        IF COL_LENGTH(N'dbo.MatchParticipants', N'BookedAt') IS NULL
+            ALTER TABLE [dbo].[MatchParticipants] ADD [BookedAt] datetime2 NULL;
+        IF COL_LENGTH(N'dbo.MatchParticipants', N'HasBoarded') IS NULL
+            ALTER TABLE [dbo].[MatchParticipants] ADD [HasBoarded] bit NOT NULL CONSTRAINT [DF_MatchParticipants_HasBoarded] DEFAULT 0;
+        IF COL_LENGTH(N'dbo.MatchParticipants', N'BoardedAt') IS NULL
+            ALTER TABLE [dbo].[MatchParticipants] ADD [BoardedAt] datetime2 NULL;
 
         IF COL_LENGTH(N'dbo.UserMoments', N'ImageUrl') IS NULL
             ALTER TABLE [dbo].[UserMoments] ADD [ImageUrl] nvarchar(300) NULL;
@@ -358,11 +435,21 @@ app.Use(async (ctx, next) =>
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use(async (ctx, next) =>
+{
+    if (ctx.User.Identity?.IsAuthenticated == true && !ctx.Request.Path.StartsWithSegments("/ridehub"))
+    {
+        var uid = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (!string.IsNullOrEmpty(uid)) PresenceTracker.Touch(uid, ctx.RequestServices);
+    }
+    await next();
+});
 
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
 
+app.MapGet("/api/presence/ping", () => Results.NoContent()).RequireAuthorization();
 app.MapHub<RideHub>("/ridehub");
 
 app.Run();

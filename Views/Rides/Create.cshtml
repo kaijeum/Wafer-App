@@ -20,6 +20,8 @@
     <input type="hidden" name="durationMins" id="createDurationMins" value="@(fare4?.DurationMinutes ?? 10)" />
     <input type="hidden" name="bookingUrgency" id="bookingUrgencyInput" value="Urgent" />
     <input type="hidden" name="scheduledDeparture" id="scheduledDepartureHidden" value="" />
+    <input type="hidden" name="scheduledDepartureIso" id="scheduledDepartureIsoHidden" value="" />
+    <input type="hidden" name="clientTzOffsetMinutes" id="clientTzOffsetMinutesHidden" value="" />
 
     <!-- =====================================================
          STEP 1: PRIVATE MATCHMAKING (CREATE OWN ROOM)
@@ -55,7 +57,7 @@
                 </div>
             </div>
 
-            <div class="wafer-brand-tag mb-1" style="color:var(--wafer-brown);">WAYFER</div>
+            <div class="mb-1"><span class="wf-brand-text">WAYFER</span></div>
             <h1 class="wafer-page-title mb-0">Create own room</h1>
             <p class="wafer-page-subtitle mb-0">Create space for other Wayfriends!</p>
         </div>
@@ -311,7 +313,12 @@
             <div class="row g-2 text-center">
                 <div class="col-6">
                     <div class="wafer-field-label">Journey Passcode</div>
-                    <div class="wafer-sand-input py-2 fw-bold" id="sumCode">PXYNH2D12</div>
+                    <button type="button" class="wafer-sand-input py-2 fw-bold w-100 border-0 d-flex align-items-center justify-content-center gap-1 wafer-tap"
+                            onclick="navigator.clipboard?.writeText(document.getElementById('sumCode').textContent); if(window.showWaferToast) showWaferToast('Copied party code ' + document.getElementById('sumCode').textContent);"
+                            title="Tap to copy Party Code">
+                        <span id="sumCode">@Model.Passcode</span>
+                        <i class="bi bi-copy small" style="color:var(--wafer-brown);"></i>
+                    </button>
                 </div>
                 <div class="col-6">
                     <div class="wafer-field-label">No. of Passenger Luggage</div>
@@ -454,11 +461,15 @@
         function selectBookingUrgency(type) {
             const hiddenType = document.getElementById('bookingUrgencyInput');
             const hiddenDate = document.getElementById('scheduledDepartureHidden');
+            const hiddenIso = document.getElementById('scheduledDepartureIsoHidden');
+            const hiddenTz = document.getElementById('clientTzOffsetMinutesHidden');
             const label = document.getElementById('createUrgencyLabel');
             const sub = document.getElementById('createScheduleSub');
             const dateInput = document.getElementById('upcomingDateInput');
             const urgentBtn = document.getElementById('pickUrgentBtn');
             const upcomingCard = document.getElementById('pickUpcomingCard');
+
+            if (hiddenTz) hiddenTz.value = String(new Date().getTimezoneOffset());
 
             if (type === 'Upcoming') {
                 urgentBtn?.classList.remove('is-selected');
@@ -468,9 +479,14 @@
                     def.setMinutes(def.getMinutes() - def.getTimezoneOffset());
                     dateInput.value = def.toISOString().slice(0, 16);
                 }
+                const d = new Date(dateInput.value);
+                if (Number.isNaN(d.getTime()) || d.getTime() < Date.now() - 60000) {
+                    if (window.showWaferToast) window.showWaferToast('Departure time cannot be in the past.');
+                    return;
+                }
                 hiddenType.value = 'Upcoming';
                 hiddenDate.value = dateInput.value;
-                const d = new Date(dateInput.value);
+                if (hiddenIso) hiddenIso.value = d.toISOString();
                 label.textContent = 'Upcoming Ride • Scheduled';
                 sub.textContent = d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
             } else {
@@ -478,8 +494,9 @@
                 urgentBtn?.classList.add('is-selected');
                 hiddenType.value = 'Urgent';
                 hiddenDate.value = '';
+                if (hiddenIso) hiddenIso.value = '';
                 label.textContent = 'Urgent Ride • Leaving Now';
-                sub.textContent = 'Immediate matching';
+                sub.textContent = 'Immediate matching (~10m window)';
             }
 
             const m = bootstrap.Modal.getInstance(document.getElementById('urgencyPromptModal'));

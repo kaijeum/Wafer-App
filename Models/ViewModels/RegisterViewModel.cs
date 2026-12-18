@@ -22,17 +22,17 @@ public class RegisterViewModel
     [Required(ErrorMessage = "Gender is required.")]
     public string Gender { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "School or company name is required.")]
-    [Display(Name = "School / Institution")]
-    public string InstitutionName { get; set; } = string.Empty;
+    [StringLength(120)]
+    [Display(Name = "School / Company (Optional)")]
+    public string? InstitutionName { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Mobile number is required.")]
     [Phone(ErrorMessage = "Enter a valid mobile number.")]
     public string MobileNumber { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Student or Employee ID number is required.")]
-    [Display(Name = "Student / Employee ID Number")]
-    public string IdNumber { get; set; } = string.Empty;
+    [StringLength(50)]
+    [Display(Name = "Student / Employee ID Number (Optional)")]
+    public string? IdNumber { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Please upload a valid ID image for verification.")]
     [Display(Name = "Valid ID Photo")]
@@ -48,4 +48,7 @@ public class RegisterViewModel
     [Display(Name = "Confirm Password")]
     [Compare("Password", ErrorMessage = "Passwords do not match.")]
     public string ConfirmPassword { get; set; } = string.Empty;
+
+    [Display(Name = "Agree to Terms and Conditions")]
+    public bool AcceptTerms { get; set; } = false;
 }

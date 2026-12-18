@@ -1,8 +1,10 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Wafer.Data;
+using Wafer.Hubs;
 using Wafer.Models;
 using Wafer.Models.ViewModels;
 using Wafer.Services;
@@ -23,6 +25,7 @@ public class AccountController : Controller
     private readonly ApplicationDbContext _db;
     private readonly OtpService _otp;
     private readonly EmailService _email;
+    private readonly IHubContext<RideHub> _hub;
 
     public AccountController(
         SignInManager<ApplicationUser> signInManager,
@@ -31,7 +34,8 @@ public class AccountController : Controller
         IConfiguration config,
         ApplicationDbContext db,
         OtpService otp,
-        EmailService email)
+        EmailService email,
+        IHubContext<RideHub> hub)
     {
         _signInManager = signInManager;
         _userManager = userManager;
@@ -40,6 +44,7 @@ public class AccountController : Controller
         _db = db;
         _otp = otp;
         _email = email;
+        _hub = hub;
     }
 
     private static readonly string[] AllowedIdExtensions = { ".jpg", ".jpeg", ".png", ".webp", ".pdf" };
@@ -51,7 +56,7 @@ public class AccountController : Controller
         FirstName = (string.IsNullOrWhiteSpace(user.FullName) ? "Wayfer" : user.FullName).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Wayfer",
         Handle = user.Handle ?? string.Empty,
         Bio = user.Bio ?? "",
-        SchoolOrCompany = user.SchoolOrCompany,
+        SchoolOrCompany = user.SchoolOrCompany ?? string.Empty,
         Mbti = user.Mbti ?? string.Empty,
         GenderPreference = string.IsNullOrWhiteSpace(user.GenderPreference) ? "Anyone" : user.GenderPreference,
         Zodiac = string.IsNullOrWhiteSpace(user.Zodiac) ? "Gemini" : user.Zodiac,
@@ -69,7 +74,9 @@ public class AccountController : Controller
         HasSubmittedId = !string.IsNullOrWhiteSpace(user.IdCardImagePath),
         TrustRating = user.TrustRating,
         ReviewCount = user.ReviewCount,
-        AvatarUrl = user.AvatarUrl
+        AvatarUrl = user.AvatarUrl,
+        WalletBalance = user.WalletBalance,
+        TermsAccepted = user.TermsAcceptedAt.HasValue
     };
 
     private bool IsDevAutoLoginAllowed() =>
@@ -377,8 +384,85 @@ public class AccountController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Logout()
     {
+        var user = await _userManager.GetUserAsync(User);
+        if (user != null)
+        {
+            // Close any open, unbooked solo session hosted by this creator so signing out
+            // never leaves an abandoned active session. Never terminate legitimate rides that
+            // already have accepted participants or confirmed bookings/boarding, and never delete history.
+            var openHostedSessions = await _db.RideSessions
+                .Include(r => r.Participants)
+                .Where(r => r.HostUserId == user.Id && r.Status == "Open")
+                .ToListAsync();
+
+            var closedIds = new List<int>();
+            foreach (var session in openHostedSessions)
+            {
+                var hasAcceptedParticipants = session.Participants.Any(p => p.Status == "Accepted");
+                var hasAnyBooking = session.HostBooked || session.Participants.Any(p => p.HasBooked);
+
+                if (!hasAcceptedParticipants && !hasAnyBooking)
+                {
+                    session.Status = "Cancelled";
+                    foreach (var pending in session.Participants.Where(p => p.Status == "Pending"))
+                    {
+                        pending.Status = "Rejected";
+                    }
+                    _db.ChatMessages.Add(new ChatMessage
+                    {
+                        RideSessionId = session.Id,
+                        SenderUserId = user.Id,
+                        IsSystem = true,
+                        Content = $"{user.FullName} signed out. Unmatched ride session closed."
+                    });
+                    closedIds.Add(session.Id);
+                }
+            }
+
+            if (closedIds.Count > 0)
+            {
+                await _db.SaveChangesAsync();
+                await _hub.Clients.Group("discover-lobby").SendAsync("PartyListUpdated");
+                foreach (var sid in closedIds)
+                {
+                    await _hub.Clients.Group($"ride-{sid}").SendAsync("PartyCancelled", new
+                    {
+                        rideSessionId = sid,
+                        message = "The host signed out before matching completed."
+                    });
+                }
+            }
+        }
+
         await _signInManager.SignOutAsync();
         return RedirectToAction("Login", "Account");
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AcceptTerms(string? returnUrl = null)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Unauthorized();
+
+        if (!user.TermsAcceptedAt.HasValue)
+        {
+            user.TermsAcceptedAt = DateTime.UtcNow;
+            await _userManager.UpdateAsync(user);
+        }
+
+        if (Request.Headers.XRequestedWith == "XMLHttpRequest" ||
+            Request.Headers.Accept.Any(a => a != null && a.Contains("application/json", StringComparison.OrdinalIgnoreCase)))
+        {
+            return Json(new { ok = true, acceptedAt = user.TermsAcceptedAt });
+        }
+
+        TempData["ToastMessage"] = "Terms and Conditions accepted. Welcome to Wayfer!";
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+            return Redirect(returnUrl);
+
+        return RedirectToAction("Index", "Home");
     }
 
     // ---------------------------------------------------------------
@@ -395,6 +479,11 @@ public class AccountController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Register(RegisterViewModel model)
     {
+        if (!model.AcceptTerms)
+        {
+            ModelState.AddModelError(nameof(model.AcceptTerms), "Please review and accept the Wayfer Terms and Conditions to continue.");
+        }
+
         if (!ModelState.IsValid)
             return View(model);
 
@@ -438,10 +527,11 @@ public class AccountController : Controller
             FullName = model.FullName.Trim(),
             Gender = model.Gender,
             GenderPreference = "Anyone",
-            SchoolOrCompany = model.InstitutionName.Trim(),
+            SchoolOrCompany = string.IsNullOrWhiteSpace(model.InstitutionName) ? string.Empty : DbStringHelper.Truncate(model.InstitutionName.Trim(), 120),
             PhoneNumber = model.MobileNumber.Trim(),
-            IdNumber = model.IdNumber.Trim(),
+            IdNumber = string.IsNullOrWhiteSpace(model.IdNumber) ? string.Empty : DbStringHelper.Truncate(model.IdNumber.Trim(), 50),
             IdCardImagePath = idCardPath,
+            TermsAcceptedAt = DateTime.UtcNow,
             VerificationStatus = "Pending",
             TrustRating = 0.0,
             ReviewCount = 0,
@@ -782,8 +872,8 @@ public class AccountController : Controller
     public async Task<IActionResult> UpdateProfile(
         string fullName,
         string handle,
-        string bio,
-        string schoolOrCompany,
+        string? bio,
+        string? schoolOrCompany,
         string? mbti = null,
         string? zodiac = null,
         string? genderPreference = null,
@@ -801,8 +891,9 @@ public class AccountController : Controller
 
         user.Bio = bio?.Trim() ?? "";
 
-        if (!string.IsNullOrWhiteSpace(schoolOrCompany))
-            user.SchoolOrCompany = schoolOrCompany.Trim();
+        user.SchoolOrCompany = string.IsNullOrWhiteSpace(schoolOrCompany)
+            ? string.Empty
+            : DbStringHelper.Truncate(schoolOrCompany.Trim(), 120);
 
         user.Mbti = string.IsNullOrWhiteSpace(mbti) ? string.Empty : mbti.Trim().ToUpperInvariant();
 
@@ -986,7 +1077,7 @@ public class AccountController : Controller
             AccountAge = $"Member since {target.CreatedAt:MMM yyyy}",
             Zodiac = target.Zodiac,
             Mbti = target.Mbti,
-            SchoolOrCompany = target.SchoolOrCompany,
+            SchoolOrCompany = target.SchoolOrCompany ?? string.Empty,
             Location = target.Location,
             Interests = new List<string> { "Carpooling", "Commuting" },
             OverallRating = target.ReviewCount > 0 ? target.TrustRating : 0.0,

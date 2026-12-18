@@ -1,239 +1,268 @@
-﻿@model Wafer.Services.UserProfileData
+@model Wafer.Services.UserProfileData
 @{
     ViewData["Title"] = "Home";
     var isAuthenticated = User.Identity != null && User.Identity.IsAuthenticated;
     var firstName = !string.IsNullOrWhiteSpace(Model?.FirstName)
         ? Model.FirstName
-        : (User.Identity?.Name?.Split(' ', '@')[0] ?? "Prince");
+        : (User.Identity?.Name?.Split(' ', '@')[0] ?? "Commuter");
     var pickupLabel = !string.IsNullOrWhiteSpace(Model?.Location)
         ? Model.Location
         : "Anonas St, Sta. Mesa, Manila, Philippines";
     var pickupLat = Model?.PickupLat ?? 14.5995;
     var pickupLng = Model?.PickupLng ?? 121.0114;
+    var verStatus = Model?.VerificationStatus ?? "Pending";
 }
 
 @if (!isAuthenticated)
 {
-    <!-- SPLASH LAUNCH ANIMATION (Guest Opening Entry) -->
-    <div id="wafer-splash" class="wafer-splash-overlay" aria-hidden="true">
-        <div class="wafer-splash-grid"></div>
-        <div class="wafer-splash-wafer">
-            <div class="wafer-biscuit-3d"></div>
-        </div>
-        <div class="wafer-splash-caramel">
-            <span class="wafer-splash-title">WAYFER</span>
-        </div>
-    </div>
-
-    <!-- GUEST LOGIN OPENING PAGE -->
+    <!-- GUEST LOGIN OPENING PAGE (Splash is handled consistently by _Layout.cshtml) -->
     <partial name="_LoginScreenPartial" model="null" />
 }
 else
 {
     <!-- =========================================================
-         AUTHENTICATED VIEW: WAYFER · BOOKING HOME
+         AUTHENTICATED VIEW: WAYFER · APPLE-STYLE COMPACT HOME
          ========================================================= -->
     <div class="wafer-booking-home">
-        <!-- Top Greeting & Location Header -->
+        <!-- Apple Live Activity Pill (Shown when user has an active ride session) -->
+        @if (Model?.ActiveRideId != null)
+        {
+            <a asp-controller="Rides" asp-action="MyParty" asp-route-id="@Model.ActiveRideId"
+               class="wf-live-activity-pill d-flex align-items-center justify-content-between gap-2 mb-3 text-decoration-none wafer-tap wafer-animate-in">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <span class="wafer-live-dot flex-shrink-0"></span>
+                    <div class="min-w-0">
+                        <div class="fw-bold text-truncate" style="font-size:0.74rem;color:#FFF8EC;">
+                            Active Ride &bull; #@Model.ActivePartyCode &bull; @Model.ActiveRideStatus
+                        </div>
+                        <div class="text-truncate" style="font-size:0.66rem;color:rgba(255,248,236,0.78);">
+                            To @Model.ActiveRideDestination
+                        </div>
+                    </div>
+                </div>
+                <span class="badge rounded-pill flex-shrink-0" style="background:#FFF8EC;color:var(--wafer-dark);font-size:0.66rem;">
+                    Open <i class="bi bi-arrow-right-short"></i>
+                </span>
+            </a>
+        }
+
+        <!-- Compact Top Header with Official Wayfer Logo & Status Chips -->
         <header class="d-flex align-items-start justify-content-between mb-3 wafer-animate-in">
             <div class="min-w-0 pe-2">
-                <div class="wafer-brand-tag mb-1" style="letter-spacing: 0.16em;">WAYFER</div>
-                <h1 class="fw-bold mb-1" style="font-size: clamp(1.75rem, 6vw, 2.15rem); letter-spacing: -0.025em;">
+                <div class="d-flex align-items-center gap-2 mb-1">
+                    <span class="wf-brand-text">WAYFER</span>
+                </div>
+                <h1 class="fw-bold mb-1" style="font-size: clamp(1.5rem, 5.2vw, 1.85rem); letter-spacing: -0.03em;">
                     Hey, @firstName!
                 </h1>
                 <button type="button"
                         class="btn btn-link p-0 text-decoration-none d-inline-flex align-items-center gap-1 wafer-location-trigger"
-                        data-wf-tour="pickup"
                         data-bs-toggle="modal"
                         data-bs-target="#pickupLocationModal">
                     <i class="bi bi-geo-alt-fill" style="color: var(--wafer-accent);"></i>
-                    <span id="current-pickup-label" class="text-truncate" style="max-width: 240px;">
+                    <span id="current-pickup-label" class="text-truncate" style="max-width: 235px;">
                         @pickupLabel
                     </span>
-                    <i class="bi bi-chevron-down small"></i>
+                    <i class="bi bi-chevron-down" style="font-size:0.65rem;"></i>
                 </button>
             </div>
-
-            <a asp-controller="Rides" asp-action="MyParty" class="wafer-menu-circle wafer-tap flex-shrink-0" title="My Party & Map">
-                <i class="bi bi-list fs-5"></i>
-            </a>
         </header>
 
-        <!-- Search Pill with Live Location Autocomplete ("Where are you going? | +") -->
+        <!-- Search Pill with Live Location Autocomplete -->
         <form asp-controller="Rides" asp-action="Discover" method="get" id="homeQuickSearchForm"
-              class="position-relative mb-3 wafer-animate-in wafer-delay-1" style="z-index: 25;">
+              class="position-relative mb-2 wafer-animate-in wafer-delay-1" style="z-index: 25;">
             <input type="hidden" name="destLat" id="homeDestLat" />
             <input type="hidden" name="destLng" id="homeDestLng" />
-            <div class="wafer-search-pill d-flex align-items-center" data-wf-tour="search">
-                <i class="bi bi-search fs-6 text-muted me-2"></i>
+            <div class="wafer-search-pill d-flex align-items-center py-2 px-3">
+                <i class="bi bi-search text-muted me-2" style="font-size:0.9rem;"></i>
                 <input type="text"
                        name="destination"
                        id="homeDestInput"
                        autocomplete="off"
-                       class="form-control border-0 bg-transparent shadow-none p-0 small fw-medium"
-                       placeholder="Where are you going?" />
+                       class="form-control border-0 bg-transparent shadow-none p-0 small fw-semibold"
+                       placeholder="Where are you heading today?" />
                 <span class="wafer-pill-divider mx-2"></span>
                 <a asp-controller="Rides" asp-action="Create"
-                   class="btn btn-link p-1 text-decoration-none flex-shrink-0"
-                   style="color: var(--wafer-accent);"
+                   class="btn btn-link p-1 text-decoration-none flex-shrink-0 d-inline-flex align-items-center gap-1 fw-bold"
+                   style="color: var(--wafer-dark); font-size:0.74rem;"
                    title="Host a party">
-                    <i class="bi bi-plus-lg fs-5"></i>
+                    <i class="bi bi-plus-circle-fill" style="color:var(--wafer-accent);"></i>Host
                 </a>
             </div>
         </form>
 
-        <!-- Welcome Banner Card -->
-        <section class="wafer-welcome-card position-relative overflow-hidden mb-4 wafer-animate-in wafer-delay-2" data-wf-tour="discover">
-            <div class="position-relative" style="z-index: 2; max-width: 78%;">
-                <h2 class="h3 fw-bold mb-1 text-white">Welcome!</h2>
-                <p class="small mb-3" style="color: rgba(255, 255, 255, 0.86);">
-                    Pin your route, find Wayfriends along your path &amp; split fares fairly.
+        <!-- Compact Quick Party Code Bar -->
+        <div class="wf-compact-code-bar mb-3 wafer-animate-in wafer-delay-1">
+            <form asp-controller="Rides" asp-action="JoinByCode" method="post" class="d-flex align-items-center justify-content-between gap-2 w-100">
+                @Html.AntiForgeryToken()
+                <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
+                    <span class="wf-code-icon"><i class="bi bi-ticket-perforated-fill"></i></span>
+                    <input type="text" name="partyCode" maxlength="12"
+                           class="form-control form-control-sm border-0 bg-transparent shadow-none p-0 fw-bold text-uppercase"
+                           style="font-size:0.78rem;letter-spacing:0.04em;"
+                           placeholder="Enter code only" required />
+                </div>
+                <button type="submit" class="wf-code-go wafer-tap" aria-label="Join with code" title="Join"><i class="bi bi-arrow-right"></i></button>
+            </form>
+        </div>
+
+        <!-- Compact Apple Hero Card with Official Wayfer Mascot -->
+        <section class="wafer-welcome-card position-relative overflow-hidden mb-3 wafer-animate-in wafer-delay-2">
+            <div class="position-relative" style="z-index: 2; max-width: 72%;">
+                <div class="d-inline-flex align-items-center gap-1 px-2 py-0 rounded-pill mb-2"
+                     style="background:rgba(255,255,255,0.16);color:#FFE5C4;font-size:0.62rem;font-weight:800;letter-spacing:0.08em;">
+                    <i class="bi bi-lightning-charge-fill"></i> SMART ROUTE POOLING
+                </div>
+                <h2 class="h5 fw-bold mb-1 text-white">Ride &amp; Split Smarter</h2>
+                <p class="mb-3" style="color: rgba(255, 255, 255, 0.84); font-size:0.76rem; line-height:1.38;">
+                    Match with verified commuters within @((Model?.SearchRadiusKm ?? 1.8).ToString("0.0")) km and split 4 or 6-seater TNVS fares equally.
                 </p>
-                <a asp-controller="Rides" asp-action="Discover" class="btn wafer-book-pill wafer-tap">
-                    Discover parties <i class="bi bi-arrow-right ms-1"></i>
-                </a>
+                <div class="d-flex flex-wrap gap-2">
+                    <a asp-controller="Rides" asp-action="Discover" class="btn wafer-book-pill py-1 px-3 wafer-tap" style="font-size:0.78rem;">
+                        Discover <i class="bi bi-arrow-right ms-1"></i>
+                    </a>
+                    <form asp-controller="Rides" asp-action="InstantMatch" method="post" class="d-inline m-0">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn btn-sm rounded-pill py-1 px-3 fw-bold wafer-tap"
+                                style="background:rgba(255,255,255,0.16);color:#FFF8EC;border:1px solid rgba(255,255,255,0.28);font-size:0.76rem;">
+                            <i class="bi bi-stars me-1"></i>Instant Match
+                        </button>
+                    </form>
+                </div>
             </div>
 
-            <!-- Decorative Dotted Route Path Graphic -->
-            <svg class="wafer-route-art" viewBox="0 0 140 130" fill="none" aria-hidden="true">
-                <circle cx="105" cy="18" r="14" fill="rgba(255,255,255,0.14)" />
-                <path d="M105 32 C105 64, 48 52, 48 86 L48 102"
-                      stroke="rgba(255,255,255,0.28)"
-                      stroke-width="2"
-                      stroke-dasharray="4 4"
-                      stroke-linecap="round" />
-                <circle cx="48" cy="108" r="12" fill="rgba(255,255,255,0.18)" />
-            </svg>
+            <img src="~/images/wayfer-mascot.png" alt="Wayfer Mascot"
+                 class="position-absolute"
+                 style="right:8px;bottom:6px;width:96px;height:auto;opacity:0.95;filter:drop-shadow(0 10px 18px rgba(0,0,0,0.28));pointer-events:none;z-index:1;" />
         </section>
 
-        <!-- Instant Match CTA: jumps straight into Discover's Instant Match mode and starts the search -->
-        <a asp-controller="Rides" asp-action="Discover" asp-route-mode="instant" asp-route-autostart="1"
-           class="wafer-instant-cta-card wafer-tap text-decoration-none mb-4 wafer-animate-in wafer-delay-3"
-           data-wf-tour="instant">
-            <span class="wafer-instant-cta-icon"><i class="bi bi-lightning-charge-fill"></i></span>
-            <span class="flex-grow-1 min-w-0">
-                <span class="d-block fw-bold">Instant Match</span>
-                <span class="d-block small" style="opacity:.8;">Find Wayfriends heading your way right now.</span>
-            </span>
-            <i class="bi bi-arrow-right-circle-fill fs-4"></i>
-        </a>
+        <!-- Compact 3-Metric Commuter Snapshot -->
+        <div class="wf-apple-stat-grid mb-3 wafer-animate-in wafer-delay-2">
+            <a asp-controller="Rides" asp-action="Discover" class="wf-apple-stat-cell text-decoration-none wafer-tap" style="color:inherit;">
+                <div class="text-muted" style="font-size:0.6rem;font-weight:700;letter-spacing:0.05em;">RADIUS</div>
+                <div class="fw-bold small" style="font-variant-numeric:tabular-nums;">@((Model?.SearchRadiusKm ?? 1.8).ToString("0.0")) km</div>
+            </a>
+            <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="me" class="wf-apple-stat-cell text-decoration-none wafer-tap" style="color:inherit;">
+                <div class="text-muted" style="font-size:0.6rem;font-weight:700;letter-spacing:0.05em;">TRUST SCORE</div>
+                <div class="fw-bold small" style="color:var(--wafer-brown);font-variant-numeric:tabular-nums;">
+                    @((Model?.ReviewCount ?? 0) > 0 ? $"{Model!.TrustRating:0.0}/10" : "Verified")
+                </div>
+            </a>
+            <a asp-controller="Rides" asp-action="Activity" class="wf-apple-stat-cell text-decoration-none wafer-tap" style="color:inherit;">
+                <div class="text-muted" style="font-size:0.6rem;font-weight:700;letter-spacing:0.05em;">VEHICLES</div>
+                <div class="fw-bold small">4 &amp; 6-Seater</div>
+            </a>
+        </div>
 
-        <!-- Your Shortcuts -->
-        <section class="mb-4 wafer-animate-in wafer-delay-3">
-            <div class="d-flex align-items-center justify-content-between mb-3">
-                <h2 class="h5 fw-bold mb-0">Your shortcuts</h2>
-                <a asp-controller="Rides" asp-action="Discover" class="small text-decoration-none fw-bold" style="color: var(--wafer-accent);">
-                    Open Map &rarr;
+        <!-- Saved Places & Safety Grid (Apple Widget Layout) -->
+        <section class="mb-3 wafer-animate-in wafer-delay-3">
+            <div class="d-flex align-items-center justify-content-between mb-2 px-1">
+                <span class="wf-section-eyebrow">SAVED PLACES &amp; SAFETY</span>
+                <a asp-controller="Rides" asp-action="Discover" class="text-decoration-none fw-bold" style="color: var(--wafer-brown); font-size:0.74rem;">
+                    Open Live Map &rarr;
                 </a>
             </div>
-            <div class="row g-2" data-wf-tour="shortcuts">
+            <div class="row g-2">
                 <div class="col-6">
                     <button type="button"
-                            class="wafer-shortcut-card wafer-tap w-100 text-start"
+                            class="wafer-shortcut-card wafer-tap w-100 text-start py-2 px-3"
                             onclick="openShortcutModal('Home', '@Html.Raw((Model?.HomeAddress ?? "").Replace("'", "\\'"))')">
                         <span class="wafer-shortcut-icon">
-                            <i class="bi bi-house-door"></i>
+                            <i class="bi bi-house-door-fill"></i>
                         </span>
                         <span class="flex-grow-1 min-w-0">
-                            <span class="d-block fw-bold small text-dark text-truncate">Home</span>
-                            <span class="d-block text-muted text-truncate" style="font-size: 0.72rem;">
-                                @(string.IsNullOrWhiteSpace(Model?.HomeAddress) ? "Add address" : Model.HomeAddress)
+                            <span class="d-block fw-bold small text-dark text-truncate" style="font-size:0.8rem;">Home</span>
+                            <span class="d-block text-muted text-truncate" style="font-size: 0.68rem;">
+                                @(string.IsNullOrWhiteSpace(Model?.HomeAddress) ? "Set address" : Model.HomeAddress)
                             </span>
                         </span>
-                        <i class="bi bi-chevron-right text-muted small"></i>
                     </button>
                 </div>
 
                 <div class="col-6">
                     <button type="button"
-                            class="wafer-shortcut-card wafer-tap w-100 text-start"
+                            class="wafer-shortcut-card wafer-tap w-100 text-start py-2 px-3"
                             onclick="openShortcutModal('Work', '@Html.Raw((Model?.WorkAddress ?? "").Replace("'", "\\'"))')">
                         <span class="wafer-shortcut-icon">
-                            <i class="bi bi-briefcase"></i>
+                            <i class="bi bi-briefcase-fill"></i>
                         </span>
                         <span class="flex-grow-1 min-w-0">
-                            <span class="d-block fw-bold small text-dark text-truncate">Work</span>
-                            <span class="d-block text-muted text-truncate" style="font-size: 0.72rem;">
-                                @(string.IsNullOrWhiteSpace(Model?.WorkAddress) ? "Add address" : Model.WorkAddress)
+                            <span class="d-block fw-bold small text-dark text-truncate" style="font-size:0.8rem;">Work / Hub</span>
+                            <span class="d-block text-muted text-truncate" style="font-size: 0.68rem;">
+                                @(string.IsNullOrWhiteSpace(Model?.WorkAddress) ? "Set address" : Model.WorkAddress)
                             </span>
                         </span>
-                        <i class="bi bi-chevron-right text-muted small"></i>
                     </button>
                 </div>
 
                 <div class="col-6">
                     <button type="button"
-                            class="wafer-shortcut-card wafer-tap w-100 text-start"
+                            class="wafer-shortcut-card wafer-tap w-100 text-start py-2 px-3"
                             onclick="openShortcutModal('Saved', '@Html.Raw((Model?.SavedPlaceAddress ?? "").Replace("'", "\\'"))')">
                         <span class="wafer-shortcut-icon">
-                            <i class="bi bi-bookmark-star"></i>
+                            <i class="bi bi-bookmark-star-fill"></i>
                         </span>
                         <span class="flex-grow-1 min-w-0">
-                            <span class="d-block fw-bold small text-dark text-truncate">Saved Place</span>
-                            <span class="d-block text-muted text-truncate" style="font-size: 0.72rem;">
-                                @(string.IsNullOrWhiteSpace(Model?.SavedPlaceAddress) ? "Add address" : Model.SavedPlaceAddress)
+                            <span class="d-block fw-bold small text-dark text-truncate" style="font-size:0.8rem;">Saved Spot</span>
+                            <span class="d-block text-muted text-truncate" style="font-size: 0.68rem;">
+                                @(string.IsNullOrWhiteSpace(Model?.SavedPlaceAddress) ? "Set address" : Model.SavedPlaceAddress)
                             </span>
                         </span>
-                        <i class="bi bi-chevron-right text-muted small"></i>
                     </button>
                 </div>
 
-                <div class="col-6" data-wf-tour="safety">
+                <div class="col-6">
                     <button type="button"
-                            class="wafer-shortcut-card wafer-tap w-100 text-start"
+                            class="wafer-shortcut-card wafer-tap w-100 text-start py-2 px-3"
                             data-bs-toggle="modal"
                             data-bs-target="#homeEmergencyModal">
                         <span class="wafer-shortcut-icon" style="background:rgba(217,38,28,0.14);color:#D9261C;">
-                            <i class="bi bi-exclamation-triangle-fill"></i>
+                            <i class="bi bi-shield-exclamation"></i>
                         </span>
                         <span class="flex-grow-1 min-w-0">
-                            <span class="d-block fw-bold small text-danger text-truncate">Emergency</span>
-                            <span class="d-block text-muted text-truncate" style="font-size: 0.72rem;">
-                                One-tap SOS
+                            <span class="d-block fw-bold small text-danger text-truncate" style="font-size:0.8rem;">Emergency SOS</span>
+                            <span class="d-block text-muted text-truncate" style="font-size: 0.68rem;">
+                                911 &amp; Safety Desk
                             </span>
                         </span>
-                        <i class="bi bi-chevron-right text-muted small"></i>
-                    </button>
-                </div>
-
-                <div class="col-12">
-                    <button type="button"
-                            class="wafer-shortcut-card wafer-tap w-100 text-start"
-                            data-bs-toggle="modal"
-                            data-bs-target="#homeReportWayfriendModal">
-                        <span class="wafer-shortcut-icon" style="background:rgba(130,57,25,0.12);color:var(--wafer-brown);">
-                            <i class="bi bi-flag-fill"></i>
-                        </span>
-                        <span class="flex-grow-1 min-w-0">
-                            <span class="d-block fw-bold small text-dark text-truncate">Report a Wayfriend</span>
-                            <span class="d-block text-muted text-truncate" style="font-size: 0.72rem;">
-                                Submit a safety or conduct report
-                            </span>
-                        </span>
-                        <i class="bi bi-chevron-right text-muted small"></i>
                     </button>
                 </div>
             </div>
         </section>
 
-        <!-- What's New! -->
+        <!-- Compact iOS Grouped Quick Actions List -->
         <section class="wafer-animate-in wafer-delay-4">
-            <h2 class="h5 fw-bold mb-3">What’s new!</h2>
-            <div class="wafer-whatsnew-card d-flex align-items-center justify-content-between gap-2 wafer-tap">
-                <div class="d-flex align-items-center gap-3 min-w-0">
-                    <div class="wafer-sparkle-box flex-shrink-0">
-                        <i class="bi bi-stars fs-5"></i>
-                    </div>
-                    <div class="min-w-0">
-                        <div class="fw-bold small text-dark text-truncate">Make yourself at home</div>
-                        <div class="text-muted text-truncate" style="font-size: 0.74rem;">Interactive maps, radius control &amp; live Grab fares.</div>
-                    </div>
-                </div>
-                <button type="button"
-                        class="btn wafer-getstarted-btn flex-shrink-0 wafer-tap"
-                        data-wf-tour-replay
-                        title="Replay the Wayf tutorial">
-                    Get started
+            <div class="px-1 mb-2"><span class="wf-section-eyebrow">COMMUTER TOOLS &amp; POLICIES</span></div>
+            <div class="wafer-ios-group">
+                <button type="button" class="wafer-ios-row py-2" data-bs-toggle="modal" data-bs-target="#homeReportWayfriendModal">
+                    <span class="d-flex align-items-center gap-2">
+                        <span class="wf-ios-row-icon" style="background:rgba(130,57,25,0.12);color:var(--wafer-brown);"><i class="bi bi-flag-fill"></i></span>
+                        <span>
+                            <span class="d-block fw-bold" style="font-size:0.82rem;">Report a Wayfriend</span>
+                            <span class="d-block text-muted" style="font-size:0.68rem;">Submit a safety, conduct, or fare dispute report</span>
+                        </span>
+                    </span>
+                    <i class="bi bi-chevron-right text-muted small"></i>
+                </button>
+                <button type="button" class="wafer-ios-row py-2" onclick="if(window.openWayferTermsModal) openWayferTermsModal(); else window.location.href='/Home/Terms';">
+                    <span class="d-flex align-items-center gap-2">
+                        <span class="wf-ios-row-icon" style="background:rgba(82,25,8,0.09);color:var(--wafer-dark);"><i class="bi bi-file-earmark-check-fill"></i></span>
+                        <span>
+                            <span class="d-block fw-bold" style="font-size:0.82rem;">Terms &amp; Conditions</span>
+                            <span class="d-block text-muted" style="font-size:0.68rem;">Ride-pooling rules, 5-min grace period &amp; RA 10173 privacy</span>
+                        </span>
+                    </span>
+                    <i class="bi bi-chevron-right text-muted small"></i>
+                </button>
+                <button type="button" class="wafer-ios-row py-2" data-bs-toggle="modal" data-bs-target="#quickTourModal">
+                    <span class="d-flex align-items-center gap-2">
+                        <span class="wf-ios-row-icon" style="background:rgba(217,56,72,0.12);color:var(--wafer-accent);"><i class="bi bi-stars"></i></span>
+                        <span>
+                            <span class="d-block fw-bold" style="font-size:0.82rem;">How Wayfer Works</span>
+                            <span class="d-block text-muted" style="font-size:0.68rem;">Live map, TNVS booking &amp; boarding confirmations</span>
+                        </span>
+                    </span>
+                    <i class="bi bi-chevron-right text-muted small"></i>
                 </button>
             </div>
         </section>
@@ -248,7 +277,7 @@ else
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body d-flex flex-column gap-2 pt-2 pb-4">
-                    <p class="small text-muted mb-2">Tap below to immediately dial emergency services or alert your campus safety desk.</p>
+                    <p class="small text-muted mb-2">Use strictly for genuine personal safety or medical emergencies.</p>
                     <a href="tel:911" class="btn btn-danger rounded-pill py-2 fw-bold w-100 wafer-tap"
                        onclick="if(window.showWaferToast) showWaferToast('Dialing 911 Emergency...');">
                         <i class="bi bi-telephone-fill me-2"></i>Call 911 Now
@@ -268,6 +297,7 @@ else
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content rounded-4 border-0 wafer-glass-strong">
                 <form asp-controller="Account" asp-action="ReportWayfriend" method="post">
+                    @Html.AntiForgeryToken()
                     <div class="modal-header border-0 pb-0">
                         <h5 class="modal-title fw-bold">Report a Wayfriend</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -306,11 +336,12 @@ else
         </div>
     </div>
 
-    <!-- Pickup Location Quick-Selector Modal (With Live Location API Autocomplete) -->
+    <!-- Pickup Location Quick-Selector Modal -->
     <div class="modal fade" id="pickupLocationModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content rounded-4 border-0 wafer-glass-strong">
                 <form asp-controller="Home" asp-action="UpdatePickup" method="post">
+                    @Html.AntiForgeryToken()
                     <input type="hidden" name="pickupLat" id="modalPickupLat" value="@pickupLat" />
                     <input type="hidden" name="pickupLng" id="modalPickupLng" value="@pickupLng" />
                     <div class="modal-header border-0 pb-0">
@@ -324,7 +355,7 @@ else
                                    type="text"
                                    autocomplete="off"
                                    class="form-control wafer-sand-input"
-                                   placeholder="Search street, campus, or landmark..."
+                                   placeholder="Search street, hub, or landmark..."
                                    value="@pickupLabel"
                                    required />
                         </div>
@@ -337,11 +368,12 @@ else
         </div>
     </div>
 
-    <!-- Shortcut Address Modal (With Live Location API Autocomplete) -->
+    <!-- Shortcut Address Modal -->
     <div class="modal fade" id="shortcutModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content rounded-4 border-0 wafer-glass-strong">
                 <form asp-controller="Home" asp-action="SaveShortcut" method="post">
+                    @Html.AntiForgeryToken()
                     <div class="modal-header border-0 pb-0">
                         <h5 class="modal-title fw-bold" id="shortcutModalTitle">Save Address</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -352,7 +384,7 @@ else
                             <input type="text" name="address" id="shortcutAddressInput"
                                    autocomplete="off"
                                    class="form-control wafer-sand-input"
-                                   placeholder="Enter campus, condo, or street address" required />
+                                   placeholder="Enter hub, condo, or street address" required />
                         </div>
                         <button type="submit" class="btn wafer-primary-btn w-100 wafer-tap">Save Shortcut</button>
                     </div>
@@ -361,29 +393,32 @@ else
         </div>
     </div>
 
-    <!-- Quick Look Around WAFER Tour Modal -->
+    <!-- Quick Tour Modal -->
     <div class="modal fade" id="quickTourModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content rounded-4 border-0 wafer-glass-strong p-2">
                 <div class="modal-header border-0 pb-1">
-                    <h5 class="modal-title fw-bold">Welcome to WAYFER ✨</h5>
+                    <div class="d-flex align-items-center gap-2">
+                        <img src="~/images/wayfer-mascot.png" alt="Wayfer" style="width:32px;height:32px;object-fit:contain;" />
+                        <h5 class="modal-title fw-bold mb-0">Welcome to WAYFER</h5>
+                    </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body d-flex flex-column gap-2 small">
                     <div class="p-3 rounded-4 wafer-glass">
-                        <div class="fw-bold mb-1"><i class="bi bi-map-fill me-2 text-danger"></i>Live Leaflet Map &amp; Pin Dragging</div>
-                        <div class="text-muted">Drag or tap pins on the real Manila map and see live GPS &amp; car trackers.</div>
+                        <div class="fw-bold mb-1"><i class="bi bi-map-fill me-2 text-danger"></i>Interactive Map &amp; Proximity ETA</div>
+                        <div class="text-muted">Drag pins A &amp; B, adjust your search radius, and see walking proximity &amp; departure countdowns.</div>
                     </div>
                     <div class="p-3 rounded-4 wafer-glass">
-                        <div class="fw-bold mb-1"><i class="bi bi-bullseye me-2" style="color: var(--wafer-brown);"></i>Smart Dynamic Radius</div>
-                        <div class="text-muted">Defaults to 1.5–2.0 km and scales up for farther destinations or manual widening.</div>
+                        <div class="fw-bold mb-1"><i class="bi bi-car-front-fill me-2" style="color: var(--wafer-brown);"></i>4-Seater &amp; 6-Seater TNVS Tracking</div>
+                        <div class="text-muted">Confirm <strong>&ldquo;I've Booked My Ride&rdquo;</strong> and <strong>&ldquo;I've Boarded&rdquo;</strong> individually in real time.</div>
                     </div>
                     <div class="p-3 rounded-4 wafer-glass">
-                        <div class="fw-bold mb-1"><i class="bi bi-cash-coin me-2 text-success"></i>Grab-Accurate Fare Splitting</div>
-                        <div class="text-muted">Transparent upfront GrabCar 4-seater &amp; 6-seater fare estimates split by seat.</div>
+                        <div class="fw-bold mb-1"><i class="bi bi-key-fill me-2 text-success"></i>Instant Match or Party Code</div>
+                        <div class="text-muted">Auto-match along your route in one tap or share your 8-character Journey Code across devices.</div>
                     </div>
                     <a asp-controller="Rides" asp-action="Discover" class="btn wafer-primary-btn w-100 mt-2 wafer-tap">
-                        Find your wafriends &rarr;
+                        Find your Wayfriends &rarr;
                     </a>
                 </div>
             </div>
@@ -392,14 +427,6 @@ else
 }
 
 @section Scripts {
-    @if (isAuthenticated)
-    {
-        <script src="~/js/wafer-tour.js" asp-append-version="true"></script>
-        <script>
-            // Tutorial completion is remembered in localStorage per user ID.
-            WaferTour.init({ userId: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? User.Identity?.Name ?? "guest")) });
-        </script>
-    }
     <script>
         function openShortcutModal(slot, currentVal) {
             document.getElementById('shortcutSlotInput').value = slot;
@@ -409,19 +436,6 @@ else
         }
 
         (function () {
-            const splash = document.getElementById('wafer-splash');
-            if (splash) {
-                if (sessionStorage.getItem('wafer_splash_played') === '1') {
-                    splash.remove();
-                } else {
-                    sessionStorage.setItem('wafer_splash_played', '1');
-                    setTimeout(() => {
-                        splash.classList.add('is-done');
-                        setTimeout(() => splash.remove(), 450);
-                    }, 1800);
-                }
-            }
-
             if (window.WaferAutocomplete) {
                 const shortcuts = [
                     { label: 'Home', address: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model?.HomeAddress ?? "")), icon: 'bi-house-door-fill' },
@@ -436,7 +450,7 @@ else
                     dropdownHost: '#homeQuickSearchForm',
                     showGps: false,
                     shortcuts,
-                    getBiasCoords: () => ({ lat: @pickupLat, lon: @pickupLng }),
+                    getBiasCoords: () => ({ lat: @pickupLat.ToString(System.Globalization.CultureInfo.InvariantCulture), lon: @pickupLng.ToString(System.Globalization.CultureInfo.InvariantCulture) }),
                     onSelect: () => {
                         document.getElementById('homeQuickSearchForm').submit();
                     }
@@ -449,14 +463,14 @@ else
                     dropdownHost: '#modalPickupHost',
                     showGps: true,
                     shortcuts,
-                    getBiasCoords: () => ({ lat: @pickupLat, lon: @pickupLng })
+                    getBiasCoords: () => ({ lat: @pickupLat.ToString(System.Globalization.CultureInfo.InvariantCulture), lon: @pickupLng.ToString(System.Globalization.CultureInfo.InvariantCulture) })
                 });
 
                 WaferAutocomplete.attach({
                     input: '#shortcutAddressInput',
                     dropdownHost: '#shortcutHost',
                     showGps: true,
-                    getBiasCoords: () => ({ lat: @pickupLat, lon: @pickupLng })
+                    getBiasCoords: () => ({ lat: @pickupLat.ToString(System.Globalization.CultureInfo.InvariantCulture), lon: @pickupLng.ToString(System.Globalization.CultureInfo.InvariantCulture) })
                 });
             }
         })();

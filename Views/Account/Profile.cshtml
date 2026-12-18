@@ -6,7 +6,7 @@
 
 <div class="wafer-animate-in pb-3">
     <header class="mb-3">
-        <div class="wafer-brand-tag mb-1" style="color: var(--wafer-brown);">WAYFER</div>
+        <div class="mb-1"><span class="wf-brand-text">WAYFER</span></div>
         <h1 class="wafer-page-title mb-0">My Profile</h1>
         <p class="wafer-page-subtitle mb-0">Your identity, photo, and safety preferences.</p>
     </header>
@@ -144,6 +144,10 @@
             <span><i class="bi bi-bell me-2"></i>Notifications</span>
             <i class="bi bi-chevron-right text-muted small"></i>
         </button>
+        <button type="button" class="wafer-ios-row" onclick="if(window.openWayferTermsModal) openWayferTermsModal(); else window.location.href='/Home/Terms';">
+            <span><i class="bi bi-file-earmark-text me-2"></i>Terms &amp; Conditions</span>
+            <i class="bi bi-chevron-right text-muted small"></i>
+        </button>
         <button type="button" class="wafer-ios-row" onclick="showWaferToast('24/7 Campus Safety Desk ready')">
             <span><i class="bi bi-question-circle me-2"></i>Help &amp; support</span>
             <i class="bi bi-chevron-right text-muted small"></i>
@@ -255,8 +259,8 @@
                         </select>
                     </div>
                     <div>
-                        <label class="wafer-field-label">School / Company</label>
-                        <input type="text" name="schoolOrCompany" value="@Model.SchoolOrCompany" class="form-control wafer-sand-input" />
+                        <label class="wafer-field-label">School / Company <span class="fw-normal text-muted">(optional)</span></label>
+                        <input type="text" name="schoolOrCompany" value="@Model.SchoolOrCompany" class="form-control wafer-sand-input" placeholder="Optional" />
                     </div>
                     <button type="submit" class="btn wafer-primary-btn w-100 wafer-tap">Save Changes</button>
                 </div>

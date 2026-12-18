@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -10,11 +11,43 @@ namespace Wafer.Hubs;
 [Authorize]
 public class RideHub : Hub
 {
+    private static readonly ConcurrentDictionary<string, HashSet<string>> ActiveUserConnections = new();
     private readonly ApplicationDbContext _db;
     public RideHub(ApplicationDbContext db) => _db = db;
 
     private string UserId => Context.UserIdentifier!;
     private static string Group(int id) => $"ride-{id}";
+
+    public override Task OnConnectedAsync()
+    {
+        var uid = Context.UserIdentifier;
+        if (!string.IsNullOrEmpty(uid))
+        {
+            var set = ActiveUserConnections.GetOrAdd(uid, _ => new HashSet<string>());
+            lock (set)
+            {
+                set.Add(Context.ConnectionId);
+            }
+        }
+        return base.OnConnectedAsync();
+    }
+
+    public override Task OnDisconnectedAsync(Exception? exception)
+    {
+        var uid = Context.UserIdentifier;
+        if (!string.IsNullOrEmpty(uid) && ActiveUserConnections.TryGetValue(uid, out var set))
+        {
+            lock (set)
+            {
+                set.Remove(Context.ConnectionId);
+                if (set.Count == 0)
+                {
+                    ActiveUserConnections.TryRemove(uid, out _);
+                }
+            }
+        }
+        return base.OnDisconnectedAsync(exception);
+    }
 
     private async Task EnsureMember(int rideId)
     {
@@ -211,12 +244,14 @@ public class RideHub : Hub
 
         await Clients.Group(Group(rideSessionId)).SendAsync("ReceiveMessage", new
         {
+            id = message.Id,
             senderUserId = message.SenderUserId,
             senderName,
             initials = string.IsNullOrWhiteSpace(initials) ? "WF" : initials,
+            avatarUrl = AvatarHelper.CleanUrl(sender?.AvatarUrl),
             content = message.Content,
             sentAt = message.SentAt,
-            timeLabel = message.SentAt.ToLocalTime().ToString("h:mm tt")
+            timeLabel = WayferTimeHelper.FormatShortTime(message.SentAt)
         });
     }
 }

@@ -38,23 +38,21 @@
             return Math.round(Math.min(12.0, 2.0 + (tripKm - 5.0) * 0.25) * 10) / 10;
         },
 
-        // 2026 Philippines GrabCar Reference Rates (calculators.ph):
+        // 2026 Philippines GrabCar Reference Rates (4-Seater & 6-Seater only; Premium removed):
         // GrabCar (4-seater): ₱65 base, ₱15/km, ₱2/min
         // GrabCar (6-seater): ₱75 base, ₱18/km, ₱2/min
-        // GrabCar Premium:    ₱165 base, ₱22/km, ₱2.50/min
         calcGrabFare(roadKm, durationMins, seaterTier, splitWays) {
-            const isPremium = Number(seaterTier) === 8;
-            const tier = isPremium ? 4 : (Number(seaterTier) === 6 ? 6 : 4);
+            const tier = Number(seaterTier) === 6 ? 6 : 4;
             const km = Math.max(0.2, Math.round((Number(roadKm) || 0.2) * 100) / 100);
             const mins = durationMins && durationMins > 0
                 ? Math.max(4, Math.round(durationMins))
                 : this.estimateDurationMins(km);
 
-            const baseFare = isPremium ? 165 : (tier === 6 ? 75 : 65);
-            const perKm = isPremium ? 22 : (tier === 6 ? 18 : 15);
-            const perMin = isPremium ? 2.5 : 2.0;
+            const baseFare = tier === 6 ? 75 : 65;
+            const perKm = tier === 6 ? 18 : 15;
+            const perMin = 2.0;
             const bookingFee = 0;
-            const minFare = isPremium ? 185 : (tier === 6 ? 95 : 80);
+            const minFare = tier === 6 ? 95 : 80;
 
             const distanceFee = Math.round(km * perKm);
             const timeFee = Math.round(mins * perMin);
@@ -82,8 +80,101 @@
                 splitSeats: seats,
                 recommendedRadiusKm: this.calcDefaultRadiusKm(km)
             };
+        },
+
+        calcProximity(straightKm, isHost) {
+            if (isHost) return { minutes: 0, label: 'At your pickup pin' };
+            const cleanKm = Math.max(0, Number.isFinite(Number(straightKm)) ? Number(straightKm) : 0);
+            if (cleanKm < 0.04) return { minutes: 0, label: 'At pickup hub (<1 min)' };
+            const streetKm = cleanKm * 1.25;
+            if (streetKm <= 1.5) {
+                const walkMins = Math.max(1, Math.round((streetKm / 4.5) * 60));
+                return { minutes: walkMins, label: `~${walkMins} min walk` };
+            }
+            const approachMins = Math.max(2, Math.round((streetKm / 18.0) * 60 + 1));
+            return { minutes: approachMins, label: `~${approachMins} min away` };
+        },
+
+        formatDepartureUtc(isoUtc, bookingUrgency, status) {
+            const st = String(status || '').toLowerCase();
+            if (st === 'completed') return 'Completed';
+            if (st === 'boarded') return 'All boarded';
+            if (st === 'cancelled') return 'Cancelled';
+            if (st === 'expired') return 'Expired';
+            if (!isoUtc) return bookingUrgency === 'Upcoming' ? 'Scheduled' : 'Leaving now';
+
+            const dt = new Date(isoUtc);
+            if (Number.isNaN(dt.getTime())) return bookingUrgency === 'Upcoming' ? 'Scheduled' : 'Leaving now';
+
+            const diffMins = (dt.getTime() - Date.now()) / 60000;
+            const isUpcoming = String(bookingUrgency || '').toLowerCase() === 'upcoming';
+            const fmt = dt.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+            if (isUpcoming) {
+                if (diffMins <= -5) return `${fmt} (Grace ended)`;
+                if (diffMins <= 0) return `${fmt} (Departing now)`;
+                if (diffMins <= 60) return `${fmt} (in ${Math.max(1, Math.round(diffMins))}m)`;
+                return fmt;
+            }
+            if (diffMins <= 0.5) return 'Leaving now';
+            const mins = Math.max(1, Math.round(diffMins));
+            if (mins <= 60) return `In ${mins} min${mins === 1 ? '' : 's'}`;
+            return fmt;
         }
     };
+
+    // ---------------------------------------------------------
+    // Google Maps API Key Verification & Fallback Guard
+    // ---------------------------------------------------------
+    const mapFailureCallbacks = new Set();
+    let googleMapsState = 'idle'; // 'idle' | 'loading' | 'ready' | 'blocked'
+    let googleMapsErrorReason = '';
+
+    function notifyMapStatus(status, reason) {
+        googleMapsState = status;
+        if (reason) googleMapsErrorReason = reason;
+        mapFailureCallbacks.forEach(fn => {
+            try { fn(googleMapsState, googleMapsErrorReason); } catch (_) {}
+        });
+    }
+
+    global.gm_authFailure = function () {
+        const origin = global.location ? global.location.origin : 'current device origin';
+        notifyMapStatus(
+            'blocked',
+            `Google Maps access was blocked for ${origin} (API key restriction, HTTP referrer mismatch, or billing). Switched to Wayfer Live Map fallback.`
+        );
+    };
+
+    function ensureGoogleMapsChecked() {
+        const cfg = global.__WAYFER_MAPS_CONFIG || {};
+        if (!cfg.hasGoogleApiKey || !cfg.browserApiKey) {
+            if (cfg.diagnosticNotice && !cfg.isHostInConfiguredReferrers) {
+                notifyMapStatus('blocked', cfg.diagnosticNotice);
+            }
+            return;
+        }
+        if (googleMapsState !== 'idle') return;
+        if (global.google && global.google.maps) {
+            notifyMapStatus('ready', '');
+            return;
+        }
+        googleMapsState = 'loading';
+        const cbName = '__wayferGmapsInitCb';
+        global[cbName] = function () {
+            if (googleMapsState !== 'blocked') {
+                notifyMapStatus('ready', '');
+            }
+        };
+        const script = document.createElement('script');
+        script.async = true;
+        script.defer = true;
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(cfg.browserApiKey)}&libraries=places&loading=async&callback=${cbName}`;
+        script.onerror = function () {
+            notifyMapStatus('blocked', 'Unable to reach Google Maps API from this device. Using Wayfer Live Map fallback.');
+        };
+        document.head.appendChild(script);
+    }
 
     function escHtml(str) {
         return String(str || '')
@@ -381,7 +472,61 @@
     const WaferMapManager = {
         create(options) {
             const el = typeof options.container === 'string' ? document.querySelector(options.container) : options.container;
-            if (!el || typeof L === 'undefined') return null;
+            if (!el) return null;
+
+            ensureGoogleMapsChecked();
+
+            if (typeof L === 'undefined') {
+                el.innerHTML = `
+                    <div class="wf-map-fallback-box d-flex flex-column align-items-center justify-content-center text-center p-4 h-100">
+                        <i class="bi bi-exclamation-triangle-fill fs-3 mb-2" style="color:var(--wafer-brown);"></i>
+                        <div class="fw-bold small mb-1">Interactive Map Unavailable</div>
+                        <div class="text-muted" style="font-size:0.74rem;max-width:300px;">
+                            Map tiles could not be loaded on this connection. You can still search pickup &amp; destination addresses, calculate fares, and join rides normally.
+                        </div>
+                    </div>`;
+                return {
+                    map: null,
+                    state: { pickup: { lat: Number(options.pickupLat) || DEFAULT_PICKUP.lat, lng: Number(options.pickupLng) || DEFAULT_PICKUP.lng }, dest: { lat: Number(options.destLat) || DEFAULT_DEST.lat, lng: Number(options.destLng) || DEFAULT_DEST.lng }, radiusKm: Number(options.radiusKm) || 1.8 },
+                    setPoint: async () => {},
+                    setRadiusKm: () => {},
+                    resetAutoRadius: () => 1.8,
+                    setTapMode: () => {},
+                    setSeaterTier: async () => {},
+                    setTileLayer: () => {},
+                    toggleTracker: () => true,
+                    fitRoute: () => {},
+                    locateUser: () => {},
+                    zoomIn: () => {},
+                    zoomOut: () => {},
+                    invalidateSize: () => {},
+                    renderWayfriends: () => {},
+                    setParties: () => {},
+                    refreshRouteAndFares: async () => {},
+                    destroy: () => {}
+                };
+            }
+
+            const shell = el.closest('.wafer-leaflet-shell') || el.parentElement;
+            function showFallbackBanner(reasonText) {
+                if (!shell || shell.querySelector('.wf-map-notice-banner')) return;
+                const banner = document.createElement('div');
+                banner.className = 'wf-map-notice-banner';
+                banner.innerHTML = `
+                    <i class="bi bi-shield-exclamation me-1"></i>
+                    <span class="flex-grow-1">${escHtml(reasonText)}</span>
+                    <button type="button" class="btn-close btn-sm ms-1" style="font-size:0.55rem;" aria-label="Dismiss"></button>`;
+                banner.querySelector('button')?.addEventListener('click', () => banner.remove());
+                shell.appendChild(banner);
+            }
+
+            if (googleMapsState === 'blocked' && googleMapsErrorReason) {
+                showFallbackBanner(googleMapsErrorReason);
+            }
+            const onGmapsStatus = (st, reason) => {
+                if (st === 'blocked' && reason) showFallbackBanner(reason);
+            };
+            mapFailureCallbacks.add(onGmapsStatus);
 
             const state = {
                 pickup: { lat: Number(options.pickupLat) || DEFAULT_PICKUP.lat, lng: Number(options.pickupLng) || DEFAULT_PICKUP.lng, label: options.pickupLabel || DEFAULT_PICKUP.label },
@@ -400,31 +545,21 @@
             };
 
             const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-            const OSM_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-            const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
             const tileLayers = {
-                // Free OpenStreetMap standard tiles (no API key). No `crossOrigin` / `detectRetina`: OSM sends no @2x tiles
-                // and plain <img> loading is the most reliable over localhost and https://*.devtunnels.ms.
-                street: L.tileLayer(OSM_TILE_URL, {
+                street: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }),
+                osmStandard: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                     maxZoom: 19,
-                    attribution: OSM_ATTRIBUTION
+                    attribution: '&copy; OpenStreetMap'
                 }),
                 osm: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{x}/{y}', {
                     maxZoom: 19,
-                    crossOrigin: true,
                     attribution: '&copy; Esri'
                 }),
                 satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{x}/{y}', {
                     maxZoom: 19,
-                    crossOrigin: true,
                     attribution: '&copy; Esri'
                 }),
-                // Night = the same OSM tiles, darkened with CSS (.wf-tiles-night in site.css)
-                night: L.tileLayer(OSM_TILE_URL, {
-                    maxZoom: 19,
-                    className: 'wf-tiles-night',
-                    attribution: OSM_ATTRIBUTION
-                })
+                night: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' })
             };
 
             let activeLayerKey = isDark ? 'night' : 'street';
@@ -440,26 +575,37 @@
                 keepBuffer: 2
             });
             tileLayers[activeLayerKey].addTo(map);
+            map.whenReady(() => setTimeout(() => map.invalidateSize({ animate: false }), 150));
 
-            // OSM requires visible attribution: compact control, lifted above the bottom HUD (see site.css)
-            L.control.attribution({ prefix: false, position: 'bottomleft' }).addTo(map);
-
-            const fallbackOrder = ['street', 'osm', 'satellite'];
+            const fallbackOrder = [isDark ? 'night' : 'street', 'osm', 'satellite'];
             let tileErrorCount = 0;
+            let allTilesFailedCount = 0;
             Object.keys(tileLayers).forEach(key => {
+                tileLayers[key].on('tileload', () => { if (key === activeLayerKey) { tileErrorCount = 0; allTilesFailedCount = 0; } });
                 tileLayers[key].on('tileerror', () => {
                     if (key !== activeLayerKey) return;
                     tileErrorCount += 1;
-                    if (tileErrorCount < 3) return;
+                    allTilesFailedCount += 1;
+                    if (allTilesFailedCount >= 24) {
+                        showFallbackBanner('Map tile servers are unreachable on this network. Route pins & fare estimates remain active.');
+                    }
+                    if (tileErrorCount < 4) return;
                     tileErrorCount = 0;
-                    const nextKey = fallbackOrder.find(k => k !== activeLayerKey);
-                    if (nextKey && tileLayers[nextKey]) {
+                    const idx = fallbackOrder.indexOf(activeLayerKey);
+                    const nextKey = fallbackOrder[(idx + 1) % fallbackOrder.length];
+                    if (nextKey && tileLayers[nextKey] && nextKey !== activeLayerKey) {
                         map.removeLayer(tileLayers[activeLayerKey]);
                         activeLayerKey = nextKey;
                         tileLayers[activeLayerKey].addTo(map);
                     }
                 });
             });
+
+            // Re-measure the map whenever its box changes (hidden tabs, collapses, modals)
+            if (window.ResizeObserver) {
+                new ResizeObserver(() => map.invalidateSize({ animate: false })).observe(el);
+            }
+            window.addEventListener('load', () => map.invalidateSize({ animate: false }));
 
             // Radius circle around Pickup A
             const radiusCircle = L.circle([state.pickup.lat, state.pickup.lng], {
@@ -845,56 +991,6 @@
                 return true;
             }
 
-            // ---- Instant Match radar: static radius ring + pulsing wave (drawn on canvas, so animated in JS) ----
-            let radarBase = null;
-            let radarPulse = null;
-            let radarRaf = 0;
-
-            function hideRadar() {
-                if (radarRaf) cancelAnimationFrame(radarRaf);
-                radarRaf = 0;
-                if (radarBase) { map.removeLayer(radarBase); radarBase = null; }
-                if (radarPulse) { map.removeLayer(radarPulse); radarPulse = null; }
-            }
-
-            function showRadar(lat, lng, km, opts) {
-                opts = opts || {};
-                hideRadar();
-                const radiusM = Math.max(0.5, Number(km) || 2) * 1000;
-                const ll = [Number(lat), Number(lng)];
-                if (!Number.isFinite(ll[0]) || !Number.isFinite(ll[1])) return;
-
-                gpsMarker.setLatLng(ll);
-                gpsAccuracy.setLatLng(ll);
-
-                radarBase = L.circle(ll, {
-                    radius: radiusM, color: '#6B8F71', weight: 2, dashArray: '6 6',
-                    fillColor: '#8FB996', fillOpacity: 0.12, interactive: false
-                }).addTo(map);
-
-                const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-                if (opts.pulse && !reduce) {
-                    radarPulse = L.circle(ll, {
-                        radius: radiusM * 0.08, color: '#6B8F71', weight: 2,
-                        fillColor: '#8FB996', fillOpacity: 0.35, interactive: false
-                    }).addTo(map);
-                    const t0 = performance.now();
-                    const period = 2200;
-                    const step = (t) => {
-                        if (!radarPulse) return;
-                        const p = ((t - t0) % period) / period;
-                        radarPulse.setRadius(radiusM * (0.08 + 0.92 * p));
-                        radarPulse.setStyle({ opacity: 0.9 * (1 - p), fillOpacity: 0.35 * (1 - p) });
-                        radarRaf = requestAnimationFrame(step);
-                    };
-                    radarRaf = requestAnimationFrame(step);
-                }
-
-                if (opts.fit !== false) {
-                    map.fitBounds(radarBase.getBounds().pad(0.15), { animate: true });
-                }
-            }
-
             let resizeTimer = null;
             const scheduleInvalidate = () => {
                 if (resizeTimer) clearTimeout(resizeTimer);
@@ -906,12 +1002,16 @@
                 resizeObserver.observe(el);
             }
             window.addEventListener('orientationchange', scheduleInvalidate);
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) scheduleInvalidate();
+            });
+            window.addEventListener('orientationchange', scheduleInvalidate);
 
             function destroy() {
+                mapFailureCallbacks.delete(onGmapsStatus);
                 if (watchId !== null && navigator.geolocation) {
                     navigator.geolocation.clearWatch(watchId);
                 }
-                hideRadar();
                 if (resizeObserver) resizeObserver.disconnect();
                 window.removeEventListener('orientationchange', scheduleInvalidate);
                 if (resizeTimer) clearTimeout(resizeTimer);
@@ -942,9 +1042,8 @@
                 zoomOut() { map.zoomOut(); },
                 invalidateSize() { setTimeout(() => map.invalidateSize(), 180); },
                 renderWayfriends,
+                setParties: renderWayfriends,
                 refreshRouteAndFares,
-                showRadar,
-                hideRadar,
                 destroy
             };
         }

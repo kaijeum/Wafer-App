@@ -5,9 +5,9 @@
 <div class="wafer-animate-in pb-3">
     <header class="d-flex align-items-center justify-content-between gap-2 mb-3">
         <div>
-            <div class="wafer-brand-tag mb-1">WAYFER</div>
+            <div class="mb-1"><span class="wf-brand-text">WAYFER</span></div>
             <h1 class="wafer-page-title mb-0">Notifications</h1>
-            <p class="wafer-page-subtitle mb-0">Join approvals, party updates, and ride alerts.</p>
+            <p class="wafer-page-subtitle mb-0">Departure alerts, join approvals, and ride updates.</p>
         </div>
         <button type="button" onclick="loadWaferNotifications()"
                 class="btn btn-sm rounded-circle p-0 wafer-tap"
@@ -36,7 +36,7 @@
                 if (!data.items || !data.items.length) {
                     host.innerHTML = `
                         <div class="wafer-glass rounded-4 p-4 text-center">
-                            <img src="/images/icons/wafer.svg" alt="All caught up" style="width:44px;height:44px;opacity:0.75;" class="mb-2" />
+                            <img src="/images/wayfer-mascot.png" alt="All caught up" style="width:54px;height:54px;object-fit:contain;" class="mb-2" />
                             <div class="fw-bold small mb-1">You're all caught up</div>
                             <p class="text-muted mb-0" style="font-size:0.74rem;">Approvals, match updates, and party alerts will appear here.</p>
                         </div>`;

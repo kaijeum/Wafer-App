@@ -29,5 +29,11 @@ public class MatchParticipant
     public double? CurrentCrumbLat { get; set; }
     public double? CurrentCrumbLng { get; set; }
 
+    public bool HasBooked { get; set; } = false;
+    public DateTime? BookedAt { get; set; }
+
+    public bool HasBoarded { get; set; } = false;
+    public DateTime? BoardedAt { get; set; }
+
     public DateTime JoinedAt { get; set; } = DateTime.UtcNow;
 }

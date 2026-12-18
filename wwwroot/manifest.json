@@ -1,11 +1,16 @@
 {
-  "name": "WaFer - Commuter Ride-Splitting",
-  "short_name": "WaFer",
+  "name": "WAYFER - Shared Commuter Rides",
+  "short_name": "WAYFER",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F7EBD3",
   "theme_color": "#521908",
   "icons": [
+    {
+      "src": "/images/wayfer-mascot.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
     {
       "src": "/favicon.ico",
       "sizes": "64x64",

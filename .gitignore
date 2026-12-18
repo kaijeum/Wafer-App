@@ -5,6 +5,9 @@
 
 # dotenv files
 .env
+.env.*
+appsettings.*.local.json
+appsettings.Secrets.json
 
 # User-specific files
 *.rsuser
