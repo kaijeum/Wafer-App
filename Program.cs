@@ -46,6 +46,7 @@ builder.Services.AddDefaultIdentity<ApplicationUser>(options =>
 
 builder.Services.AddControllersWithViews();
 builder.Services.AddHttpClient();
+builder.Services.AddHttpClient<ZoomCallService>();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<WaferAppState>();
 builder.Services.AddSingleton<OtpService>();
@@ -130,6 +131,13 @@ if (useSqlite)
             Content TEXT NOT NULL,
             CreatedAt TEXT NOT NULL,
             FOREIGN KEY (UserMomentId) REFERENCES UserMoments(Id) ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS ThreadReadReceipts (
+            Id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ThreadKey TEXT NOT NULL,
+            UserId TEXT NOT NULL,
+            LastReadMessageId INTEGER NOT NULL,
+            ReadAt TEXT NOT NULL
         );
     ");
 
@@ -279,6 +287,14 @@ else
             [UserId] nvarchar(450) NOT NULL,
             [Content] nvarchar(400) NOT NULL,
             [CreatedAt] datetime2 NOT NULL
+        );
+        IF OBJECT_ID(N'dbo.ThreadReadReceipts', N'U') IS NULL
+        CREATE TABLE [dbo].[ThreadReadReceipts] (
+            [Id] int NOT NULL IDENTITY(1,1) PRIMARY KEY,
+            [ThreadKey] nvarchar(120) NOT NULL,
+            [UserId] nvarchar(450) NOT NULL,
+            [LastReadMessageId] int NOT NULL,
+            [ReadAt] datetime2 NOT NULL
         );
 
         IF COL_LENGTH(N'dbo.ChatMessages', N'AttachmentUrl') IS NULL

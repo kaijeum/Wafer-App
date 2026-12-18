@@ -18,17 +18,20 @@ public class MessagesController : Controller
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IHubContext<RideHub> _hub;
     private readonly IWebHostEnvironment _env;
+    private readonly ZoomCallService _zoom;
 
     public MessagesController(
         ApplicationDbContext db,
         UserManager<ApplicationUser> userManager,
         IHubContext<RideHub> hub,
-        IWebHostEnvironment env)
+        IWebHostEnvironment env,
+        ZoomCallService zoom)
     {
         _db = db;
         _userManager = userManager;
         _hub = hub;
         _env = env;
+        _zoom = zoom;
     }
 
     public async Task<IActionResult> Index(string tab = "primary")
@@ -225,6 +228,7 @@ public class MessagesController : Controller
                         SentAtUtc = m.SentAt
                     }).ToList()
                 };
+                await AttachSeenReceiptsAsync($"ride-{s.Id}", user.Id, dbThread.Messages);
                 return View(dbThread);
             }
         }
@@ -277,6 +281,7 @@ public class MessagesController : Controller
                         SentAtUtc = m.SentAt
                     }).ToList()
                 };
+                await AttachSeenReceiptsAsync(RideHub.DmGroup(user.Id, otherUser.Id), user.Id, dmThread.Messages);
                 return View(dmThread);
             }
         }
@@ -1023,6 +1028,157 @@ public class MessagesController : Controller
         }
 
         return members;
+    }
+
+    private async Task AttachSeenReceiptsAsync(string threadKey, string currentUserId, List<ChatBubbleItem> messages)
+    {
+        if (messages.Count == 0) return;
+
+        var latestId = messages.Max(m => m.Id);
+        await UpsertReadReceiptAsync(threadKey, currentUserId, latestId);
+
+        var currentUser = await _userManager.FindByIdAsync(currentUserId);
+        if (currentUser != null)
+        {
+            await _hub.Clients.Group(threadKey).SendAsync("ThreadSeenUpdated", new
+            {
+                userId = currentUser.Id,
+                fullName = currentUser.FullName,
+                initials = GetInitials(currentUser.FullName),
+                avatarUrl = AvatarHelper.CleanUrl(currentUser.AvatarUrl),
+                lastReadMessageId = latestId
+            });
+        }
+
+        var receipts = await _db.ThreadReadReceipts
+            .Include(r => r.User)
+            .Where(r => r.ThreadKey == threadKey && r.UserId != currentUserId && r.LastReadMessageId > 0)
+            .ToListAsync();
+
+        foreach (var r in receipts)
+        {
+            var targetBubble = messages.LastOrDefault(m => m.Id <= r.LastReadMessageId);
+            if (targetBubble == null) continue;
+            targetBubble.SeenBy.Add(new SeenUserInfo
+            {
+                UserId = r.UserId,
+                FullName = r.User?.FullName ?? "Wayfriend",
+                Initials = GetInitials(r.User?.FullName),
+                AvatarUrl = AvatarHelper.CleanUrl(r.User?.AvatarUrl)
+            });
+        }
+    }
+
+    private async Task UpsertReadReceiptAsync(string threadKey, string userId, int lastReadMessageId)
+    {
+        if (lastReadMessageId <= 0) return;
+        var existing = await _db.ThreadReadReceipts
+            .FirstOrDefaultAsync(r => r.ThreadKey == threadKey && r.UserId == userId);
+        if (existing == null)
+        {
+            _db.ThreadReadReceipts.Add(new ThreadReadReceipt
+            {
+                ThreadKey = threadKey,
+                UserId = userId,
+                LastReadMessageId = lastReadMessageId,
+                ReadAt = DateTime.UtcNow
+            });
+            await _db.SaveChangesAsync();
+        }
+        else if (lastReadMessageId > existing.LastReadMessageId)
+        {
+            existing.LastReadMessageId = lastReadMessageId;
+            existing.ReadAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync();
+        }
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> MarkSeen(string id, int lastMessageId)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Unauthorized();
+
+        string? threadKey = null;
+        if (!string.IsNullOrWhiteSpace(id) && id.StartsWith("ride-", StringComparison.OrdinalIgnoreCase) && int.TryParse(id[5..], out var rideId))
+            threadKey = $"ride-{rideId}";
+        else if (!string.IsNullOrWhiteSpace(id) && id.StartsWith("dm-", StringComparison.OrdinalIgnoreCase))
+            threadKey = RideHub.DmGroup(user.Id, id[3..].Trim());
+
+        if (string.IsNullOrEmpty(threadKey) || lastMessageId <= 0) return BadRequest();
+
+        await UpsertReadReceiptAsync(threadKey, user.Id, lastMessageId);
+        await _hub.Clients.Group(threadKey).SendAsync("ThreadSeenUpdated", new
+        {
+            userId = user.Id,
+            fullName = user.FullName,
+            initials = GetInitials(user.FullName),
+            avatarUrl = AvatarHelper.CleanUrl(user.AvatarUrl),
+            lastReadMessageId = lastMessageId
+        });
+
+        return Json(new { ok = true });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> StartZoomCall(string id, string callType = "video")
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Unauthorized();
+
+        var isVideo = !string.Equals(callType, "audio", StringComparison.OrdinalIgnoreCase);
+        string? threadKey = null;
+        string topic = isVideo ? "Wayfer Video Call" : "Wayfer Voice Call";
+
+        if (!string.IsNullOrWhiteSpace(id) && id.StartsWith("ride-", StringComparison.OrdinalIgnoreCase) && int.TryParse(id[5..], out var rideId))
+        {
+            var session = await _db.RideSessions.FirstOrDefaultAsync(r => r.Id == rideId);
+            if (session == null) return NotFound();
+            threadKey = $"ride-{rideId}";
+            topic = $"Wayfer {session.PartyCode} {(isVideo ? "Video" : "Voice")} Call";
+        }
+        else if (!string.IsNullOrWhiteSpace(id) && id.StartsWith("dm-", StringComparison.OrdinalIgnoreCase))
+        {
+            var otherId = id[3..].Trim();
+            threadKey = RideHub.DmGroup(user.Id, otherId);
+            topic = $"Wayfer {(isVideo ? "Video" : "Voice")} Call";
+        }
+        else
+        {
+            return BadRequest();
+        }
+
+        var result = await _zoom.CreateInstantCallAsync(topic, isVideo);
+        if (!result.Ok)
+        {
+            return Json(new
+            {
+                ok = false,
+                configured = result.Configured,
+                error = result.Error
+            });
+        }
+
+        await _hub.Clients.Group(threadKey).SendAsync("ZoomCallStarted", new
+        {
+            callerId = user.Id,
+            callerName = user.FullName,
+            callType = isVideo ? "video" : "audio",
+            joinUrl = result.JoinUrl,
+            meetingId = result.MeetingId,
+            password = result.Password
+        });
+
+        return Json(new
+        {
+            ok = true,
+            configured = true,
+            callType = isVideo ? "video" : "audio",
+            joinUrl = result.JoinUrl,
+            startUrl = result.StartUrl,
+            meetingId = result.MeetingId,
+            password = result.Password
+        });
     }
 
     private static string GetInitials(string? fullName)

@@ -29,7 +29,7 @@
     </div>
 
     <header class="mb-3">
-        <div class="wafer-brand-tag mb-1">WAYFER</div>
+        <div class="mb-1"><img src="~/images/wayfer-logo.png" alt="WAYFER" class="wf-brand-logo" /></div>
         <h1 class="wafer-page-title mb-0">Your next shared ride</h1>
         <p class="wafer-page-subtitle mb-0">Live route tracker, editable pins &amp; Grab fare split.</p>
     </header>
@@ -216,8 +216,8 @@
                         <div class="my-2">
                             <img src="~/images/icons/searching-wayfriends.png" alt="Searching for wayfriends" class="wf-wayfriend-search-anim" style="width:88px;height:auto;" />
                         </div>
-                        <div class="progress mx-auto mb-3" style="height:5px;max-width:160px;background:rgba(82,25,8,0.12);">
-                            <div class="progress-bar progress-bar-striped progress-bar-animated" style="width: @(Math.Min(100, Model.OccupiedSeats * 100 / Math.Max(1, Model.SeaterTier)))%; background:var(--wafer-brown);"></div>
+                        <div class="wf-infinite-loader mx-auto mb-3">
+                            <div class="wf-infinite-loader-bar"></div>
                         </div>
                         <a asp-controller="Messages" asp-action="Chat" asp-route-id="ride-@Model.Id"
                            class="btn btn-wafer-dark btn-sm rounded-pill px-4 py-1 fw-bold wafer-tap" style="font-size:0.74rem;">

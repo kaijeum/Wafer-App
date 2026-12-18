@@ -38,6 +38,61 @@ public class RideHub : Hub
         return Groups.AddToGroupAsync(Context.ConnectionId, DmGroup(UserId, otherUserId.Trim()));
     }
 
+    private string ResolveThreadGroup(string threadId)
+    {
+        if (!string.IsNullOrWhiteSpace(threadId) &&
+            threadId.StartsWith("ride-", StringComparison.OrdinalIgnoreCase) &&
+            int.TryParse(threadId[5..], out var rideId))
+        {
+            return Group(rideId);
+        }
+        if (!string.IsNullOrWhiteSpace(threadId) &&
+            threadId.StartsWith("dm-", StringComparison.OrdinalIgnoreCase))
+        {
+            var otherId = threadId[3..].Trim();
+            return DmGroup(UserId, otherId);
+        }
+        return string.Empty;
+    }
+
+    public async Task StartCall(string threadId, string callType)
+    {
+        var grp = ResolveThreadGroup(threadId);
+        if (string.IsNullOrEmpty(grp)) return;
+        var caller = await _db.Users.FirstOrDefaultAsync(u => u.Id == UserId);
+        await Clients.OthersInGroup(grp).SendAsync("IncomingCall", new
+        {
+            callerId = UserId,
+            callerName = caller?.FullName ?? "Wayfriend",
+            callerAvatar = caller?.AvatarUrl,
+            callType = callType == "video" ? "video" : "audio",
+            threadId
+        });
+    }
+
+    public async Task SendWebRtcSignal(string threadId, string signalType, string payload)
+    {
+        var grp = ResolveThreadGroup(threadId);
+        if (string.IsNullOrEmpty(grp)) return;
+        await Clients.OthersInGroup(grp).SendAsync("ReceiveWebRtcSignal", new
+        {
+            senderId = UserId,
+            signalType,
+            payload
+        });
+    }
+
+    public async Task EndCall(string threadId)
+    {
+        var grp = ResolveThreadGroup(threadId);
+        if (string.IsNullOrEmpty(grp)) return;
+        await Clients.OthersInGroup(grp).SendAsync("CallEnded", new
+        {
+            senderId = UserId,
+            threadId
+        });
+    }
+
     public async Task JoinRideGroup(int rideSessionId)
     {
         await EnsureMember(rideSessionId);

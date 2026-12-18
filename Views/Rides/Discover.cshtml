@@ -83,7 +83,7 @@
 
     <!-- Header -->
     <header class="mb-3">
-        <div class="wafer-brand-tag mb-1">WAYFER</div>
+        <div class="mb-1"><img src="~/images/wayfer-logo.png" alt="WAYFER" class="wf-brand-logo" /></div>
         <h1 class="wafer-page-title mb-0">Find your wafriends</h1>
         <p class="wafer-page-subtitle mb-0">A shared ride. A new connection.</p>
     </header>
@@ -124,30 +124,32 @@
         }
     </div>
 
-    <!-- Compact Apple Glass Route & Fare Bar (Expands Map, Pins & Fare Breakdown on tap) -->
-    <div class="wafer-glass rounded-4 px-3 py-2 mb-3 d-flex align-items-center justify-content-between gap-2">
-        <div class="d-flex align-items-center gap-2 min-w-0">
-            <span class="wafer-avatar-pill flex-shrink-0" style="width:32px;height:32px;font-size:0.8rem;background:var(--wafer-peach);color:var(--wafer-dark);">
-                <i class="bi bi-geo-alt-fill"></i>
+    <!-- Hidden Route Coordinates for NearbyParties & Map -->
+    <input type="hidden" id="discPickupLat" value="@pickupLat" />
+    <input type="hidden" id="discPickupLng" value="@pickupLng" />
+    <input type="hidden" id="discDestLat" value="@destLat" />
+    <input type="hidden" id="discDestLng" value="@destLng" />
+
+    <!-- Compact Enter Journey Code Panel (Above Parties List) -->
+    <div class="mb-3 d-flex justify-content-start">
+        <form asp-controller="Rides" asp-action="JoinByCode" method="post"
+              class="wafer-glass rounded-pill d-inline-flex align-items-center gap-1 px-2 py-1"
+              style="max-width: 280px; width: 100%;">
+            <span class="fw-bold text-nowrap ps-1" style="font-size:0.7rem;color:var(--wafer-dark);">
+                <i class="bi bi-key-fill me-1" style="color:var(--wafer-brown);"></i>Code
             </span>
-            <div class="min-w-0">
-                <div class="fw-bold small text-truncate" style="font-size:0.78rem;">@(string.IsNullOrWhiteSpace(destination) ? "Set pickup & destination" : destination)</div>
-                <div class="text-muted text-truncate" style="font-size:0.7rem;" id="compactRouteMeta">
-                    Est. <span id="compactFareLabel">@(string.IsNullOrWhiteSpace(pickup) || string.IsNullOrWhiteSpace(destination) ? "₱0" : $"₱{fare4?.SplitFare.ToString("0")}–₱{fare4?.SplitFareHigh.ToString("0")}")</span>/pax &bull; <span id="routeSummaryMini">@(string.IsNullOrWhiteSpace(pickup) || string.IsNullOrWhiteSpace(destination) ? "0.0 km" : $"{fare4?.DistanceKm.ToString("0.0")} km")</span> &bull; <span id="radiusValueText">@radiusKm.ToString("0.0") km</span> radius
-                </div>
-            </div>
-        </div>
-        <button type="button"
-                class="btn btn-sm rounded-pill px-3 fw-semibold flex-shrink-0 wafer-tap"
-                style="background:var(--wafer-peach);color:var(--wafer-dark);font-size:0.73rem;"
-                data-bs-toggle="collapse"
-                data-bs-target="#discoverRouteCollapse"
-                aria-expanded="false">
-            <i class="bi bi-map me-1"></i>Map &amp; Route
-        </button>
+            <input type="text" name="partyCode" maxlength="12"
+                   class="form-control form-control-sm wafer-sand-input border-0 rounded-pill px-2 py-0 fw-bold text-uppercase"
+                   style="height: 26px; min-height: 26px; font-size: 0.74rem;"
+                   placeholder="WF123456" required />
+            <button type="submit" class="btn btn-wafer-dark btn-sm rounded-pill px-2 py-0 fw-bold flex-shrink-0 wafer-tap"
+                    style="height: 26px; font-size: 0.7rem; line-height: 1;">
+                Join
+            </button>
+        </form>
     </div>
 
-    <!-- Collapsible Map, Route Editor & Fare Estimate (Hidden by default to keep UI calm) -->
+    <!-- Collapsible Map, Route Editor & Fare Estimate -->
     <div class="collapse mb-3" id="discoverRouteCollapse">
         <!-- Pickup (A) & Destination (B) Autocomplete Card -->
         <section class="wafer-glass rounded-4 p-3 mb-3 position-relative" style="z-index: 30;">
@@ -162,8 +164,6 @@
                             <i class="bi bi-crosshair"></i>
                         </button>
                     </div>
-                    <input type="hidden" id="discPickupLat" value="@pickupLat" />
-                    <input type="hidden" id="discPickupLng" value="@pickupLng" />
                 </div>
 
                 <div class="position-relative" id="discDestHost">
@@ -176,8 +176,6 @@
                             <i class="bi bi-arrow-down-up"></i>
                         </button>
                     </div>
-                    <input type="hidden" id="discDestLat" value="@destLat" />
-                    <input type="hidden" id="discDestLng" value="@destLng" />
                 </div>
             </div>
 
@@ -397,25 +395,6 @@
                 </div>
             </button>
         }
-    </div>
-
-    <!-- Compact Enter Journey Code Bar -->
-    <div class="mb-2 d-flex justify-content-start">
-        <form asp-controller="Rides" asp-action="JoinByCode" method="post"
-              class="wafer-glass rounded-pill d-inline-flex align-items-center gap-1 px-2 py-1"
-              style="max-width: 270px; width: 100%;">
-            <span class="fw-bold text-nowrap ps-1" style="font-size:0.7rem;color:var(--wafer-dark);">
-                <i class="bi bi-key-fill me-1" style="color:var(--wafer-brown);"></i>Code
-            </span>
-            <input type="text" name="partyCode" maxlength="12"
-                   class="form-control form-control-sm wafer-sand-input border-0 rounded-pill px-2 py-0 fw-bold text-uppercase"
-                   style="height: 26px; min-height: 26px; font-size: 0.74rem;"
-                   placeholder="WF123456" required />
-            <button type="submit" class="btn btn-wafer-dark btn-sm rounded-pill px-2 py-0 fw-bold flex-shrink-0 wafer-tap"
-                    style="height: 26px; font-size: 0.7rem; line-height: 1;">
-                Join
-            </button>
-        </form>
     </div>
 
     <!-- Compact Apple-Style Join Party Sheet -->

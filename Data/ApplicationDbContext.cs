@@ -19,6 +19,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<UserMoment> UserMoments => Set<UserMoment>();
     public DbSet<MomentComment> MomentComments => Set<MomentComment>();
     public DbSet<DirectMessage> DirectMessages => Set<DirectMessage>();
+    public DbSet<ThreadReadReceipt> ThreadReadReceipts => Set<ThreadReadReceipt>();
     public DbSet<ChatKickVote> ChatKickVotes => Set<ChatKickVote>();
 
     protected override void OnModelCreating(ModelBuilder builder)

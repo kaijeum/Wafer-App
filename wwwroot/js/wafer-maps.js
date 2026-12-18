@@ -371,24 +371,24 @@
                     subdomains: 'abcd',
                     maxZoom: 20,
                     detectRetina: true,
-                    crossOrigin: true,
                     attribution: '&copy; OpenStreetMap &copy; CARTO'
+                }),
+                osmStandard: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '&copy; OpenStreetMap'
                 }),
                 osm: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{x}/{y}', {
                     maxZoom: 19,
-                    crossOrigin: true,
                     attribution: '&copy; Esri'
                 }),
                 satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{x}/{y}', {
                     maxZoom: 19,
-                    crossOrigin: true,
                     attribution: '&copy; Esri'
                 }),
                 night: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
                     subdomains: 'abcd',
                     maxZoom: 20,
                     detectRetina: true,
-                    crossOrigin: true,
                     attribution: '&copy; OpenStreetMap &copy; CARTO'
                 })
             };
@@ -406,8 +406,9 @@
                 keepBuffer: 2
             });
             tileLayers[activeLayerKey].addTo(map);
+            map.whenReady(() => setTimeout(() => map.invalidateSize({ animate: false }), 150));
 
-            const fallbackOrder = ['street', 'osm', 'satellite'];
+            const fallbackOrder = ['street', 'osmStandard', 'osm', 'satellite'];
             let tileErrorCount = 0;
             Object.keys(tileLayers).forEach(key => {
                 tileLayers[key].on('tileerror', () => {
@@ -787,6 +788,10 @@
                 resizeObserver = new ResizeObserver(scheduleInvalidate);
                 resizeObserver.observe(el);
             }
+            window.addEventListener('orientationchange', scheduleInvalidate);
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) scheduleInvalidate();
+            });
             window.addEventListener('orientationchange', scheduleInvalidate);
 
             function destroy() {
