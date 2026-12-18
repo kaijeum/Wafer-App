@@ -30,11 +30,12 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
     else
     {
         options.UseSqlServer(
-            connectionString,
-            sqlServerOptions => sqlServerOptions.EnableRetryOnFailure(
-                maxRetryCount: 5,
-                maxRetryDelay: TimeSpan.FromSeconds(10),
-                errorNumbersToAdd: null));
+    connectionString,
+    sqlServerOptions => sqlServerOptions.EnableRetryOnFailure(
+        maxRetryCount: 10,
+        maxRetryDelay: TimeSpan.FromSeconds(15),
+        errorNumbersToAdd: null
+    ));
     }
 });
 
