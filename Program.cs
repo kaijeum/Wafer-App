@@ -11,7 +11,6 @@ var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") ?? string.Empty;
 var useSqlite = builder.Configuration.GetValue<bool>("ConnectionStrings:UseSqlite") ||
                 string.IsNullOrWhiteSpace(connectionString) ||
-                connectionString.Contains("wafergroup1.database.windows.net.database.windows.net", StringComparison.OrdinalIgnoreCase) ||
                 connectionString.StartsWith("Data Source=", StringComparison.OrdinalIgnoreCase);
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>

@@ -1,0 +1,155 @@
+﻿@model List<Wafer.Models.AdminAppealRowViewModel>
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Appeals/Report";
+}
+
+<h1 class="wf-page-title">Accounts under surveillance</h1>
+
+<section class="wf-panel">
+    <div class="wf-scroll table-responsive">
+        @if (!Model.Any())
+        {
+            <div class="text-center py-5 text-muted">
+                <div class="fw-bold fs-5 mb-1">No active reports or appeals</div>
+                <p class="small mb-0">Accounts flagged by commuters will appear here for review.</p>
+            </div>
+        }
+        else
+        {
+            <table class="wf-table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Reason</th>
+                        <th>Appeal</th>
+                        <th class="text-end" style="width:110px;"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model)
+                    {
+                        var preview = item.AppealText.Length > 85
+                            ? item.AppealText[..85] + "..."
+                            : item.AppealText;
+                        <tr>
+                            <td class="fw-semibold text-nowrap">@item.ReportedUserName</td>
+                            <td class="text-nowrap">@item.Reason</td>
+                            <td class="text-secondary">@preview</td>
+                            <td class="text-end">
+                                <button type="button"
+                                        class="btn btn-wf-dark btn-sm px-3"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#appealModal-@item.ReportId">
+                                    View
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</section>
+
+<!-- Modals for each report/appeal row -->
+@foreach (var item in Model)
+{
+    var initials = string.Concat(item.ReportedUserName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(s => s[0])).ToUpper();
+    <div class="modal fade wf-appeal-modal" id="appealModal-@item.ReportId" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content p-3 p-md-4">
+                <div class="modal-body p-0">
+                    <div class="d-flex flex-column flex-md-row align-items-center align-items-md-stretch gap-4">
+                        <!-- User Portrait -->
+                        @if (!string.IsNullOrWhiteSpace(item.ReportedAvatarUrl))
+                        {
+                            <img src="@item.ReportedAvatarUrl" alt="@item.ReportedUserName" class="wf-appeal-photo" />
+                        }
+                        else
+                        {
+                            <div class="wf-appeal-photo">@initials</div>
+                        }
+
+                        <!-- Name, Appeal Body & 3 Action Pills -->
+                        <div class="flex-grow-1 d-flex flex-column justify-content-between w-100">
+                            <div>
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <h2 class="h4 fw-bold mb-1">@item.ReportedUserName</h2>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="small text-muted mb-2">
+                                    <strong>Reason:</strong> @item.Reason &middot;
+                                    <strong>Reported by:</strong> @item.ReporterUserName &middot;
+                                    @item.CreatedAt.ToString("MMM dd, hh:mm tt")
+                                </div>
+                                <p class="mb-4" style="font-size:0.95rem; line-height:1.55;">
+                                    @item.AppealText
+                                </p>
+                            </div>
+
+                            <!-- Action Row: Bypass | Consequence (Dropdown) | View Account Activity -->
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <!-- 1. Bypass (Green Pill) -->
+                                <form asp-action="BypassAppeal" method="post" class="d-inline"
+                                      onsubmit="return confirm('Bypass and clear this report?');">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="reportId" value="@item.ReportId" />
+                                    <button type="submit" class="btn btn-wf-accept btn-sm px-4 py-2">Bypass</button>
+                                </form>
+
+                                <!-- 2. Consequence (Red Pill + Dropdown Menu: Warning / Temporary suspension / Ban) -->
+                                <div class="dropdown">
+                                    <button type="button"
+                                            class="btn btn-wf-reject btn-sm px-4 py-2 dropdown-toggle"
+                                            data-bs-toggle="dropdown"
+                                            aria-expanded="false">
+                                        Consequence
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-center wf-consequence-menu">
+                                        <li>
+                                            <form asp-action="ApplyConsequence" method="post">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="reportId" value="@item.ReportId" />
+                                                <input type="hidden" name="userId" value="@item.ReportedUserId" />
+                                                <input type="hidden" name="consequence" value="Warning" />
+                                                <button type="submit" class="dropdown-item">Warning</button>
+                                            </form>
+                                        </li>
+                                        <li><hr class="dropdown-divider my-1" /></li>
+                                        <li>
+                                            <form asp-action="ApplyConsequence" method="post">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="reportId" value="@item.ReportId" />
+                                                <input type="hidden" name="userId" value="@item.ReportedUserId" />
+                                                <input type="hidden" name="consequence" value="TempSuspend" />
+                                                <button type="submit" class="dropdown-item">Temporary suspension</button>
+                                            </form>
+                                        </li>
+                                        <li><hr class="dropdown-divider my-1" /></li>
+                                        <li>
+                                            <form asp-action="ApplyConsequence" method="post"
+                                                  onsubmit="return confirm('Permanently ban this account?');">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="reportId" value="@item.ReportId" />
+                                                <input type="hidden" name="userId" value="@item.ReportedUserId" />
+                                                <input type="hidden" name="consequence" value="Ban" />
+                                                <button type="submit" class="dropdown-item text-danger">Ban</button>
+                                            </form>
+                                        </li>
+                                    </ul>
+                                </div>
+
+                                <!-- 3. View Account Activity (Dark Brown Pill) -->
+                                <a asp-action="Activity" asp-route-userId="@item.ReportedUserId"
+                                   class="btn btn-wf-dark btn-sm px-4 py-2">
+                                    View Account Activity
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}

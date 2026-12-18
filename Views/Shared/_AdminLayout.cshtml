@@ -1,0 +1,377 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - WAYFER Admin</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <style>
+        :root {
+            --wf-espresso: #4E230B;      /* Sidebar drawer & dark card */
+            --wf-topbar: #633114;        /* Top header bar */
+            --wf-wafer-mid: #7F401C;     /* Appeals/Report tile */
+            --wf-wafer-light: #C08550;   /* Accounts tile */
+            --wf-cream: #FDF3E3;         /* Page canvas & active nav */
+            --wf-cream-inner: #FFF8EE;   /* Table & panel tint */
+            --wf-peach-border: #F2C899;  /* Outer panel border */
+            --wf-peach-line: #E8C39C;    /* Row dividers */
+            --wf-accept: #4DC75B;        /* Accept & Delete / Bypass */
+            --wf-accept-hover: #3CA949;
+            --wf-reject: #DE1F1F;        /* Reject & Delete / Consequence / Trash */
+            --wf-reject-hover: #B81818;
+        }
+
+        body {
+            background-color: var(--wf-cream);
+            color: var(--wf-espresso);
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            min-height: 100vh;
+        }
+
+        /* Top Bar */
+        .wf-topbar {
+            background-color: var(--wf-topbar);
+            color: #fff;
+            height: 58px;
+            padding: 0 1.25rem;
+            box-shadow: 0 2px 6px rgba(78, 35, 11, 0.16);
+        }
+
+        .wf-hamburger {
+            background: transparent;
+            border: 0;
+            color: #fff;
+            padding: 0.25rem;
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .wf-brand {
+            color: #fff;
+            font-weight: 800;
+            font-size: 1.15rem;
+            letter-spacing: 0.06em;
+            text-decoration: none;
+        }
+
+        /* Slide-out Drawer Menu */
+        .wf-drawer.offcanvas {
+            background-color: var(--wf-espresso);
+            width: 245px;
+            color: #fff;
+            border-right: 0;
+        }
+
+        .wf-drawer .nav-link {
+            color: #fff;
+            padding: 0.85rem 1.35rem;
+            font-weight: 600;
+            font-size: 0.98rem;
+            border-bottom: 1px solid rgba(253, 243, 227, 0.25);
+        }
+
+        .wf-drawer .nav-link.active,
+        .wf-drawer .nav-link:hover {
+            background-color: var(--wf-cream);
+            color: var(--wf-espresso);
+        }
+
+        /* Page Titles & Inner Panels */
+        .wf-page-title {
+            font-size: 1.45rem;
+            font-weight: 800;
+            color: var(--wf-espresso);
+            text-align: center;
+            margin-bottom: 1.25rem;
+        }
+
+        .wf-panel {
+            background-color: var(--wf-cream-inner);
+            border: 4px solid var(--wf-peach-border);
+            border-radius: 6px;
+            padding: 1.25rem;
+        }
+
+        /* Scrollable containers with warm wafer scrollbar */
+        .wf-scroll {
+            max-height: 460px;
+            overflow-y: auto;
+            padding-right: 0.5rem;
+        }
+
+        .wf-scroll::-webkit-scrollbar {
+            width: 8px;
+        }
+        .wf-scroll::-webkit-scrollbar-track {
+            background: #F4E0C8;
+            border-radius: 999px;
+        }
+        .wf-scroll::-webkit-scrollbar-thumb {
+            background: var(--wf-topbar);
+            border-radius: 999px;
+        }
+
+        /* HOME Navigation Tiles */
+        .wf-tile {
+            border-radius: 8px;
+            color: #fff;
+            text-decoration: none;
+            min-height: 150px;
+            padding: 1.25rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.65rem;
+            font-weight: 700;
+            font-size: 1rem;
+            transition: transform 0.12s ease, opacity 0.12s ease;
+            box-shadow: 0 3px 10px rgba(78, 35, 11, 0.14);
+        }
+        .wf-tile:hover {
+            color: #fff;
+            transform: translateY(-2px);
+            opacity: 0.95;
+        }
+        .wf-tile-accounts { background-color: var(--wf-wafer-light); }
+        .wf-tile-appeals  { background-color: var(--wf-wafer-mid); }
+        .wf-tile-users    { background-color: var(--wf-espresso); }
+
+        /* Buttons & Pills */
+        .btn-wf-dark {
+            background-color: var(--wf-topbar);
+            color: #fff;
+            border: 0;
+            border-radius: 999px;
+            font-weight: 700;
+            font-size: 0.85rem;
+            padding: 0.4rem 1.35rem;
+        }
+        .btn-wf-dark:hover { background-color: var(--wf-espresso); color: #fff; }
+
+        .btn-wf-accept {
+            background-color: var(--wf-accept);
+            color: #fff;
+            border: 0;
+            border-radius: 999px;
+            font-weight: 700;
+            padding: 0.55rem 1.75rem;
+        }
+        .btn-wf-accept:hover { background-color: var(--wf-accept-hover); color: #fff; }
+
+        .btn-wf-reject {
+            background-color: var(--wf-reject);
+            color: #fff;
+            border: 0;
+            border-radius: 999px;
+            font-weight: 700;
+            padding: 0.55rem 1.75rem;
+        }
+        .btn-wf-reject:hover { background-color: var(--wf-reject-hover); color: #fff; }
+
+        /* Review Cards */
+        .wf-review-card {
+            background: #fff;
+            border: 1.5px solid var(--wf-peach-border);
+            border-radius: 10px;
+            padding: 0.85rem;
+            display: flex;
+            align-items: stretch;
+            gap: 0.85rem;
+            position: relative;
+        }
+
+        .wf-review-avatar {
+            width: 78px;
+            height: 78px;
+            min-width: 78px;
+            border-radius: 8px;
+            object-fit: cover;
+            background: #F4E0C8;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--wf-espresso);
+            font-weight: 800;
+            font-size: 1.25rem;
+        }
+
+        .wf-trash-btn {
+            width: 30px;
+            height: 30px;
+            min-width: 30px;
+            border-radius: 50%;
+            background: var(--wf-reject);
+            color: #fff;
+            border: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+        }
+        .wf-trash-btn:hover { background: var(--wf-reject-hover); }
+
+        /* Tables (Users Info & Appeals/Reports) */
+        .wf-table {
+            width: 100%;
+            margin-bottom: 0;
+            color: var(--wf-espresso);
+        }
+        .wf-table thead th {
+            font-size: 0.85rem;
+            font-weight: 800;
+            border-bottom: 2px solid var(--wf-peach-border);
+            padding: 0.65rem 0.6rem;
+            background: transparent;
+            white-space: nowrap;
+        }
+        .wf-table tbody td {
+            font-size: 0.86rem;
+            border-bottom: 1px solid var(--wf-peach-line);
+            padding: 0.65rem 0.6rem;
+            vertical-align: middle;
+        }
+
+        /* Validation Detail Media */
+        .wf-id-box {
+            background: #fff;
+            border: 2px solid var(--wf-peach-border);
+            border-radius: 10px;
+            width: 100%;
+            max-width: 340px;
+            aspect-ratio: 1.58 / 1;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .wf-id-box img { width: 100%; height: 100%; object-fit: cover; }
+
+        .wf-selfie-circle {
+            width: 240px;
+            height: 240px;
+            border-radius: 50%;
+            border: 3px solid var(--wf-peach-border);
+            background: #fff;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .wf-selfie-circle img { width: 100%; height: 100%; object-fit: cover; }
+
+        /* Appeals Modal + Floating Consequence Menu */
+        .modal-backdrop.show {
+            background-color: var(--wf-espresso);
+            opacity: 0.45;
+        }
+        .wf-appeal-modal .modal-content {
+            border-radius: 14px;
+            border: 2px solid var(--wf-peach-border);
+            overflow: visible;
+            box-shadow: 0 18px 40px rgba(78, 35, 11, 0.25);
+        }
+        .wf-appeal-photo {
+            width: 210px;
+            height: 210px;
+            min-width: 210px;
+            border-radius: 10px;
+            object-fit: cover;
+            background: #F4E0C8;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 2.5rem;
+            color: var(--wf-espresso);
+        }
+        .wf-consequence-menu {
+            border: 1.5px solid var(--wf-peach-border);
+            border-radius: 10px;
+            box-shadow: 0 8px 20px rgba(78, 35, 11, 0.16);
+            min-width: 195px;
+            padding: 0.35rem 0;
+        }
+        .wf-consequence-menu .dropdown-item {
+            font-size: 0.88rem;
+            font-weight: 600;
+            color: var(--wf-espresso);
+            text-align: center;
+            padding: 0.5rem 1rem;
+        }
+        .wf-consequence-menu .dropdown-item:hover {
+            background-color: var(--wf-cream);
+        }
+        .wf-consequence-menu .dropdown-item.text-danger:hover {
+            background-color: #FEE2E2;
+        }
+
+        /* Filter Chips */
+        .wf-chip {
+            border-radius: 999px;
+            padding: 0.38rem 1rem;
+            font-size: 0.88rem;
+            font-weight: 700;
+            border: 1.5px solid var(--wf-peach-border);
+            background: #fff;
+            color: var(--wf-espresso);
+            text-decoration: none;
+        }
+        .wf-chip.active, .wf-chip:hover {
+            background: var(--wf-topbar);
+            border-color: var(--wf-topbar);
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+    @{
+        var action = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+    }
+
+    <header class="wf-topbar d-flex align-items-center justify-content-between sticky-top">
+        <button class="wf-hamburger" type="button" data-bs-toggle="offcanvas" data-bs-target="#adminDrawer" aria-label="Open menu">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+        </button>
+        <a asp-controller="Admin" asp-action="Index" class="wf-brand">WAYFER</a>
+    </header>
+
+    <!-- Slide-out Navigation Drawer (MENU frame) -->
+    <div class="offcanvas offcanvas-start wf-drawer" tabindex="-1" id="adminDrawer">
+        <div class="offcanvas-header border-bottom border-light border-opacity-25">
+            <span class="fw-bold tracking-wide">WAYFER Admin</span>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        </div>
+        <div class="offcanvas-body p-0 d-flex flex-column justify-content-between">
+            <nav class="nav flex-column">
+                <a class="nav-link @(action == "Index" ? "active" : "")" asp-action="Index">Home</a>
+                <a class="nav-link @(action == "Accounts" || action == "Activity" ? "active" : "")" asp-action="Accounts">Accounts</a>
+                <a class="nav-link @(action == "Reviews" ? "active" : "")" asp-action="Reviews">Reviews</a>
+                <a class="nav-link @(action == "Appeals" ? "active" : "")" asp-action="Appeals">Appeals/Report</a>
+                <a class="nav-link @(action == "Users" || action == "Validate" ? "active" : "")" asp-action="Users">Data/User Info</a>
+            </nav>
+            <div class="p-3 border-top border-light border-opacity-25">
+                <form asp-controller="Account" asp-action="Logout" method="post">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-sm btn-outline-light w-100 rounded-pill fw-semibold">Sign Out</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <main class="container py-4">
+        @if (TempData["AdminMessage"] is string msg)
+        {
+            <div class="alert alert-success rounded-3 border-0 shadow-sm mb-3">@msg</div>
+        }
+        @RenderBody()
+    </main>
+
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

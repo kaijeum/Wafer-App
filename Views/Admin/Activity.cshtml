@@ -1,0 +1,87 @@
+﻿@model Wafer.Models.AdminActivityViewModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Account Activity";
+}
+
+<h1 class="wf-page-title">Account Activity: @Model.User.FullName</h1>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="wf-panel text-center py-3">
+            <div class="small text-muted fw-semibold">Status</div>
+            <div class="fw-bold fs-5">@Model.User.VerificationStatus</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="wf-panel text-center py-3">
+            <div class="small text-muted fw-semibold">Hosted Rides</div>
+            <div class="fw-bold fs-4">@Model.HostedRidesCount</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="wf-panel text-center py-3">
+            <div class="small text-muted fw-semibold">Joined Rides</div>
+            <div class="fw-bold fs-4">@Model.JoinedRidesCount</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="wf-panel text-center py-3">
+            <div class="small text-muted fw-semibold">Messages Sent</div>
+            <div class="fw-bold fs-4">@Model.MessagesSentCount</div>
+        </div>
+    </div>
+</div>
+
+<section class="wf-panel mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h2 class="h5 fw-bold mb-0">Reports Against This Account (@Model.ReportsAgainstUser.Count)</h2>
+        <form asp-action="SetPenalty" method="post" class="d-flex flex-wrap gap-2">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="userId" value="@Model.User.UserId" />
+            <input type="hidden" name="returnUrl" value="@Context.Request.Path@Context.Request.QueryString" />
+            <button name="actionType" value="TempBan4h" class="btn btn-sm btn-outline-secondary rounded-pill">1st: 4h</button>
+            <button name="actionType" value="TempBan24h" class="btn btn-sm btn-outline-danger rounded-pill">2nd: 24h</button>
+            <button name="actionType" value="PermanentBan" class="btn btn-sm btn-wf-reject py-1 px-3">3rd: Ban</button>
+            <button name="actionType" value="Reinstate" class="btn btn-sm btn-wf-accept py-1 px-3">Reinstate</button>
+        </form>
+    </div>
+
+    @if (!Model.ReportsAgainstUser.Any())
+    {
+        <p class="text-muted small mb-0">No reports filed against this account.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="wf-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Session #</th>
+                        <th>Reporter</th>
+                        <th>Reason</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in Model.ReportsAgainstUser)
+                    {
+                        <tr>
+                            <td class="text-nowrap">@r.CreatedAt.ToString("MMM dd, hh:mm tt")</td>
+                            <td>#@r.SessionId</td>
+                            <td>@r.ReporterUserName</td>
+                            <td>@r.Reason</td>
+                            <td><span class="badge bg-secondary rounded-pill">@r.ResolutionStatus</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<div class="text-center">
+    <a asp-action="Appeals" class="text-decoration-none fw-semibold me-3" style="color:var(--wf-espresso);">&larr; Back to Appeals/Report</a>
+    <a asp-action="Accounts" class="text-decoration-none fw-semibold" style="color:var(--wf-espresso);">All Accounts</a>
+</div>

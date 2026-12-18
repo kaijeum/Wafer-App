@@ -1,0 +1,80 @@
+﻿@model Wafer.Models.AdminValidationDetailViewModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Face and Identification Validation";
+}
+
+<h1 class="wf-page-title">Face and Identification Validation</h1>
+
+<section class="wf-panel p-4 p-md-5">
+    <div class="text-center mb-4">
+        <div class="fw-bold fs-5">@Model.FullName</div>
+        <div class="small text-muted">
+            ID No.: @(Model.IdNumber ?? "—") &middot;
+            @(Model.Classification ?? "Commuter") &middot;
+            @(Model.Gender ?? "—") &middot;
+            Status: <strong>@Model.VerificationStatus</strong>
+        </div>
+    </div>
+
+    <div class="row g-4 align-items-center justify-content-center mb-4">
+        <!-- Left: Rectangular ID Card -->
+        <div class="col-12 col-md-6 d-flex flex-column align-items-center">
+            <div class="wf-id-box mb-3">
+                @if (!string.IsNullOrWhiteSpace(Model.IdImageUrl))
+                {
+                    <img src="@Model.IdImageUrl" alt="Submitted ID" />
+                }
+                else
+                {
+                    <div class="text-muted small text-center px-3">
+                        <div class="fw-bold mb-1">Submitted ID Preview</div>
+                        <span>No ID image path mapped yet</span>
+                    </div>
+                }
+            </div>
+
+            <!-- Action Buttons below ID box (matches mockup placement) -->
+            <div class="d-flex flex-wrap justify-content-center gap-3 mt-1">
+                <form asp-action="VerifyUser" method="post"
+                      onsubmit="return confirm('Approve this account and permanently delete the submitted face/ID files?');">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="userId" value="@Model.UserId" />
+                    <input type="hidden" name="decision" value="Verified" />
+                    <button type="submit" class="btn btn-wf-accept">Accept &amp; Delete</button>
+                </form>
+
+                <form asp-action="VerifyUser" method="post"
+                      onsubmit="return confirm('Reject this account and permanently delete the submitted face/ID files?');">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="userId" value="@Model.UserId" />
+                    <input type="hidden" name="decision" value="Rejected" />
+                    <button type="submit" class="btn btn-wf-reject">Reject &amp; Delete</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Right: Circular Selfie Preview -->
+        <div class="col-12 col-md-6 d-flex justify-content-center">
+            <div class="wf-selfie-circle">
+                @if (!string.IsNullOrWhiteSpace(Model.FaceImageUrl))
+                {
+                    <img src="@Model.FaceImageUrl" alt="Face verification selfie" />
+                }
+                else
+                {
+                    <div class="text-muted small text-center px-3">
+                        <div class="fw-bold mb-1">Face Scan Preview</div>
+                        <span>No face image path mapped yet</span>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="text-center mt-2">
+        <a asp-action="Users" class="text-decoration-none fw-semibold" style="color:var(--wf-espresso);">
+            &larr; Back to Users Info and validation
+        </a>
+    </div>
+</section>
