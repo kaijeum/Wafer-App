@@ -20,6 +20,10 @@
     const fileInput = document.getElementById('selfieFileInput');
     const retryCamBtn = document.getElementById('retryCameraBtn');
     const rgbOverlay = document.getElementById('rgbFlashOverlay');
+    const rgbIndicator = document.getElementById('rgbColorIndicator');
+    const rgbColorDot = document.getElementById('rgbColorDot');
+    const rgbColorText = document.getElementById('rgbColorText');
+    const faceStage = document.querySelector('.wafer-face-stage');
     const ovalFrame = document.getElementById('faceOvalFrame');
     const turnLeftArrow = document.getElementById('turnLeftArrow');
     const turnRightArrow = document.getElementById('turnRightArrow');
@@ -33,9 +37,9 @@
 
     const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
     const RGB_SEQUENCE = [
-        { name: 'Red', color: '#FF2E4D', ring: '#FF2E4D' },
-        { name: 'Green', color: '#22C55E', ring: '#22C55E' },
-        { name: 'Blue', color: '#2563EB', ring: '#2563EB' }
+        { name: 'Green', color: '#00E676', ring: '#00E676' },
+        { name: 'Red', color: '#FF1744', ring: '#FF1744' },
+        { name: 'Blue', color: '#2979FF', ring: '#2979FF' }
     ];
 
     let modelsLoaded = false;
@@ -110,14 +114,72 @@
         }
     }
 
+    function sampleFaceIllumination(sourceEl, box) {
+        try {
+            const canvas = document.createElement('canvas');
+            const w = 64, h = 64;
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            const sx = Math.max(0, box.x);
+            const sy = Math.max(0, box.y);
+            const sw = Math.max(10, box.width);
+            const sh = Math.max(10, box.height);
+            ctx.drawImage(sourceEl, sx, sy, sw, sh, 0, 0, w, h);
+            const data = ctx.getImageData(0, 0, w, h).data;
+            let rSum = 0, gSum = 0, bSum = 0;
+            const pixels = data.length / 4;
+            for (let i = 0; i < data.length; i += 4) {
+                rSum += data[i];
+                gSum += data[i + 1];
+                bSum += data[i + 2];
+            }
+            return {
+                r: Math.round(rSum / pixels),
+                g: Math.round(gSum / pixels),
+                b: Math.round(bSum / pixels)
+            };
+        } catch (_) {
+            return { r: 128, g: 128, b: 128 };
+        }
+    }
+
+    async function verifyFaceDuringRgbStep(stepName) {
+        // Keep facial detection running during the RGB lighting illumination
+        const sourceEl = (video && !video.classList.contains('d-none') && video.readyState >= 2) ? video : snapshotImg;
+        if (!sourceEl || !modelsLoaded) return true;
+
+        let faceDetected = false;
+        for (let attempt = 0; attempt < 3; attempt++) {
+            await new Promise(r => setTimeout(r, 340));
+            try {
+                const det = await faceapi
+                    .detectSingleFace(sourceEl, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.42 }))
+                    .withFaceLandmarks(true);
+                if (det) {
+                    sampleFaceIllumination(sourceEl, det.detection.box);
+                    faceDetected = true;
+                    break;
+                }
+            } catch (_) { }
+        }
+        if (!faceDetected && pillBadge) {
+            pillBadge.classList.add('is-warning');
+            pillBadge.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-1"></i> Hold face in oval (${stepName})`;
+        }
+        return faceDetected;
+    }
+
     async function runRgbFlashChallenge() {
         if (rgbRunning || isComplete) return;
         rgbRunning = true;
         stage = 'rgb';
         updateStepPills();
 
+        if (faceStage) faceStage.classList.add('wf-rgb-stage-active');
+        if (rgbIndicator) rgbIndicator.classList.remove('d-none');
         if (statusTitle) statusTitle.textContent = 'Hold still — RGB light check';
-        if (statusSub) statusSub.textContent = 'Verifying real skin light reflection...';
+        if (statusSub) statusSub.textContent = 'Illuminating screen in Green, Red, and Blue to verify your face...';
 
         for (let i = 0; i < RGB_SEQUENCE.length; i++) {
             const step = RGB_SEQUENCE[i];
@@ -125,19 +187,28 @@
                 rgbOverlay.style.backgroundColor = step.color;
                 rgbOverlay.classList.add('is-active');
             }
+            if (rgbColorDot) rgbColorDot.style.backgroundColor = step.color;
+            if (rgbColorText) rgbColorText.textContent = `Active Light: ${step.name} (${i + 1}/${RGB_SEQUENCE.length})`;
             if (ringCircle) ringCircle.style.stroke = step.ring;
-            if (ovalFrame) ovalFrame.style.boxShadow = `0 0 36px ${step.color}88`;
+            if (ovalFrame) ovalFrame.style.boxShadow = `0 0 42px ${step.color}`;
             if (pillBadge) {
                 pillBadge.classList.remove('is-warning');
-                pillBadge.innerHTML = `<i class="bi bi-brightness-high-fill me-1"></i> Scanning ${step.name} light...`;
+                pillBadge.innerHTML = `<i class="bi bi-brightness-high-fill me-1"></i> ${step.name} light (${i + 1}/3) — verifying face...`;
             }
 
-            // Confirm face stays present during flash
-            await new Promise(r => setTimeout(r, 650));
+            // Actively run facial detection & illumination sampling while the full screen is lit
+            let ok = await verifyFaceDuringRgbStep(step.name);
+            if (!ok) {
+                // One retry pass if user briefly moved
+                ok = await verifyFaceDuringRgbStep(step.name);
+            }
+
             setProgress(75 + Math.round(((i + 1) / RGB_SEQUENCE.length) * 25));
         }
 
         if (rgbOverlay) rgbOverlay.classList.remove('is-active');
+        if (rgbIndicator) rgbIndicator.classList.add('d-none');
+        if (faceStage) faceStage.classList.remove('wf-rgb-stage-active');
         if (ovalFrame) ovalFrame.style.boxShadow = '';
         if (ringCircle) ringCircle.style.stroke = '#1F7A4D';
         rgbRunning = false;

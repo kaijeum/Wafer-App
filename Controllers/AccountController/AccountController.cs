@@ -42,15 +42,18 @@ public class AccountController : Controller
         _email = email;
     }
 
+    private static readonly string[] AllowedIdExtensions = { ".jpg", ".jpeg", ".png", ".webp", ".pdf" };
+
     private static UserProfileData MapToProfileData(ApplicationUser user) => new()
     {
         Id = user.Id,
         FullName = string.IsNullOrWhiteSpace(user.FullName) ? "Wayfer Commuter" : user.FullName,
         FirstName = (string.IsNullOrWhiteSpace(user.FullName) ? "Wayfer" : user.FullName).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Wayfer",
-        Handle = string.IsNullOrWhiteSpace(user.Handle) ? "@wayfer" : user.Handle,
+        Handle = user.Handle ?? string.Empty,
         Bio = user.Bio ?? "",
         SchoolOrCompany = user.SchoolOrCompany,
-        Mbti = string.IsNullOrWhiteSpace(user.Mbti) ? "ENFP" : user.Mbti,
+        Mbti = user.Mbti ?? string.Empty,
+        GenderPreference = string.IsNullOrWhiteSpace(user.GenderPreference) ? "Anyone" : user.GenderPreference,
         Zodiac = string.IsNullOrWhiteSpace(user.Zodiac) ? "Gemini" : user.Zodiac,
         Location = user.Location,
         PickupLat = user.PickupLat,
@@ -63,7 +66,9 @@ public class AccountController : Controller
         WorkAddress = user.WorkAddress,
         SavedPlaceAddress = user.SavedPlaceAddress,
         VerificationStatus = user.VerificationStatus,
+        HasSubmittedId = !string.IsNullOrWhiteSpace(user.IdCardImagePath),
         TrustRating = user.TrustRating,
+        ReviewCount = user.ReviewCount,
         AvatarUrl = user.AvatarUrl
     };
 
@@ -104,8 +109,15 @@ public class AccountController : Controller
         if (!ModelState.IsValid)
             return View(model);
 
-        var user = await FindUserByIdentifierAsync(model.Email);
-        var loginUserName = user?.UserName ?? model.Email.Trim();
+        var cleanIdentifier = model.Email.Trim();
+        var user = await FindUserByIdentifierAsync(cleanIdentifier);
+        if (user == null)
+        {
+            ModelState.AddModelError(nameof(model.Email), "This email does not exist.");
+            return View(model);
+        }
+
+        var loginUserName = user.UserName ?? cleanIdentifier;
 
         var result = await _signInManager.PasswordSignInAsync(
             loginUserName,
@@ -115,7 +127,7 @@ public class AccountController : Controller
 
         if (result.Succeeded)
         {
-            var firstName = (user?.FullName ?? "Commuter").Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Commuter";
+            var firstName = (user.FullName ?? "Commuter").Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Commuter";
             TempData["ToastMessage"] = $"Welcome back, {firstName}!";
 
             if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
@@ -124,8 +136,7 @@ public class AccountController : Controller
             return RedirectToAction("Index", "Home");
         }
 
-        // Matches QA Test Case TC-02 expected error message
-        ModelState.AddModelError(string.Empty, "Invalid credentials");
+        ModelState.AddModelError(string.Empty, "Invalid username or password.");
         return View(model);
     }
 
@@ -295,24 +306,54 @@ public class AccountController : Controller
             return View(model);
 
         var cleanEmail = model.Email.Trim();
-        var existingByEmail = await _userManager.FindByEmailAsync(cleanEmail)
-                              ?? await _userManager.FindByNameAsync(cleanEmail);
+        var existingByEmail = await _userManager.FindByEmailAsync(cleanEmail);
         if (existingByEmail != null)
         {
-            ModelState.AddModelError(nameof(model.Email), "This email address is already taken.");
+            ModelState.AddModelError(nameof(model.Email), "This email has already been taken.");
+            return View(model);
+        }
+
+        var cleanUsername = model.Username.Trim().TrimStart('@');
+        var handleCandidate = "@" + cleanUsername.ToLowerInvariant();
+        var existingByUsername = await _userManager.FindByNameAsync(cleanUsername)
+                                 ?? await _userManager.Users.FirstOrDefaultAsync(u =>
+                                     u.UserName != null && u.UserName.ToLower() == cleanUsername.ToLower() ||
+                                     u.Handle.ToLower() == handleCandidate);
+        if (existingByUsername != null)
+        {
+            ModelState.AddModelError(nameof(model.Username), "This username is already taken.");
+            return View(model);
+        }
+
+        if (model.ValidIdFile == null || model.ValidIdFile.Length == 0)
+        {
+            ModelState.AddModelError(nameof(model.ValidIdFile), "Please upload a valid ID image for verification.");
+            return View(model);
+        }
+
+        var idCardPath = await SaveValidIdFileAsync(model.ValidIdFile);
+        if (idCardPath == null)
+        {
+            ModelState.AddModelError(nameof(model.ValidIdFile), "Please upload a JPG, PNG, WEBP, or PDF file (max 5 MB).");
             return View(model);
         }
 
         var user = new ApplicationUser
         {
-            UserName = cleanEmail,
+            UserName = cleanUsername,
             Email = cleanEmail,
             FullName = model.FullName.Trim(),
             Gender = model.Gender,
+            GenderPreference = "Anyone",
             SchoolOrCompany = model.InstitutionName.Trim(),
             PhoneNumber = model.MobileNumber.Trim(),
             IdNumber = model.IdNumber.Trim(),
-            Handle = "@" + model.FullName.Trim().ToLowerInvariant().Replace(" ", ""),
+            IdCardImagePath = idCardPath,
+            VerificationStatus = "Pending",
+            TrustRating = 0.0,
+            ReviewCount = 0,
+            Mbti = string.Empty,
+            Handle = handleCandidate,
             WalletBalance = 500m
         };
 
@@ -470,11 +511,27 @@ public class AccountController : Controller
         var user = await _userManager.GetUserAsync(User);
         if (user != null)
         {
-            user.VerificationStatus = "Verified";
+            // Never auto-verify without an actual valid ID submission & admin review
+            if (string.IsNullOrWhiteSpace(user.IdCardImagePath))
+            {
+                user.VerificationStatus = "Unverified";
+                TempData["ToastMessage"] = "Face check complete! Please upload a valid ID to complete verification.";
+            }
+            else
+            {
+                if (user.VerificationStatus != "Verified")
+                    user.VerificationStatus = "Pending";
+                TempData["ToastMessage"] = user.VerificationStatus == "Verified"
+                    ? "Face verification complete!"
+                    : "Face check complete! Your valid ID is pending verification.";
+            }
             await _userManager.UpdateAsync(user);
         }
+        else
+        {
+            TempData["ToastMessage"] = "Face verification complete!";
+        }
 
-        TempData["ToastMessage"] = "Face verification complete!";
         if (string.Equals(mode, "verify", StringComparison.OrdinalIgnoreCase))
             return RedirectToAction(nameof(Profile));
 
@@ -502,9 +559,26 @@ public class AccountController : Controller
         if (user == null)
             return RedirectToAction(nameof(Login));
 
-        user.BirthDate = model.BirthDate;
+        if (model.BirthDate.HasValue)
+        {
+            var today = DateTime.Today;
+            var dob = model.BirthDate.Value.Date;
+            var computedAge = today.Year - dob.Year;
+            if (dob > today.AddYears(-computedAge)) computedAge--;
+            if (computedAge < 13 || computedAge > 120)
+            {
+                ModelState.AddModelError(nameof(model.BirthDate), "Age must be between 13 and 120 years old.");
+                return View(model);
+            }
+            user.BirthDate = dob;
+            user.Age = computedAge;
+        }
+        else
+        {
+            user.BirthDate = model.BirthDate;
+            user.Age = model.Age;
+        }
         user.Gender = model.Gender;
-        user.Age = model.Age;
         user.Classification = model.Classification;
 
         var result = await _userManager.UpdateAsync(user);
@@ -619,6 +693,7 @@ public class AccountController : Controller
         string schoolOrCompany,
         string? mbti = null,
         string? zodiac = null,
+        string? genderPreference = null,
         IFormFile? avatarFile = null,
         bool removeAvatar = false)
     {
@@ -636,11 +711,16 @@ public class AccountController : Controller
         if (!string.IsNullOrWhiteSpace(schoolOrCompany))
             user.SchoolOrCompany = schoolOrCompany.Trim();
 
-        if (!string.IsNullOrWhiteSpace(mbti))
-            user.Mbti = mbti.Trim().ToUpperInvariant();
+        user.Mbti = string.IsNullOrWhiteSpace(mbti) ? string.Empty : mbti.Trim().ToUpperInvariant();
 
         if (!string.IsNullOrWhiteSpace(zodiac))
             user.Zodiac = zodiac.Trim();
+
+        if (!string.IsNullOrWhiteSpace(genderPreference))
+        {
+            var allowedPrefs = new[] { "Anyone", "Same sex as you", "Same age as you" };
+            user.GenderPreference = allowedPrefs.FirstOrDefault(a => string.Equals(a, genderPreference.Trim(), StringComparison.OrdinalIgnoreCase)) ?? "Anyone";
+        }
 
         if (removeAvatar)
         {
@@ -683,6 +763,57 @@ public class AccountController : Controller
         return $"/uploads/{uniqueFileName}";
     }
 
+    private async Task<string?> SaveValidIdFileAsync(IFormFile file)
+    {
+        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+        if (!AllowedIdExtensions.Contains(extension) || file.Length > MaxAvatarBytes)
+            return null;
+
+        var webRoot = string.IsNullOrWhiteSpace(_env.WebRootPath)
+            ? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot")
+            : _env.WebRootPath;
+        var idsFolder = Path.Combine(webRoot, "uploads", "ids");
+        Directory.CreateDirectory(idsFolder);
+
+        var uniqueFileName = $"{Guid.NewGuid()}{extension}";
+        var filePath = Path.Combine(idsFolder, uniqueFileName);
+
+        await using var stream = new FileStream(filePath, FileMode.Create);
+        await file.CopyToAsync(stream);
+        return $"/uploads/ids/{uniqueFileName}";
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> UploadValidId(IFormFile? validIdFile, string? idNumber = null)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return RedirectToAction(nameof(Login));
+
+        if (validIdFile == null || validIdFile.Length == 0)
+        {
+            TempData["ToastMessage"] = "Please select a valid ID image or PDF to upload.";
+            return RedirectToAction(nameof(Profile));
+        }
+
+        var savedUrl = await SaveValidIdFileAsync(validIdFile);
+        if (savedUrl == null)
+        {
+            TempData["ToastMessage"] = "Please upload a JPG, PNG, WEBP, or PDF file (max 5 MB).";
+            return RedirectToAction(nameof(Profile));
+        }
+
+        user.IdCardImagePath = savedUrl;
+        if (!string.IsNullOrWhiteSpace(idNumber))
+            user.IdNumber = idNumber.Trim();
+        user.VerificationStatus = "Pending";
+        await _userManager.UpdateAsync(user);
+
+        TempData["ToastMessage"] = "Valid ID submitted! Status: Pending Verification.";
+        return RedirectToAction(nameof(Profile));
+    }
+
     [Authorize]
     [HttpGet]
     public async Task<IActionResult> Wayfriend(string id = "me")
@@ -700,21 +831,49 @@ public class AccountController : Controller
             return RedirectToAction(nameof(Profile));
         }
 
-        var moments = await _db.UserMoments
+        var rawMoments = await _db.UserMoments
             .Where(m => m.UserId == target.Id)
             .OrderByDescending(m => m.CreatedAt)
-            .Select(m => new MomentPost
+            .ToListAsync();
+
+        var momentIds = rawMoments.Select(m => m.Id).ToList();
+        var commentsByMoment = await _db.MomentComments
+            .Include(c => c.User)
+            .Where(c => momentIds.Contains(c.UserMomentId))
+            .OrderBy(c => c.CreatedAt)
+            .ToListAsync();
+
+        var moments = rawMoments.Select(m =>
+        {
+            var mComments = commentsByMoment
+                .Where(c => c.UserMomentId == m.Id)
+                .Select(c => new MomentCommentItem
+                {
+                    Id = c.Id,
+                    AuthorId = c.UserId,
+                    AuthorName = c.User?.FullName ?? "Wayfriend",
+                    AuthorHandle = string.IsNullOrWhiteSpace(c.User?.Handle) ? "wayfer" : c.User!.Handle.TrimStart('@'),
+                    AuthorAvatarUrl = AvatarHelper.CleanUrl(c.User?.AvatarUrl),
+                    Content = c.Content,
+                    TimeLabel = c.CreatedAt.ToLocalTime().ToString("MMM d • h:mm tt")
+                })
+                .ToList();
+
+            return new MomentPost
             {
                 Id = m.Id,
-                AuthorHandle = string.IsNullOrWhiteSpace(target.Handle) ? "@wayfer" : target.Handle.TrimStart('@'),
+                AuthorHandle = string.IsNullOrWhiteSpace(target.Handle) ? "wayfer" : target.Handle.TrimStart('@'),
                 Content = m.Content,
                 Likes = m.Likes,
+                Comments = mComments.Count,
+                Shares = m.Shares,
                 AccentEmoji = m.AccentEmoji,
                 Mood = MapMomentMood(m.AccentEmoji),
                 ImageUrl = m.ImageUrl,
-                TimeLabel = m.CreatedAt.ToLocalTime().ToString("MMM d • h:mm tt")
-            })
-            .ToListAsync();
+                TimeLabel = m.CreatedAt.ToLocalTime().ToString("MMM d • h:mm tt"),
+                CommentItems = mComments
+            };
+        }).ToList();
 
         var ridesCount = await _db.RideSessions.CountAsync(r =>
             r.HostUserId == target.Id || r.Participants.Any(p => p.PassengerUserId == target.Id && p.Status != "Rejected"));
@@ -737,10 +896,11 @@ public class AccountController : Controller
             SchoolOrCompany = target.SchoolOrCompany,
             Location = target.Location,
             Interests = new List<string> { "Carpooling", "Commuting" },
-            OverallRating = target.TrustRating,
-            Punctuality = Math.Round(target.TrustRating, 1),
-            Attitude = Math.Round(target.TrustRating, 1),
-            Responsiveness = Math.Round(target.TrustRating, 1),
+            OverallRating = target.ReviewCount > 0 ? target.TrustRating : 0.0,
+            ReviewCount = target.ReviewCount,
+            Punctuality = target.ReviewCount > 0 ? Math.Round(target.TrustRating, 1) : 0.0,
+            Attitude = target.ReviewCount > 0 ? Math.Round(target.TrustRating, 1) : 0.0,
+            Responsiveness = target.ReviewCount > 0 ? Math.Round(target.TrustRating, 1) : 0.0,
             Moments = moments
         };
 
@@ -819,7 +979,16 @@ public class AccountController : Controller
         if (target != null)
         {
             var avg = Math.Round((Math.Clamp(punctuality, 1, 10) + Math.Clamp(attitude, 1, 10) + Math.Clamp(responsiveness, 1, 10)) / 3.0, 1);
-            target.TrustRating = Math.Round((target.TrustRating + avg) / 2.0, 1);
+            if (target.ReviewCount <= 0 || target.TrustRating <= 0)
+            {
+                target.TrustRating = avg;
+                target.ReviewCount = 1;
+            }
+            else
+            {
+                target.TrustRating = Math.Round(((target.TrustRating * target.ReviewCount) + avg) / (target.ReviewCount + 1), 1);
+                target.ReviewCount += 1;
+            }
             await _userManager.UpdateAsync(target);
             TempData["ToastMessage"] = $"Submitted rating for {target.FullName}";
         }
@@ -864,6 +1033,64 @@ public class AccountController : Controller
         {
             dbMoment.Likes += 1;
             await _db.SaveChangesAsync();
+        }
+        return RedirectToAction(nameof(Wayfriend), new { id = wayfriendId });
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AddMomentComment(string wayfriendId, int momentId, string? content)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return RedirectToAction(nameof(Login));
+
+        var clean = (content ?? string.Empty).Trim();
+        if (!string.IsNullOrWhiteSpace(clean))
+        {
+            var exists = await _db.UserMoments.AnyAsync(m => m.Id == momentId);
+            if (exists)
+            {
+                _db.MomentComments.Add(new MomentComment
+                {
+                    UserMomentId = momentId,
+                    UserId = user.Id,
+                    Content = clean.Length > 400 ? clean[..400] : clean
+                });
+                await _db.SaveChangesAsync();
+                TempData["ToastMessage"] = "Comment posted!";
+            }
+        }
+        return RedirectToAction(nameof(Wayfriend), new { id = wayfriendId });
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ShareMoment(string wayfriendId, int momentId)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return RedirectToAction(nameof(Login));
+
+        var dbMoment = await _db.UserMoments
+            .Include(m => m.User)
+            .FirstOrDefaultAsync(m => m.Id == momentId);
+        if (dbMoment != null)
+        {
+            dbMoment.Shares += 1;
+            var authorName = dbMoment.User?.FullName ?? "Wayfriend";
+            var sharedBody = string.IsNullOrWhiteSpace(dbMoment.Content)
+                ? $"Shared a moment from {authorName}"
+                : $"Shared from {authorName}: {dbMoment.Content}";
+            _db.UserMoments.Add(new UserMoment
+            {
+                UserId = user.Id,
+                Content = sharedBody.Length > 400 ? sharedBody[..400] : sharedBody,
+                AccentEmoji = dbMoment.AccentEmoji,
+                ImageUrl = dbMoment.ImageUrl
+            });
+            await _db.SaveChangesAsync();
+            TempData["ToastMessage"] = "Shared to your Moments feed!";
         }
         return RedirectToAction(nameof(Wayfriend), new { id = wayfriendId });
     }

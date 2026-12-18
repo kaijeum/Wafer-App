@@ -206,9 +206,8 @@ namespace Wafer.Controllers
                 Classification = user.InstitutionName,
                 IdNumber = user.IdNumber,
                 VerificationStatus = user.VerificationStatus ?? "Pending",
-                // TODO: Map to your uploaded file-path properties on ApplicationUser:
-                IdImageUrl = null,   // e.g., user.IdImagePath
-                FaceImageUrl = null  // e.g., user.FaceImagePath
+                IdImageUrl = user.IdCardImagePath,
+                FaceImageUrl = user.AvatarUrl
             };
 
             return View(vm);
@@ -227,12 +226,9 @@ namespace Wafer.Controllers
 
             user.VerificationStatus = decision;
 
-            // Dec 3 & RA 10173 compliance: delete verification face/ID images after admin decision.
-            // TODO: Uncomment and replace with your actual ApplicationUser image path properties:
-            // DeleteFileIfExists(user.FaceImagePath);
-            // user.FaceImagePath = null;
-            // DeleteFileIfExists(user.IdImagePath);
-            // user.IdImagePath = null;
+            // Dec 3 & RA 10173 compliance: delete verification ID image after admin decision.
+            DeleteFileIfExists(user.IdCardImagePath);
+            user.IdCardImagePath = null;
 
             await _userManager.UpdateAsync(user);
 

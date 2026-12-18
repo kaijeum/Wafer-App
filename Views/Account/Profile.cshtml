@@ -34,10 +34,24 @@
                     <div class="small mt-1 text-truncate" style="color: rgba(255,248,236,0.88); font-size:0.78rem;">@Model.Bio</div>
                 }
                 <div class="d-flex flex-wrap gap-1 mt-2">
-                    <span class="badge rounded-pill" style="background:rgba(255,255,255,0.16);color:#FFF8EC;font-size:0.68rem;">@Model.Mbti</span>
+                    @if (!string.IsNullOrWhiteSpace(Model.Mbti))
+                    {
+                        <span class="badge rounded-pill" style="background:rgba(255,255,255,0.16);color:#FFF8EC;font-size:0.68rem;">@Model.Mbti</span>
+                    }
+                    else
+                    {
+                        <span class="badge rounded-pill" style="background:rgba(255,255,255,0.10);color:rgba(255,248,236,0.72);font-size:0.68rem;">MBTI not set</span>
+                    }
                     <span class="badge rounded-pill" style="background:rgba(255,255,255,0.16);color:#FFF8EC;font-size:0.68rem;">@Model.Zodiac</span>
                     <span class="badge rounded-pill" style="background:rgba(255,229,196,0.25);color:#FFE5C4;font-size:0.68rem;">
-                        <i class="bi bi-star-fill me-1"></i>@Model.TrustRating.ToString("0.0")
+                        @if (Model.ReviewCount > 0 && Model.TrustRating > 0)
+                        {
+                            <i class="bi bi-star-fill me-1"></i>@Model.TrustRating.ToString("0.0")
+                        }
+                        else
+                        {
+                            <i class="bi bi-star me-1"></i>@:Not rated
+                        }
                     </span>
                 </div>
             </div>
@@ -81,14 +95,30 @@
 
     <!-- Security and Privacy -->
     <div class="small fw-bold mb-2 px-1" style="color: var(--wafer-brown);">Security and Privacy</div>
+    @{
+        var verLabel = Model.VerificationStatus == "Verified"
+            ? "Verified"
+            : Model.VerificationStatus == "Rejected"
+                ? "Rejected"
+                : !Model.HasSubmittedId
+                    ? "ID Required"
+                    : "Pending Verification";
+    }
     <div class="wafer-ios-group mb-3 wafer-animate-in wafer-delay-3">
         <a asp-controller="Account" asp-action="FaceVerification" asp-route-mode="verify" class="wafer-ios-row">
             <span><i class="bi bi-person-bounding-box me-2"></i>Face verification</span>
             <span class="d-flex align-items-center gap-2">
-                <span class="wafer-status-badge urgent">@Model.VerificationStatus</span>
+                <span class="wafer-status-badge urgent">@verLabel</span>
                 <i class="bi bi-chevron-right text-muted small"></i>
             </span>
         </a>
+        <button type="button" class="wafer-ios-row" data-bs-toggle="modal" data-bs-target="#validIdModal">
+            <span><i class="bi bi-person-vcard me-2"></i>Valid ID verification</span>
+            <span class="d-flex align-items-center gap-2">
+                <span class="wafer-status-badge @(Model.VerificationStatus == "Verified" ? "open" : "urgent")">@verLabel</span>
+                <i class="bi bi-chevron-right text-muted small"></i>
+            </span>
+        </button>
         <button type="button" class="wafer-ios-row" onclick="showWaferToast('2FA & Biometric sign-in active')">
             <span><i class="bi bi-lock me-2"></i>Password and sign-in</span>
             <i class="bi bi-chevron-right text-muted small"></i>
@@ -188,7 +218,20 @@
                     <div class="row g-2">
                         <div class="col-6">
                             <label class="wafer-field-label">MBTI</label>
-                            <input type="text" name="mbti" value="@Model.Mbti" maxlength="4" class="form-control wafer-sand-input" />
+                            <select name="mbti" class="form-select wafer-sand-input">
+                                <option value="">Not set</option>
+                                @foreach (var t in new[] { "INTJ", "INTP", "ENTJ", "ENTP", "INFJ", "INFP", "ENFJ", "ENFP", "ISTJ", "ISFJ", "ESTJ", "ESFJ", "ISTP", "ISFP", "ESTP", "ESFP" })
+                                {
+                                    if (string.Equals(Model.Mbti, t, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        <option value="@t" selected>@t</option>
+                                    }
+                                    else
+                                    {
+                                        <option value="@t">@t</option>
+                                    }
+                                }
+                            </select>
                         </div>
                         <div class="col-6">
                             <label class="wafer-field-label">Zodiac</label>
@@ -196,10 +239,63 @@
                         </div>
                     </div>
                     <div>
+                        <label class="wafer-field-label">Matching Preference</label>
+                        <select name="genderPreference" class="form-select wafer-sand-input">
+                            @foreach (var p in new[] { "Anyone", "Same sex as you", "Same age as you" })
+                            {
+                                if (string.Equals(Model.GenderPreference, p, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <option value="@p" selected>@p</option>
+                                }
+                                else
+                                {
+                                    <option value="@p">@p</option>
+                                }
+                            }
+                        </select>
+                    </div>
+                    <div>
                         <label class="wafer-field-label">School / Company</label>
                         <input type="text" name="schoolOrCompany" value="@Model.SchoolOrCompany" class="form-control wafer-sand-input" />
                     </div>
                     <button type="submit" class="btn wafer-primary-btn w-100 wafer-tap">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Valid ID Upload Modal -->
+<div class="modal fade" id="validIdModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+            <form asp-controller="Account" asp-action="UploadValidId" method="post" enctype="multipart/form-data">
+                @Html.AntiForgeryToken()
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold">Valid ID Verification</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body d-flex flex-column gap-3">
+                    <div class="small text-muted">
+                        Current status: <strong>@verLabel</strong>.
+                        @if (Model.VerificationStatus == "Rejected")
+                        {
+                            <span>Your previous submission was rejected. Please upload a clear photo of your valid Student, Employee, or Government ID.</span>
+                        }
+                        else if (Model.VerificationStatus != "Verified")
+                        {
+                            <span>Submit a clear photo of your valid Student, Employee, or Government ID for admin review.</span>
+                        }
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">ID Number (optional update)</label>
+                        <input type="text" name="idNumber" class="form-control wafer-sand-input" placeholder="e.g., 2021-00123-MN-0" />
+                    </div>
+                    <div>
+                        <label class="wafer-field-label">Valid ID Image / PDF</label>
+                        <input type="file" name="validIdFile" accept=".jpg,.jpeg,.png,.webp,.pdf" class="form-control wafer-sand-input" required />
+                    </div>
+                    <button type="submit" class="btn wafer-primary-btn w-100 wafer-tap">Submit ID for Verification</button>
                 </div>
             </form>
         </div>

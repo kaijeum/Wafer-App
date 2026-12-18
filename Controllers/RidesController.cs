@@ -70,9 +70,33 @@ public class RidesController : Controller
         ViewBag.Fare4 = fare4;
         ViewBag.Fare6 = fare6;
         ViewBag.WalletBalance = user.WalletBalance;
+        ViewBag.GenderPreference = string.IsNullOrWhiteSpace(user.GenderPreference) ? "Anyone" : user.GenderPreference;
+        ViewBag.CurrentUserGender = user.Gender ?? "";
         ViewBag.SelectedParty = enriched.FirstOrDefault(p => p.Id == selectedId) ?? enriched.FirstOrDefault();
 
         return View(enriched);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> UpdateGenderPreference(string? preference)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Unauthorized();
+
+        var allowed = new[] { "Anyone", "Same sex as you", "Same age as you" };
+        var clean = allowed.FirstOrDefault(a => string.Equals(a, (preference ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) ?? "Anyone";
+        user.GenderPreference = clean;
+        await _userManager.UpdateAsync(user);
+
+        if (Request.Headers.XRequestedWith == "XMLHttpRequest" ||
+            Request.Headers.Accept.Any(a => a != null && a.Contains("application/json")))
+        {
+            return Json(new { ok = true, preference = clean });
+        }
+
+        TempData["ToastMessage"] = $"Matching preference set to {clean}.";
+        return RedirectToAction(nameof(Discover));
     }
 
     [HttpGet]
@@ -258,28 +282,8 @@ public class RidesController : Controller
         var splitFare = Math.Ceiling(session.EstimatedTotalFare / Math.Max(1, session.SeaterTier));
         var payMethod = string.Equals(paymentMethod, "Cash", StringComparison.OrdinalIgnoreCase) ? "Cash" : "Wallet";
 
-        if (payMethod == "Wallet")
-        {
-            if (user.WalletBalance < splitFare)
-            {
-                TempData["ToastMessage"] = $"Insufficient Wallet balance (need ₱{splitFare:0}). Top up in Wallet or pay Cash.";
-                return RedirectToAction(nameof(Discover), new { selectedId = id });
-            }
-
-            user.WalletBalance -= splitFare;
-            await _userManager.UpdateAsync(user);
-
-            _db.WalletTransactions.Add(new WalletTransaction
-            {
-                UserId = user.Id,
-                Type = "RideSplit",
-                Title = $"Ride Split • {session.OriginHub} → {session.DestinationHub}",
-                ChannelOrNote = $"{session.SeaterTier}-Seater GrabCar • Code {session.PartyCode}",
-                ReferenceCode = $"WF-RID-{Random.Shared.Next(1000, 9999)}",
-                Amount = -splitFare,
-                BalanceAfter = user.WalletBalance
-            });
-        }
+        // Joining a party does not deduct from the user's wallet balance.
+        // Wallet deductions only occur when an explicit, authorized payment transaction is initiated.
 
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { session.HostSeat };
         foreach (var p in session.Participants.Where(p => p.Status != "Rejected"))
@@ -300,7 +304,7 @@ public class RidesController : Controller
             PassengerUserId = user.Id,
             SplitAmount = splitFare,
             Status = initialStatus,
-            ChosenSeat = chosenSeat,
+            ChosenSeat = DbStringHelper.Truncate(chosenSeat, 10),
             PaymentMethod = payMethod
         });
 
@@ -309,9 +313,9 @@ public class RidesController : Controller
             RideSessionId = session.Id,
             SenderUserId = user.Id,
             IsSystem = true,
-            Content = initialStatus == "Pending"
+            Content = DbStringHelper.Truncate(initialStatus == "Pending"
                 ? $"{user.FullName} requested to join the party (Seat {chosenSeat})."
-                : $"{user.FullName} entered the chat."
+                : $"{user.FullName} entered the chat.", 1000)
         });
 
         await _db.SaveChangesAsync();
@@ -360,9 +364,7 @@ public class RidesController : Controller
 
         TempData["ToastMessage"] = initialStatus == "Pending"
             ? $"Request sent to {session.HostUser?.FullName}! Waiting for host approval."
-            : (payMethod == "Wallet"
-                ? $"Joined {session.HostUser?.FullName}'s party (Seat {chosenSeat}) • Paid ₱{splitFare:0} via Wallet!"
-                : $"Joined {session.HostUser?.FullName}'s party (Seat {chosenSeat}) • Pay ₱{splitFare:0} cash on ride.");
+            : $"Joined {session.HostUser?.FullName}'s party (Seat {chosenSeat}) • Est. share ₱{splitFare:0} ({payMethod}).";
 
         return RedirectToAction(nameof(MyParty), new { id = session.Id });
     }
@@ -453,16 +455,22 @@ public class RidesController : Controller
 
         if (part != null)
         {
-            if (string.Equals(part.PaymentMethod, "Wallet", StringComparison.OrdinalIgnoreCase) && part.SplitAmount > 0)
+            var session = await _db.RideSessions.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id);
+            var partyCodeTag = session != null ? $"Code {session.PartyCode}" : $"Party #{id}";
+            var hadDeduction = await _db.WalletTransactions.AnyAsync(t =>
+                t.UserId == user.Id && t.Type == "RideSplit" && t.ChannelOrNote.Contains(partyCodeTag));
+            var alreadyRefunded = await _db.WalletTransactions.AnyAsync(t =>
+                t.UserId == user.Id && t.Type == "TopUp" && t.Title == "Ride Split Refund" && t.ChannelOrNote == $"Left Party #{id}");
+
+            if (hadDeduction && !alreadyRefunded && string.Equals(part.PaymentMethod, "Wallet", StringComparison.OrdinalIgnoreCase) && part.SplitAmount > 0)
             {
                 user.WalletBalance += part.SplitAmount;
-                await _userManager.UpdateAsync(user);
                 _db.WalletTransactions.Add(new WalletTransaction
                 {
                     UserId = user.Id,
                     Type = "TopUp",
                     Title = "Ride Split Refund",
-                    ChannelOrNote = $"Left Party #{id}",
+                    ChannelOrNote = DbStringHelper.Truncate($"Left Party #{id}", 160),
                     ReferenceCode = $"WF-REF-{Random.Shared.Next(1000, 9999)}",
                     Amount = part.SplitAmount,
                     BalanceAfter = user.WalletBalance
@@ -591,7 +599,8 @@ public class RidesController : Controller
         double? destLat = null,
         double? destLng = null,
         double? distanceKm = null,
-        double? durationMins = null)
+        double? durationMins = null,
+        decimal? actualFare = null)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return RedirectToAction("Login", "Account");
@@ -627,11 +636,14 @@ public class RidesController : Controller
             : FareCalculator.EstimateRoadDistanceKm(straightKm);
 
         var fare = FareCalculator.CalculateGrabFare(roadKm, durationMins, tier);
+        var finalTotalFare = (actualFare.HasValue && actualFare.Value > 0)
+            ? Math.Round(actualFare.Value, 2)
+            : fare.EstimatedTotal;
 
-        user.Location = cleanOrigin;
+        user.Location = DbStringHelper.Truncate(cleanOrigin, 160);
         user.PickupLat = oLat;
         user.PickupLng = oLng;
-        user.Destination = cleanDest;
+        user.Destination = DbStringHelper.Truncate(cleanDest, 160);
         user.DestLat = dLat;
         user.DestLng = dLng;
         user.SearchRadiusKm = fare.RecommendedRadiusKm;
@@ -645,8 +657,8 @@ public class RidesController : Controller
         var session = new RideSession
         {
             HostUserId = user.Id,
-            OriginHub = cleanOrigin.Length > 150 ? cleanOrigin[..150] : cleanOrigin,
-            DestinationHub = cleanDest.Length > 150 ? cleanDest[..150] : cleanDest,
+            OriginHub = DbStringHelper.Truncate(cleanOrigin, 150),
+            DestinationHub = DbStringHelper.Truncate(cleanDest, 150),
             PickupLatitude = oLat,
             PickupLongitude = oLng,
             DropoffLatitude = dLat,
@@ -656,15 +668,15 @@ public class RidesController : Controller
             RequiresHostApproval = requiresHostApproval,
             MaxSeats = tier,
             SeaterTier = tier,
-            EstimatedTotalFare = fare.EstimatedTotal,
+            EstimatedTotalFare = finalTotalFare,
             RideProvider = "GrabCar",
             Status = "Open",
-            PartyCode = cleanCode,
+            PartyCode = DbStringHelper.Truncate(cleanCode, 12),
             BoardingPin = Random.Shared.Next(1000, 9999).ToString(),
-            GenderFilter = string.IsNullOrWhiteSpace(preference) ? "Anyone" : preference.Trim(),
-            HostSeat = cleanSeat,
+            GenderFilter = DbStringHelper.Truncate(string.IsNullOrWhiteSpace(preference) ? "Anyone" : preference, 30),
+            HostSeat = DbStringHelper.Truncate(cleanSeat, 10),
             LuggageCount = Math.Clamp(luggageCount, 0, 6),
-            Notes = notes?.Trim()
+            Notes = string.IsNullOrWhiteSpace(notes) ? null : DbStringHelper.Truncate(notes, 250)
         };
 
         _db.RideSessions.Add(session);
@@ -774,7 +786,7 @@ public class RidesController : Controller
                 ? session.DepartureTime.ToLocalTime().ToString("MMM d • h:mm tt")
                 : "Leaving now",
             RequiresHostApproval = session.RequiresHostApproval,
-            CreatedAtUtc = session.CreatedAt,
+            CreatedAtUtc = DateTime.SpecifyKind(session.CreatedAt, DateTimeKind.Utc),
             LuggageCount = session.LuggageCount,
             Preference = session.GenderFilter ?? "Anyone",
             Notes = session.Notes ?? "",
@@ -917,7 +929,7 @@ public class RidesController : Controller
         var changed = false;
         if (!string.IsNullOrWhiteSpace(pickup))
         {
-            user.Location = pickup.Trim();
+            user.Location = DbStringHelper.Truncate(pickup, 160);
             changed = true;
         }
         if (pickupLat.HasValue && pickupLng.HasValue)
@@ -928,7 +940,7 @@ public class RidesController : Controller
         }
         if (!string.IsNullOrWhiteSpace(destination))
         {
-            user.Destination = destination.Trim();
+            user.Destination = DbStringHelper.Truncate(destination, 160);
             changed = true;
         }
         if (destLat.HasValue && destLng.HasValue)
@@ -980,7 +992,9 @@ public class RidesController : Controller
                     Initials = initials,
                     AvatarUrl = AvatarHelper.CleanUrl(r.HostUser?.AvatarUrl),
                     Destination = r.DestinationHub,
-                    Mbti = r.HostUser?.Mbti ?? "ENFP",
+                    Mbti = r.HostUser?.Mbti ?? "",
+                    Gender = r.HostUser?.Gender ?? "",
+                    GenderPreference = string.IsNullOrWhiteSpace(r.GenderFilter) ? (r.HostUser?.GenderPreference ?? "Anyone") : r.GenderFilter,
                     Seat = r.HostSeat,
                     IsHost = true,
                     AvatarBg = "#521908"
@@ -999,7 +1013,9 @@ public class RidesController : Controller
                     Initials = GetInitials(pName),
                     AvatarUrl = AvatarHelper.CleanUrl(p.PassengerUser?.AvatarUrl),
                     Destination = p.PassengerUser?.Destination ?? r.DestinationHub,
-                    Mbti = p.PassengerUser?.Mbti ?? "ENFP",
+                    Mbti = p.PassengerUser?.Mbti ?? "",
+                    Gender = p.PassengerUser?.Gender ?? "",
+                    GenderPreference = p.PassengerUser?.GenderPreference ?? "Anyone",
                     Seat = p.ChosenSeat,
                     IsHost = false,
                     AvatarBg = memberColors[idx++ % memberColors.Length]
@@ -1029,7 +1045,7 @@ public class RidesController : Controller
                 HostName = hostName,
                 HostInitials = string.IsNullOrWhiteSpace(initials) ? "WF" : initials,
                 HostAvatarUrl = AvatarHelper.CleanUrl(r.HostUser?.AvatarUrl),
-                HostMbti = r.HostUser?.Mbti ?? "ENFP",
+                HostMbti = r.HostUser?.Mbti ?? "",
                 Origin = r.OriginHub,
                 OriginLat = r.PickupLatitude,
                 OriginLng = r.PickupLongitude,
@@ -1079,6 +1095,26 @@ public class RidesController : Controller
                 p.Origin.Contains(term, StringComparison.OrdinalIgnoreCase));
         }
 
+        // Respect user's saved matching preference in discovery
+        var userPref = (user.GenderPreference ?? "Anyone").Trim();
+        if (string.Equals(userPref, "Same sex as you", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(user.Gender))
+        {
+            list = list.Where(p => p.IsHost || p.Joined ||
+                p.Members.Any(m => m.IsHost && string.Equals(m.Gender, user.Gender, StringComparison.OrdinalIgnoreCase)));
+        }
+        else if (string.Equals(userPref, "Same age as you", StringComparison.OrdinalIgnoreCase) && user.Age > 0)
+        {
+            var myBracket = GetAgeBracket(user.Age.Value);
+            var hostAges = dbRides.ToDictionary(r => r.Id, r => r.HostUser?.Age);
+            list = list.Where(p =>
+            {
+                if (p.IsHost || p.Joined) return true;
+                if (!hostAges.TryGetValue(p.Id, out var hAge) || !hAge.HasValue || hAge.Value <= 0) return true;
+                var hostBracket = GetAgeBracket(hAge.Value);
+                return Math.Abs(myBracket.Index - hostBracket.Index) <= 1;
+            });
+        }
+
         return list
             .OrderBy(p => p.DistanceMeters <= radiusKm * 1000.0 ? 0 : 1)
             .ThenByDescending(p => p.MatchScore)
@@ -1124,14 +1160,19 @@ public class RidesController : Controller
         });
     }
 
+    private static (int Index, string Label) GetAgeBracket(int age) => age switch
+    {
+        <= 17 => (0, "13-17"),
+        <= 22 => (1, "18-22"),
+        <= 27 => (2, "23-27"),
+        <= 35 => (3, "28-35"),
+        <= 45 => (4, "36-45"),
+        _ => (5, "46+")
+    };
+
     private static (bool Compatible, string? Reason) CheckCompatibility(ApplicationUser user, RideSession session)
     {
         var pref = (session.GenderFilter ?? "Anyone").Trim();
-        if (string.Equals(pref, "Only Women", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(user.Gender, "Female", StringComparison.OrdinalIgnoreCase))
-        {
-            return (false, "Only Women party");
-        }
         if (string.Equals(pref, "Same sex as you", StringComparison.OrdinalIgnoreCase) &&
             !string.IsNullOrWhiteSpace(session.HostUser?.Gender) &&
             !string.Equals(user.Gender, session.HostUser.Gender, StringComparison.OrdinalIgnoreCase))
@@ -1139,10 +1180,14 @@ public class RidesController : Controller
             return (false, "Same-sex preference");
         }
         if (string.Equals(pref, "Same age as you", StringComparison.OrdinalIgnoreCase) &&
-            session.HostUser?.Age > 0 && user.Age > 0 &&
-            Math.Abs(session.HostUser.Age.Value - user.Age.Value) > 4)
+            session.HostUser?.Age > 0 && user.Age > 0)
         {
-            return (false, "Age range preference");
+            var userBracket = GetAgeBracket(user.Age.Value);
+            var hostBracket = GetAgeBracket(session.HostUser.Age.Value);
+            if (Math.Abs(userBracket.Index - hostBracket.Index) > 1)
+            {
+                return (false, $"Age bracket ({hostBracket.Label})");
+            }
         }
         return (true, null);
     }

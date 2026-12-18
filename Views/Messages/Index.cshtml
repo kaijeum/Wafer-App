@@ -2,23 +2,32 @@
 @{
     ViewData["Title"] = "Messages";
     var activeTab = ViewBag.ActiveTab as string ?? "primary";
+    var wayfriends = ViewBag.Wayfriends as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
+    var primaryCount = Model.Count(t => !t.IsSpam);
+    var spamCount = Model.Count(t => t.IsSpam);
 }
 
 <div class="wafer-animate-in">
-    <header class="text-center mb-3 pt-1">
-        <div class="wafer-brand-tag mb-1">WAYFER</div>
-        <h1 class="wafer-page-title mb-0">Messages</h1>
-        <p class="wafer-page-subtitle mb-0">Communicate with your Wayfriends!</p>
+    <header class="d-flex align-items-center justify-content-between mb-3 pt-1">
+        <div>
+            <div class="wafer-brand-tag mb-1">WAYFER</div>
+            <h1 class="wafer-page-title mb-0">Messages</h1>
+            <p class="wafer-page-subtitle mb-0">Communicate with your Wayfriends!</p>
+        </div>
+        <button type="button" class="btn btn-wafer-dark btn-sm rounded-pill px-3 py-2 wafer-tap fw-semibold"
+                data-bs-toggle="modal" data-bs-target="#newDmModal">
+            <i class="bi bi-pencil-square me-1"></i>New Chat
+        </button>
     </header>
 
     <section class="wafer-glass rounded-4 p-3">
-        <!-- Primary / Spam Segmented Toggle (Figma Screen 5) -->
+        <!-- Primary / Spam Segmented Toggle (iOS Style) -->
         <div class="wafer-segmented mb-3">
             <button type="button" class="wafer-seg-btn @(activeTab == "primary" ? "active" : "")" onclick="switchInboxTab('primary', this)">
-                Primary
+                Primary <span class="opacity-75 ms-1">(@primaryCount)</span>
             </button>
             <button type="button" class="wafer-seg-btn @(activeTab == "spam" ? "active" : "")" onclick="switchInboxTab('spam', this)">
-                Spam
+                Spam <span class="opacity-75 ms-1">(@spamCount)</span>
             </button>
         </div>
 
@@ -32,7 +41,19 @@
                 <a asp-controller="Messages" asp-action="Chat" asp-route-id="@thread.Id"
                    data-spam="@(thread.IsSpam ? "true" : "false")"
                    class="wafer-thread-row wafer-tap @(thread.IsHighlighted ? "is-highlighted" : "") @(hiddenByTab ? "d-none" : "")">
-                    <partial name="_Avatar" model="new Wafer.Services.AvatarModel(thread.AvatarUrl, thread.Title, 44, thread.Id)" />
+                    @if (thread.IsGroupChat)
+                    {
+                        <span class="wf-group-logo flex-shrink-0" title="@thread.Title">
+                            @foreach (var ini in thread.GroupInitials.Take(4))
+                            {
+                                <span class="wf-group-logo-cell">@ini</span>
+                            }
+                        </span>
+                    }
+                    else
+                    {
+                        <partial name="_Avatar" model="new Wafer.Services.AvatarModel(thread.AvatarUrl, thread.Title, 44, thread.Id)" />
+                    }
                     <div class="min-w-0 flex-grow-1">
                         <div class="d-flex justify-content-between align-items-center gap-2">
                             <span class="fw-bold small text-truncate">@thread.Title</span>
@@ -52,6 +73,35 @@
             }
         </div>
     </section>
+</div>
+
+<!-- Start New Private Message Modal -->
+<div class="modal fade" id="newDmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold">New Private Message</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body d-flex flex-column gap-2">
+                <p class="small text-muted mb-1">
+                    Chats with Wayfriends from your current or past parties go to <strong>Primary</strong>. Others go to <strong>Spam</strong>.
+                </p>
+                @foreach (var wf in wayfriends)
+                {
+                    <a asp-controller="Messages" asp-action="Chat" asp-route-id="@($"dm-{wf.Id}")"
+                       class="wafer-thread-row wafer-tap text-decoration-none">
+                        <partial name="_Avatar" model="new Wafer.Services.AvatarModel((string?)wf.AvatarUrl, (string)wf.FullName, 38, (string)wf.Id)" />
+                        <div class="min-w-0 flex-grow-1">
+                            <div class="fw-bold small text-truncate">@wf.FullName</div>
+                            <div class="text-muted text-truncate" style="font-size:0.7rem;">@wf.Handle</div>
+                        </div>
+                        <i class="bi bi-chevron-right text-muted small"></i>
+                    </a>
+                }
+            </div>
+        </div>
+    </div>
 </div>
 
 @section Scripts {

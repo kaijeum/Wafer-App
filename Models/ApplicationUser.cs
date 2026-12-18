@@ -22,6 +22,9 @@ public class ApplicationUser : IdentityUser
     [StringLength(30)]
     public string Gender { get; set; } = string.Empty;
 
+    [StringLength(40)]
+    public string GenderPreference { get; set; } = "Anyone";
+
     public int? Age { get; set; }
 
     [StringLength(50)]
@@ -38,10 +41,12 @@ public class ApplicationUser : IdentityUser
     [StringLength(100)]
     public string? EmergencyContactNumber { get; set; }
 
-    [Required, StringLength(20)]
+    [Required, StringLength(30)]
     public string VerificationStatus { get; set; } = "Pending";
 
-    public double TrustRating { get; set; } = 5.0;
+    public double TrustRating { get; set; } = 0.0;
+
+    public int ReviewCount { get; set; } = 0;
 
     [Column(TypeName = "decimal(10,2)")]
     public decimal WalletBalance { get; set; } = 1250m;
@@ -49,13 +54,13 @@ public class ApplicationUser : IdentityUser
     public bool AutoPaySplits { get; set; } = true;
 
     [StringLength(50)]
-    public string Handle { get; set; } = "@wayfer";
+    public string Handle { get; set; } = string.Empty;
 
     [StringLength(160)]
     public string Bio { get; set; } = "Daily Wayfer commuter";
 
     [StringLength(10)]
-    public string Mbti { get; set; } = "ENFP";
+    public string Mbti { get; set; } = string.Empty;
 
     [StringLength(20)]
     public string Zodiac { get; set; } = "Gemini";

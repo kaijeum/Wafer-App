@@ -367,21 +367,29 @@
 
             const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
             const tileLayers = {
-                street: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                    maxZoom: 19,
-                    attribution: '&copy; OpenStreetMap contributors'
+                street: L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+                    subdomains: 'abcd',
+                    maxZoom: 20,
+                    detectRetina: true,
+                    crossOrigin: true,
+                    attribution: '&copy; OpenStreetMap &copy; CARTO'
                 }),
-                osm: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+                osm: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{x}/{y}', {
                     maxZoom: 19,
+                    crossOrigin: true,
                     attribution: '&copy; Esri'
                 }),
-                satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{x}/{y}', {
                     maxZoom: 19,
+                    crossOrigin: true,
                     attribution: '&copy; Esri'
                 }),
-                night: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                    maxZoom: 19,
-                    attribution: '&copy; OpenStreetMap contributors'
+                night: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                    subdomains: 'abcd',
+                    maxZoom: 20,
+                    detectRetina: true,
+                    crossOrigin: true,
+                    attribution: '&copy; OpenStreetMap &copy; CARTO'
                 })
             };
 
@@ -390,16 +398,30 @@
                 center: [state.pickup.lat, state.pickup.lng],
                 zoom: 14,
                 zoomControl: false,
-                attributionControl: false
+                attributionControl: false,
+                preferCanvas: true,
+                tap: true,
+                tapTolerance: 15,
+                updateWhenIdle: true,
+                keepBuffer: 2
             });
             tileLayers[activeLayerKey].addTo(map);
-            let fallbackTriggered = false;
-            tileLayers.street.on('tileerror', () => {
-                if (fallbackTriggered || activeLayerKey !== 'street') return;
-                fallbackTriggered = true;
-                map.removeLayer(tileLayers.street);
-                tileLayers.osm.addTo(map);
-                activeLayerKey = 'osm';
+
+            const fallbackOrder = ['street', 'osm', 'satellite'];
+            let tileErrorCount = 0;
+            Object.keys(tileLayers).forEach(key => {
+                tileLayers[key].on('tileerror', () => {
+                    if (key !== activeLayerKey) return;
+                    tileErrorCount += 1;
+                    if (tileErrorCount < 3) return;
+                    tileErrorCount = 0;
+                    const nextKey = fallbackOrder.find(k => k !== activeLayerKey);
+                    if (nextKey && tileLayers[nextKey]) {
+                        map.removeLayer(tileLayers[activeLayerKey]);
+                        activeLayerKey = nextKey;
+                        tileLayers[activeLayerKey].addTo(map);
+                    }
+                });
             });
 
             // Radius circle around Pickup A
@@ -755,10 +777,25 @@
                 return true;
             }
 
+            let resizeTimer = null;
+            const scheduleInvalidate = () => {
+                if (resizeTimer) clearTimeout(resizeTimer);
+                resizeTimer = setTimeout(() => map.invalidateSize({ animate: false }), 140);
+            };
+            let resizeObserver = null;
+            if (typeof ResizeObserver !== 'undefined') {
+                resizeObserver = new ResizeObserver(scheduleInvalidate);
+                resizeObserver.observe(el);
+            }
+            window.addEventListener('orientationchange', scheduleInvalidate);
+
             function destroy() {
                 if (watchId !== null && navigator.geolocation) {
                     navigator.geolocation.clearWatch(watchId);
                 }
+                if (resizeObserver) resizeObserver.disconnect();
+                window.removeEventListener('orientationchange', scheduleInvalidate);
+                if (resizeTimer) clearTimeout(resizeTimer);
                 map.remove();
             }
 

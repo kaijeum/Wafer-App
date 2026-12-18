@@ -22,7 +22,7 @@
         </header>
 
         <section class="wafer-figma-card shadow-lg">
-            <form asp-controller="Account" asp-action="Register" method="post" class="d-flex flex-column gap-3">
+            <form asp-controller="Account" asp-action="Register" method="post" enctype="multipart/form-data" class="d-flex flex-column gap-3">
                 <div asp-validation-summary="ModelOnly" class="text-danger small"></div>
 
                 <div>
@@ -36,12 +36,22 @@
                 </div>
 
                 <div>
+                    <label asp-for="Username" class="wafer-field-label">Username</label>
+                    <input asp-for="Username"
+                           type="text"
+                           autocomplete="username"
+                           class="form-control wafer-sand-input"
+                           placeholder="e.g., juandelacruz" />
+                    <span asp-validation-for="Username" class="text-danger small"></span>
+                </div>
+
+                <div>
                     <label asp-for="Email" class="wafer-field-label">Email address</label>
                     <input asp-for="Email"
                            type="email"
                            autocomplete="email"
                            class="form-control wafer-sand-input"
-                           placeholder="you@school.edu.ph" />
+                           placeholder="you@edu.ph" />
                     <span asp-validation-for="Email" class="text-danger small"></span>
                 </div>
 
@@ -74,6 +84,15 @@
                            class="form-control wafer-sand-input"
                            placeholder="e.g., 2021-00123-MN-0" />
                     <span asp-validation-for="IdNumber" class="text-danger small"></span>
+                </div>
+
+                <div>
+                    <label asp-for="ValidIdFile" class="wafer-field-label">Valid ID upload (Student / Employee / Gov ID)</label>
+                    <input asp-for="ValidIdFile"
+                           type="file"
+                           accept=".jpg,.jpeg,.png,.webp,.pdf"
+                           class="form-control wafer-sand-input" />
+                    <span asp-validation-for="ValidIdFile" class="text-danger small"></span>
                 </div>
 
                 <div>

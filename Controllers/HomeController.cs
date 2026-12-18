@@ -87,7 +87,7 @@ public class HomeController : Controller
         var user = await _userManager.GetUserAsync(User);
         if (user != null && !string.IsNullOrWhiteSpace(location))
         {
-            user.Location = location.Trim();
+            user.Location = DbStringHelper.Truncate(location, 160);
             if (pickupLat.HasValue && pickupLng.HasValue)
             {
                 user.PickupLat = pickupLat.Value;
@@ -106,7 +106,7 @@ public class HomeController : Controller
         var user = await _userManager.GetUserAsync(User);
         if (user != null)
         {
-            var clean = address?.Trim() ?? string.Empty;
+            var clean = DbStringHelper.Truncate(address, 160);
             switch (slot)
             {
                 case "Home":

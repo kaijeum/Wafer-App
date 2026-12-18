@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Wafer.Data;
 using Wafer.Models;
+using Wafer.Services;
 
 namespace Wafer.Controllers;
 
@@ -67,13 +68,12 @@ public class WalletController : Controller
         }
 
         user.WalletBalance += amount;
-        await _userManager.UpdateAsync(user);
 
         _db.WalletTransactions.Add(new WalletTransaction
         {
             UserId = user.Id,
             Type = "TopUp",
-            Title = $"Loaded via {channel}",
+            Title = DbStringHelper.Truncate($"Loaded via {channel}", 300),
             ChannelOrNote = "Instant Cash-In",
             ReferenceCode = $"WF-TOP-{Random.Shared.Next(1000, 9999)}",
             Amount = amount,
@@ -105,19 +105,17 @@ public class WalletController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        var cleanNote = string.IsNullOrWhiteSpace(note) ? "Fare split transfer" : note.Trim();
+        var cleanNote = DbStringHelper.Truncate(string.IsNullOrWhiteSpace(note) ? "Fare split transfer" : note, 160);
         var refCode = $"WF-PAY-{Random.Shared.Next(1000, 9999)}";
 
         sender.WalletBalance -= amount;
         recipient.WalletBalance += amount;
-        await _userManager.UpdateAsync(sender);
-        await _userManager.UpdateAsync(recipient);
 
         _db.WalletTransactions.Add(new WalletTransaction
         {
             UserId = sender.Id,
             Type = "TransferOut",
-            Title = $"Sent to {recipient.FullName}",
+            Title = DbStringHelper.Truncate($"Sent to {recipient.FullName}", 300),
             ChannelOrNote = cleanNote,
             ReferenceCode = refCode,
             Amount = -amount,
@@ -127,7 +125,7 @@ public class WalletController : Controller
         {
             UserId = recipient.Id,
             Type = "TransferIn",
-            Title = $"Received from {sender.FullName}",
+            Title = DbStringHelper.Truncate($"Received from {sender.FullName}", 300),
             ChannelOrNote = cleanNote,
             ReferenceCode = refCode,
             Amount = amount,

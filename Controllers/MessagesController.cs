@@ -49,24 +49,27 @@ public class MessagesController : Controller
 
             foreach (var s in dbSessions)
             {
-                var hostName = s.HostUser?.FullName ?? "Wayfriend";
                 var members = BuildMembersList(s);
-                var memberNames = members.Select(m => m.FirstName).Distinct().ToList();
-                var initials = GetInitials(hostName);
+                var memberNames = members.Select(m => m.FirstName).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().Take(4).ToList();
+                var groupTitle = $"[{s.PartyCode}] {string.Join(", ", memberNames)}";
+                var lastMsgTime = s.Messages.OrderByDescending(m => m.SentAt).Select(m => (DateTime?)m.SentAt).FirstOrDefault() ?? s.CreatedAt;
 
                 threads.Add(new ChatThreadItem
                 {
                     Id = $"ride-{s.Id}",
                     RideSessionId = s.Id,
-                    Title = $"{hostName.Split(' ')[0]} & Wayfriends ({s.DestinationHub})",
+                    Title = groupTitle,
                     MembersHeader = string.Join(", ", memberNames),
                     VehicleLabel = $"{s.SeaterTier}-Seater GrabCar",
                     PartyCode = s.PartyCode,
-                    AvatarInitials = initials,
-                    AvatarUrl = AvatarHelper.CleanUrl(s.HostUser?.AvatarUrl),
+                    AvatarInitials = string.Join("", members.Select(m => m.Initials).Take(2)),
+                    AvatarUrl = null,
                     AvatarBg = "#521908",
+                    IsGroupChat = true,
+                    GroupInitials = members.Select(m => m.Initials).Take(4).ToList(),
                     IsHighlighted = true,
                     PartyStatus = s.Status,
+                    LastActivityUtc = lastMsgTime,
                     Members = members,
                     Messages = s.Messages.OrderBy(m => m.SentAt).Select(m => new ChatBubbleItem
                     {
@@ -91,6 +94,69 @@ public class MessagesController : Controller
                     }).ToList()
                 });
             }
+
+            // Load Private / Direct Message threads (Primary if shared party, else Spam)
+            var dms = await _db.DirectMessages
+                .Include(d => d.SenderUser)
+                .Include(d => d.RecipientUser)
+                .Where(d => d.SenderUserId == user.Id || d.RecipientUserId == user.Id)
+                .OrderBy(d => d.SentAt)
+                .ToListAsync();
+
+            var dmGroups = dms.GroupBy(d => d.SenderUserId == user.Id ? d.RecipientUserId : d.SenderUserId);
+            foreach (var g in dmGroups)
+            {
+                var otherId = g.Key;
+                var first = g.First();
+                var otherUser = first.SenderUserId == otherId ? first.SenderUser : first.RecipientUser;
+                if (otherUser == null) continue;
+
+                var sharedParty = await HaveSharedPartyAsync(user.Id, otherId);
+                var lastDm = g.Last();
+                threads.Add(new ChatThreadItem
+                {
+                    Id = $"dm-{otherId}",
+                    RideSessionId = 0,
+                    IsDirectMessage = true,
+                    OtherUserId = otherId,
+                    IsSpam = !sharedParty,
+                    Title = otherUser.FullName,
+                    MembersHeader = sharedParty ? "Wayfriend • Shared Party" : "Message Request • No Shared Party",
+                    AvatarInitials = GetInitials(otherUser.FullName),
+                    AvatarUrl = AvatarHelper.CleanUrl(otherUser.AvatarUrl),
+                    AvatarBg = "#CA7B42",
+                    LastActivityUtc = lastDm.SentAt,
+                    Messages = g.Select(m => new ChatBubbleItem
+                    {
+                        Id = m.Id,
+                        SenderId = m.SenderUserId,
+                        SenderName = m.SenderUser?.FullName ?? "Wayfriend",
+                        Initials = GetInitials(m.SenderUser?.FullName),
+                        AvatarUrl = AvatarHelper.CleanUrl(m.SenderUser?.AvatarUrl),
+                        IsUnsent = m.IsUnsent,
+                        Content = m.Content,
+                        AttachmentUrl = m.AttachmentUrl,
+                        AttachmentType = m.AttachmentType,
+                        AttachmentName = m.AttachmentName,
+                        ReplyToMessageId = m.ReplyToMessageId,
+                        ReplyToSenderName = m.ReplyToSenderName,
+                        ReplyToPreview = m.ReplyToPreview,
+                        Reactions = ParseReactions(m.ReactionsJson),
+                        IsMine = m.SenderUserId == user.Id,
+                        TimeLabel = m.SentAt.ToLocalTime().ToString("h:mm tt"),
+                        SentAtUtc = m.SentAt
+                    }).ToList()
+                });
+            }
+
+            threads = threads.OrderByDescending(t => t.LastActivityUtc).ToList();
+
+            ViewBag.Wayfriends = await _userManager.Users
+                .Where(u => u.Id != user.Id)
+                .OrderBy(u => u.FullName)
+                .Take(25)
+                .Select(u => new { u.Id, u.FullName, u.Handle, u.AvatarUrl })
+                .ToListAsync();
         }
 
         ViewBag.ActiveTab = string.Equals(tab, "spam", StringComparison.OrdinalIgnoreCase) ? "spam" : "primary";
@@ -115,9 +181,9 @@ public class MessagesController : Controller
 
             if (s != null)
             {
-                var hostName = s.HostUser?.FullName ?? "Wayfriend";
                 var members = BuildMembersList(s);
-                var memberNames = members.Select(m => m.FirstName).Distinct().ToList();
+                var memberNames = members.Select(m => m.FirstName).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().Take(4).ToList();
+                var groupTitle = $"[{s.PartyCode}] {string.Join(", ", memberNames)}";
                 var votes = await _db.ChatKickVotes
                     .Where(v => v.RideSessionId == s.Id)
                     .ToListAsync();
@@ -126,7 +192,9 @@ public class MessagesController : Controller
                 {
                     Id = $"ride-{s.Id}",
                     RideSessionId = s.Id,
-                    Title = $"{hostName.Split(' ')[0]} & Wayfriends",
+                    IsGroupChat = true,
+                    GroupInitials = members.Select(m => m.Initials).Take(4).ToList(),
+                    Title = groupTitle,
                     MembersHeader = string.Join(", ", memberNames),
                     VehicleLabel = $"{s.SeaterTier}-Seater GrabCar • {s.OriginHub} → {s.DestinationHub}",
                     PartyCode = s.PartyCode,
@@ -158,6 +226,58 @@ public class MessagesController : Controller
                     }).ToList()
                 };
                 return View(dbThread);
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(id) && id.StartsWith("dm-", StringComparison.OrdinalIgnoreCase))
+        {
+            var otherId = id[3..].Trim();
+            var otherUser = await _userManager.FindByIdAsync(otherId);
+            if (otherUser != null && otherUser.Id != user.Id)
+            {
+                var sharedParty = await HaveSharedPartyAsync(user.Id, otherUser.Id);
+                var dms = await _db.DirectMessages
+                    .Include(d => d.SenderUser)
+                    .Where(d => (d.SenderUserId == user.Id && d.RecipientUserId == otherUser.Id) ||
+                                (d.SenderUserId == otherUser.Id && d.RecipientUserId == user.Id))
+                    .OrderBy(d => d.SentAt)
+                    .ToListAsync();
+
+                var dmThread = new ChatThreadItem
+                {
+                    Id = $"dm-{otherUser.Id}",
+                    RideSessionId = 0,
+                    IsDirectMessage = true,
+                    OtherUserId = otherUser.Id,
+                    IsSpam = !sharedParty,
+                    Title = otherUser.FullName,
+                    MembersHeader = sharedParty ? "Primary • Shared Ride Party" : "Spam • No Shared Party Yet",
+                    AvatarInitials = GetInitials(otherUser.FullName),
+                    AvatarUrl = AvatarHelper.CleanUrl(otherUser.AvatarUrl),
+                    AvatarBg = "#CA7B42",
+                    PartyStatus = "Open",
+                    LastActivityUtc = dms.LastOrDefault()?.SentAt ?? DateTime.UtcNow,
+                    Messages = dms.Select(m => new ChatBubbleItem
+                    {
+                        Id = m.Id,
+                        SenderId = m.SenderUserId,
+                        SenderName = m.SenderUser?.FullName ?? "Wayfriend",
+                        Initials = GetInitials(m.SenderUser?.FullName),
+                        AvatarUrl = AvatarHelper.CleanUrl(m.SenderUser?.AvatarUrl),
+                        IsUnsent = m.IsUnsent,
+                        Content = m.Content,
+                        AttachmentUrl = m.AttachmentUrl,
+                        AttachmentType = m.AttachmentType,
+                        AttachmentName = m.AttachmentName,
+                        ReplyToMessageId = m.ReplyToMessageId,
+                        ReplyToSenderName = m.ReplyToSenderName,
+                        ReplyToPreview = m.ReplyToPreview,
+                        Reactions = ParseReactions(m.ReactionsJson),
+                        IsMine = m.SenderUserId == user.Id,
+                        TimeLabel = m.SentAt.ToLocalTime().ToString("h:mm tt"),
+                        SentAtUtc = m.SentAt
+                    }).ToList()
+                };
+                return View(dmThread);
             }
         }
 
@@ -249,13 +369,13 @@ public class MessagesController : Controller
             {
                 RideSessionId = rideId,
                 SenderUserId = user.Id,
-                Content = text.Length > 1000 ? text[..1000] : text,
+                Content = DbStringHelper.Truncate(text, 1000),
                 AttachmentUrl = savedUrl,
                 AttachmentType = resolvedType,
-                AttachmentName = originalName,
+                AttachmentName = originalName == null ? null : DbStringHelper.Truncate(originalName, 150),
                 ReplyToMessageId = replyToMessageId,
-                ReplyToSenderName = replySender,
-                ReplyToPreview = replyPreview
+                ReplyToSenderName = replySender == null ? null : DbStringHelper.Truncate(replySender, 100),
+                ReplyToPreview = replyPreview == null ? null : DbStringHelper.Truncate(replyPreview, 200)
             };
             _db.ChatMessages.Add(msg);
             await _db.SaveChangesAsync();
@@ -307,7 +427,138 @@ public class MessagesController : Controller
             return RedirectToAction(nameof(Chat), new { id });
         }
 
+        if ((!string.IsNullOrEmpty(text) || (attachment != null && attachment.Length > 0)) &&
+            !string.IsNullOrWhiteSpace(id) &&
+            id.StartsWith("dm-", StringComparison.OrdinalIgnoreCase))
+        {
+            var otherId = id[3..].Trim();
+            var otherUser = await _userManager.FindByIdAsync(otherId);
+            if (otherUser == null || otherUser.Id == user.Id) return NotFound();
+
+            var (savedUrl, resolvedType, originalName) = await SaveChatAttachmentAsync(attachment, attachmentType);
+            if (string.IsNullOrEmpty(text) && savedUrl != null)
+                text = resolvedType is "audio" or "image" ? "" : (originalName ?? "Attachment");
+
+            string? replySender = null;
+            string? replyPreview = null;
+            if (replyToMessageId.HasValue)
+            {
+                var targetMsg = await _db.DirectMessages
+                    .Include(m => m.SenderUser)
+                    .FirstOrDefaultAsync(m => m.Id == replyToMessageId.Value &&
+                        ((m.SenderUserId == user.Id && m.RecipientUserId == otherId) ||
+                         (m.SenderUserId == otherId && m.RecipientUserId == user.Id)));
+                if (targetMsg != null && !targetMsg.IsUnsent)
+                {
+                    replySender = targetMsg.SenderUser?.FullName ?? "Wayfriend";
+                    replyPreview = string.IsNullOrWhiteSpace(targetMsg.Content)
+                        ? (targetMsg.AttachmentType == "image" ? "Photo" : "Attachment")
+                        : (targetMsg.Content.Length > 60 ? targetMsg.Content[..60] + "..." : targetMsg.Content);
+                }
+            }
+
+            var dm = new DirectMessage
+            {
+                SenderUserId = user.Id,
+                RecipientUserId = otherUser.Id,
+                Content = DbStringHelper.Truncate(text, 1000),
+                AttachmentUrl = savedUrl,
+                AttachmentType = resolvedType,
+                AttachmentName = originalName == null ? null : DbStringHelper.Truncate(originalName, 150),
+                ReplyToMessageId = replyToMessageId,
+                ReplyToSenderName = replySender == null ? null : DbStringHelper.Truncate(replySender, 100),
+                ReplyToPreview = replyPreview == null ? null : DbStringHelper.Truncate(replyPreview, 200)
+            };
+            _db.DirectMessages.Add(dm);
+            await _db.SaveChangesAsync();
+
+            var cleanInitials = GetInitials(user.FullName);
+            await _hub.Clients.Group(RideHub.DmGroup(user.Id, otherUser.Id)).SendAsync("ReceiveMessage", new
+            {
+                id = dm.Id,
+                senderUserId = user.Id,
+                senderName = user.FullName,
+                initials = cleanInitials,
+                avatarUrl = AvatarHelper.CleanUrl(user.AvatarUrl),
+                isSystem = false,
+                isUnsent = false,
+                content = dm.Content,
+                attachmentUrl = dm.AttachmentUrl,
+                attachmentType = dm.AttachmentType,
+                attachmentName = dm.AttachmentName,
+                replyToMessageId = dm.ReplyToMessageId,
+                replyToSenderName = dm.ReplyToSenderName,
+                replyToPreview = dm.ReplyToPreview,
+                reactions = new Dictionary<string, List<string>>(),
+                sentAt = dm.SentAt,
+                timeLabel = dm.SentAt.ToLocalTime().ToString("h:mm tt")
+            });
+
+            var bubble = new ChatBubbleItem
+            {
+                Id = dm.Id,
+                SenderId = user.Id,
+                SenderName = user.FullName,
+                Initials = cleanInitials,
+                AvatarUrl = AvatarHelper.CleanUrl(user.AvatarUrl),
+                Content = dm.Content,
+                AttachmentUrl = dm.AttachmentUrl,
+                AttachmentType = dm.AttachmentType,
+                AttachmentName = dm.AttachmentName,
+                ReplyToMessageId = dm.ReplyToMessageId,
+                ReplyToSenderName = dm.ReplyToSenderName,
+                ReplyToPreview = dm.ReplyToPreview,
+                IsMine = true,
+                TimeLabel = DateTime.Now.ToString("h:mm tt")
+            };
+
+            if (Request.Headers.XRequestedWith == "XMLHttpRequest")
+                return Json(bubble);
+
+            return RedirectToAction(nameof(Chat), new { id });
+        }
+
         return RedirectToAction(nameof(Index));
+    }
+
+    private async Task<bool> HaveSharedPartyAsync(string userA, string userB)
+    {
+        return await _db.RideSessions.AnyAsync(r =>
+            (r.HostUserId == userA && r.Participants.Any(p => p.PassengerUserId == userB && p.Status != "Rejected")) ||
+            (r.HostUserId == userB && r.Participants.Any(p => p.PassengerUserId == userA && p.Status != "Rejected")) ||
+            (r.Participants.Any(p => p.PassengerUserId == userA && p.Status != "Rejected") &&
+             r.Participants.Any(p => p.PassengerUserId == userB && p.Status != "Rejected")));
+    }
+
+    private async Task<(string? SavedUrl, string? ResolvedType, string? OriginalName)> SaveChatAttachmentAsync(IFormFile? attachment, string? attachmentType)
+    {
+        if (attachment == null || attachment.Length <= 0 || attachment.Length > 15 * 1024 * 1024)
+            return (null, null, null);
+
+        var ext = Path.GetExtension(attachment.FileName).ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(ext)) ext = attachmentType == "audio" ? ".webm" : ".jpg";
+
+        var webRoot = string.IsNullOrWhiteSpace(_env.WebRootPath)
+            ? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot")
+            : _env.WebRootPath;
+        var chatUploads = Path.Combine(webRoot, "uploads", "chat");
+        Directory.CreateDirectory(chatUploads);
+
+        var fileName = $"{Guid.NewGuid()}{ext}";
+        var fullPath = Path.Combine(chatUploads, fileName);
+        await using (var fs = new FileStream(fullPath, FileMode.Create))
+        {
+            await attachment.CopyToAsync(fs);
+        }
+
+        var savedUrl = $"/uploads/chat/{fileName}";
+        var originalName = Path.GetFileName(attachment.FileName);
+        var resolvedType = (attachmentType == "audio" || ext is ".webm" or ".ogg" or ".mp3" or ".wav" or ".m4a")
+            ? "audio"
+            : (attachmentType == "image" || ext is ".jpg" or ".jpeg" or ".png" or ".webp" or ".gif")
+                ? "image"
+                : "file";
+        return (savedUrl, resolvedType, originalName);
     }
 
     [HttpPost]
@@ -330,6 +581,22 @@ public class MessagesController : Controller
 
             await _hub.Clients.Group($"ride-{rideId}").SendAsync("MessageUnsent", new { messageId = msg.Id });
             return Json(new { ok = true, messageId = msg.Id });
+        }
+        if (!string.IsNullOrWhiteSpace(id) && id.StartsWith("dm-", StringComparison.OrdinalIgnoreCase))
+        {
+            var otherId = id[3..].Trim();
+            var dm = await _db.DirectMessages.FirstOrDefaultAsync(m => m.Id == messageId && m.SenderUserId == user.Id && m.RecipientUserId == otherId);
+            if (dm == null) return NotFound();
+
+            dm.IsUnsent = true;
+            dm.Content = "Message unsent";
+            dm.AttachmentUrl = null;
+            dm.AttachmentType = null;
+            dm.AttachmentName = null;
+            await _db.SaveChangesAsync();
+
+            await _hub.Clients.Group(RideHub.DmGroup(user.Id, otherId)).SendAsync("MessageUnsent", new { messageId = dm.Id });
+            return Json(new { ok = true, messageId = dm.Id });
         }
         return BadRequest();
     }
@@ -359,6 +626,29 @@ public class MessagesController : Controller
 
             await _hub.Clients.Group($"ride-{rideId}").SendAsync("MessageReacted", new { messageId = msg.Id, reactions = map });
             return Json(new { ok = true, messageId = msg.Id, reactions = map });
+        }
+        if (!string.IsNullOrWhiteSpace(id) && id.StartsWith("dm-", StringComparison.OrdinalIgnoreCase))
+        {
+            var otherId = id[3..].Trim();
+            var dm = await _db.DirectMessages.FirstOrDefaultAsync(m => m.Id == messageId &&
+                ((m.SenderUserId == user.Id && m.RecipientUserId == otherId) ||
+                 (m.SenderUserId == otherId && m.RecipientUserId == user.Id)));
+            if (dm == null || dm.IsUnsent) return NotFound();
+
+            var map = ParseReactions(dm.ReactionsJson);
+            var cleanEmoji = (emoji ?? "❤️").Trim();
+            if (!map.ContainsKey(cleanEmoji)) map[cleanEmoji] = new List<string>();
+            if (map[cleanEmoji].Contains(user.Id))
+                map[cleanEmoji].Remove(user.Id);
+            else
+                map[cleanEmoji].Add(user.Id);
+
+            if (map[cleanEmoji].Count == 0) map.Remove(cleanEmoji);
+            dm.ReactionsJson = JsonSerializer.Serialize(map);
+            await _db.SaveChangesAsync();
+
+            await _hub.Clients.Group(RideHub.DmGroup(user.Id, otherId)).SendAsync("MessageReacted", new { messageId = dm.Id, reactions = map });
+            return Json(new { ok = true, messageId = dm.Id, reactions = map });
         }
         return BadRequest();
     }
@@ -620,13 +910,12 @@ public class MessagesController : Controller
                             session.Status != "Completed")
                         {
                             user.WalletBalance += part.SplitAmount;
-                            await _userManager.UpdateAsync(user);
                             _db.WalletTransactions.Add(new WalletTransaction
                             {
                                 UserId = user.Id,
                                 Type = "TopUp",
                                 Title = "Ride Split Refund",
-                                ChannelOrNote = $"Left Group Chat #{rideId}",
+                                ChannelOrNote = DbStringHelper.Truncate($"Left Group Chat #{rideId}", 160),
                                 ReferenceCode = $"WF-REF-{Random.Shared.Next(1000, 9999)}",
                                 Amount = part.SplitAmount,
                                 BalanceAfter = user.WalletBalance

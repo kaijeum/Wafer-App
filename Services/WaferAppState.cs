@@ -25,9 +25,12 @@ public class UserProfileData
     public string WorkAddress { get; set; } = "";
     public string SavedPlaceAddress { get; set; } = "";
     public string Mbti { get; set; } = "";
+    public string GenderPreference { get; set; } = "Anyone";
     public string Zodiac { get; set; } = "";
     public string VerificationStatus { get; set; } = "Pending";
-    public double TrustRating { get; set; } = 5.0;
+    public bool HasSubmittedId { get; set; }
+    public double TrustRating { get; set; } = 0.0;
+    public int ReviewCount { get; set; } = 0;
     public string? AvatarUrl { get; set; }
     public List<string> Interests { get; set; } = new() { "Carpooling", "Commuting" };
 }
@@ -39,7 +42,9 @@ public class PartyMemberItem
     public string FirstName { get; set; } = "";
     public string Initials { get; set; } = "";
     public string Destination { get; set; } = "";
-    public string Mbti { get; set; } = "ENFP";
+    public string Mbti { get; set; } = "";
+    public string Gender { get; set; } = "";
+    public string GenderPreference { get; set; } = "Anyone";
     public string Seat { get; set; } = "";
     public bool IsHost { get; set; }
     public string AvatarBg { get; set; } = "#521908";
@@ -150,6 +155,10 @@ public class ChatThreadItem
     public string? AvatarUrl { get; set; }
     public string AvatarBg { get; set; } = "#521908";
     public bool IsSpam { get; set; }
+    public bool IsDirectMessage { get; set; }
+    public string OtherUserId { get; set; } = "";
+    public bool IsGroupChat { get; set; }
+    public List<string> GroupInitials { get; set; } = new();
     public bool IsHighlighted { get; set; }
     public string PartyStatus { get; set; } = "Open";
     public DateTime LastActivityUtc { get; set; } = DateTime.UtcNow;
@@ -198,6 +207,7 @@ public class WayfriendPublicProfile
     public string Location { get; set; } = "";
     public List<string> Interests { get; set; } = new();
     public double OverallRating { get; set; }
+    public int ReviewCount { get; set; }
     public double Punctuality { get; set; }
     public double Attitude { get; set; }
     public double Responsiveness { get; set; }
@@ -217,6 +227,18 @@ public class MomentPost
     public string AccentEmoji { get; set; } = "✨";
     public string Mood { get; set; } = "vibes";
     public string? ImageUrl { get; set; }
+    public string TimeLabel { get; set; } = "";
+    public List<MomentCommentItem> CommentItems { get; set; } = new();
+}
+
+public class MomentCommentItem
+{
+    public int Id { get; set; }
+    public string AuthorId { get; set; } = "";
+    public string AuthorName { get; set; } = "";
+    public string AuthorHandle { get; set; } = "";
+    public string? AuthorAvatarUrl { get; set; }
+    public string Content { get; set; } = "";
     public string TimeLabel { get; set; } = "";
 }
 

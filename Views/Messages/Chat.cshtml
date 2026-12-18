@@ -6,70 +6,77 @@
 }
 
 <div class="wafer-chat-shell wafer-animate-in">
-    <!-- IG/FB DM Style Top Header -->
-    <div class="pt-1 pb-2 text-center position-relative">
-        <div class="d-flex align-items-center justify-content-between mb-2">
-            <a asp-controller="Messages" asp-action="Index"
-               class="btn btn-sm rounded-circle wafer-tap"
-               style="width:36px;height:36px;background:var(--glass-bg-strong);border:1px solid var(--glass-border);display:flex;align-items:center;justify-content:center;">
-                <i class="bi bi-arrow-left"></i>
+    <!-- iOS Messages App Style Header -->
+    <div class="wf-ios-chat-header mb-2">
+        <div class="d-flex align-items-center justify-content-between gap-2">
+            <a asp-controller="Messages" asp-action="Index" asp-route-tab="@(Model.IsSpam ? "spam" : "primary")"
+               class="btn btn-sm rounded-circle wafer-tap flex-shrink-0"
+               style="width:36px;height:36px;background:rgba(130,57,25,0.08);display:flex;align-items:center;justify-content:center;">
+                <i class="bi bi-chevron-left fs-6"></i>
             </a>
 
-            <div class="text-center">
-                <div class="wafer-brand-tag" style="font-size:0.58rem;letter-spacing:0.14em;">WAYFER</div>
-                <span class="px-3 py-1 rounded-pill fw-bold small d-inline-block"
-                      style="background:var(--glass-bg-strong);border:1px solid var(--glass-border);letter-spacing:0.06em;">
-                    #@Model.PartyCode
-                    @if (Model.PartyStatus == "Open")
-                    {
-                        <span class="ms-1 badge rounded-pill text-bg-warning" style="font-size:0.6rem;">OPEN</span>
-                    }
-                </span>
+            <div class="d-flex flex-column align-items-center text-center min-w-0 flex-grow-1"
+                 style="@(Model.IsGroupChat ? "cursor:pointer;" : "")"
+                 data-bs-toggle="@(Model.IsGroupChat ? "modal" : "")"
+                 data-bs-target="@(Model.IsGroupChat ? "#chatMembersModal" : "")">
+                @if (Model.IsGroupChat)
+                {
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <span class="wf-group-logo" style="width:38px;height:38px;border-radius:11px;">
+                            @foreach (var ini in Model.GroupInitials.Take(4))
+                            {
+                                <span class="wf-group-logo-cell" style="font-size:0.5rem;">@ini</span>
+                            }
+                        </span>
+                    </div>
+                    <h1 id="chatMembersHeader" class="fw-bold mb-0 text-truncate w-100" style="font-size:0.86rem;">@Model.Title</h1>
+                    <div class="text-muted text-truncate w-100" style="font-size:0.68rem;">
+                        @Model.VehicleLabel &bull; <span id="chatMemberCountNum">@Model.Members.Count</span> members <i class="bi bi-chevron-right"></i>
+                    </div>
+                }
+                else
+                {
+                    <div class="mb-1">
+                        <partial name="_Avatar" model="new Wafer.Services.AvatarModel(Model.AvatarUrl, Model.Title, 42, Model.OtherUserId, Ring: true)" />
+                    </div>
+                    <h1 class="fw-bold mb-0 text-truncate w-100" style="font-size:0.9rem;">@Model.Title</h1>
+                    <div class="text-muted" style="font-size:0.68rem;">
+                        @Model.MembersHeader
+                    </div>
+                }
             </div>
 
-            <button type="button"
-                    class="btn btn-sm rounded-pill px-3 fw-semibold wafer-tap"
-                    style="background:rgba(217,56,72,0.12);color:#D93848;font-size:0.74rem;"
-                    data-bs-toggle="modal"
-                    data-bs-target="#leaveGroupChatModal">
-                <i class="bi bi-box-arrow-right me-1"></i>Leave
-            </button>
-        </div>
-
-        <!-- Overlapping Real Member Avatar Cluster (Live-updated via SignalR) -->
-        <div id="chatAvatarCluster" class="d-flex justify-content-center align-items-center mb-2" style="margin-top: 0.25rem; cursor: pointer;"
-             data-bs-toggle="modal" data-bs-target="#chatMembersModal" title="View group members &amp; vote kick">
-            @for (int i = 0; i < Model.Members.Count; i++)
+            @if (Model.IsGroupChat)
             {
-                var member = Model.Members[i];
-                var size = member.IsHost ? 44 : 36;
-                <span style="@(i > 0 ? "margin-left:-8px;" : "")@(member.IsHost ? "z-index:2;" : "")">
-                    <partial name="_Avatar" model="new Wafer.Services.AvatarModel(member.AvatarUrl, member.FullName, size, member.UserId, Ring: true)" />
-                </span>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <button type="button"
+                            onclick="copyPartyCode('@Model.PartyCode')"
+                            class="btn btn-sm rounded-pill px-2 py-1 fw-semibold wafer-tap"
+                            style="background:var(--wafer-peach);color:var(--wafer-dark);font-size:0.68rem;"
+                            title="Copy party code">
+                        <i class="bi bi-copy"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm rounded-circle wafer-tap"
+                            style="width:34px;height:34px;background:rgba(217,56,72,0.12);color:#D93848;display:flex;align-items:center;justify-content:center;"
+                            data-bs-toggle="modal"
+                            data-bs-target="#leaveGroupChatModal"
+                            title="Leave group chat">
+                        <i class="bi bi-box-arrow-right"></i>
+                    </button>
+                </div>
+            }
+            else
+            {
+                <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="@Model.OtherUserId"
+                   class="btn btn-sm rounded-circle wafer-tap flex-shrink-0"
+                   style="width:36px;height:36px;background:rgba(130,57,25,0.08);display:flex;align-items:center;justify-content:center;"
+                   title="View Wayfriend profile">
+                    <i class="bi bi-person-circle fs-6"></i>
+                </a>
             }
         </div>
-
-        <h1 id="chatMembersHeader" class="h5 fw-bold mb-0">@Model.MembersHeader</h1>
-        <div class="small text-muted mb-2">@Model.VehicleLabel</div>
-
-        <div class="d-flex justify-content-center align-items-center gap-2">
-            <button type="button"
-                    onclick="copyPartyCode('@Model.PartyCode')"
-                    class="btn btn-wafer-dark btn-sm rounded-pill px-4 py-1 fw-bold wafer-tap"
-                    style="font-size: 0.74rem; letter-spacing: 0.08em;">
-                @Model.PartyCode <i class="bi bi-copy ms-1"></i>
-            </button>
-            <button type="button" id="chatMemberCountBtn"
-                    class="btn btn-sm rounded-pill px-3 py-1 fw-semibold wafer-tap"
-                    style="background:var(--wafer-peach);color:var(--wafer-dark);font-size:0.72rem;"
-                    data-bs-toggle="modal"
-                    data-bs-target="#chatMembersModal">
-                <i class="bi bi-people-fill me-1"></i><span id="chatMemberCountNum">@Model.Members.Count</span> Members
-            </button>
-        </div>
     </div>
-
-    <hr class="my-2 opacity-25" />
 
     <!-- Expired / Host Cancelled System Banner -->
     <div id="chatExpiredBanner" class="alert alert-danger rounded-4 py-2 px-3 small text-center fw-semibold mb-2 @(Model.PartyStatus is "Expired" or "Cancelled" ? "" : "d-none")">
@@ -130,9 +137,8 @@
                         <div class="wafer-chat-bubble mine text-start @(msg.IsUnsent ? "fst-italic opacity-75" : "") @(msg.AttachmentType == "image" && string.IsNullOrWhiteSpace(msg.Content) ? "p-1 bg-transparent shadow-none" : "")" id="bubble-@msg.Id">
                             @if (!msg.IsUnsent && msg.AttachmentType == "image" && !string.IsNullOrEmpty(msg.AttachmentUrl))
                             {
-                                <a href="@msg.AttachmentUrl" target="_blank" rel="noopener">
-                                    <img src="@msg.AttachmentUrl" alt="Image" class="img-fluid rounded-4" style="max-height:220px;object-fit:cover;display:block;" />
-                                </a>
+                                <img src="@msg.AttachmentUrl" alt="Image" class="img-fluid rounded-4 wf-chat-img-thumb"
+                                     onclick="openMediaLightbox('@msg.AttachmentUrl', '@(msg.AttachmentName?.Replace("'", "\\'") ?? "Photo")')" />
                             }
                             else if (!msg.IsUnsent && msg.AttachmentType == "audio" && !string.IsNullOrEmpty(msg.AttachmentUrl))
                             {
@@ -196,9 +202,8 @@
                         <div class="wafer-chat-bubble theirs @(msg.IsUnsent ? "fst-italic opacity-75" : "") @(msg.AttachmentType == "image" && string.IsNullOrWhiteSpace(msg.Content) ? "p-1 bg-transparent shadow-none" : "")" id="bubble-@msg.Id">
                             @if (!msg.IsUnsent && msg.AttachmentType == "image" && !string.IsNullOrEmpty(msg.AttachmentUrl))
                             {
-                                <a href="@msg.AttachmentUrl" target="_blank" rel="noopener">
-                                    <img src="@msg.AttachmentUrl" alt="Image" class="img-fluid rounded-4" style="max-height:220px;object-fit:cover;display:block;" />
-                                </a>
+                                <img src="@msg.AttachmentUrl" alt="Image" class="img-fluid rounded-4 wf-chat-img-thumb"
+                                     onclick="openMediaLightbox('@msg.AttachmentUrl', '@(msg.AttachmentName?.Replace("'", "\\'") ?? "Photo")')" />
                             }
                             else if (!msg.IsUnsent && msg.AttachmentType == "audio" && !string.IsNullOrEmpty(msg.AttachmentUrl))
                             {
@@ -266,38 +271,38 @@
         </div>
     </div>
 
-    <!-- Bottom Dark Brown Pill Composer with Camera, Gallery, File & Voice -->
-    <form id="chatSendForm" asp-controller="Messages" asp-action="Send" method="post" enctype="multipart/form-data" class="wafer-chat-composer mt-2">
+    <!-- Bottom iOS Messages Composer with Camera, Gallery, File & Voice -->
+    <form id="chatSendForm" asp-controller="Messages" asp-action="Send" method="post" enctype="multipart/form-data" class="wf-ios-composer mt-2">
         <input type="hidden" name="id" value="@Model.Id" />
         <input type="hidden" name="replyToMessageId" id="replyToMessageIdInput" value="" />
         <input type="file" id="chatCameraInput" accept="image/*" capture="environment" hidden />
         <input type="file" id="chatImageInput" accept="image/*" hidden />
         <input type="file" id="chatFileInput" hidden />
 
-        <button type="button" class="btn btn-link text-white p-1 wafer-tap" title="Take photo with camera"
+        <button type="button" class="wf-ios-composer-btn wafer-tap" title="Take photo with camera"
                 onclick="document.getElementById('chatCameraInput').click()">
-            <i class="bi bi-camera-fill fs-6"></i>
+            <i class="bi bi-camera-fill small"></i>
         </button>
-        <button type="button" class="btn btn-link text-white p-1 wafer-tap" title="Attach image"
+        <button type="button" class="wf-ios-composer-btn wafer-tap" title="Attach image"
                 onclick="document.getElementById('chatImageInput').click()">
-            <i class="bi bi-image fs-6"></i>
+            <i class="bi bi-image small"></i>
         </button>
-        <button type="button" class="btn btn-link text-white p-1 wafer-tap" title="Attach file"
+        <button type="button" class="wf-ios-composer-btn wafer-tap" title="Attach file"
                 onclick="document.getElementById('chatFileInput').click()">
-            <i class="bi bi-paperclip fs-6"></i>
+            <i class="bi bi-plus-lg small"></i>
         </button>
-        <button type="button" id="voiceRecordBtn" class="btn btn-link text-white p-1 wafer-tap" title="Record voice message">
-            <i class="bi bi-mic-fill fs-6"></i>
+        <button type="button" id="voiceRecordBtn" class="wf-ios-composer-btn wafer-tap" title="Record voice message">
+            <i class="bi bi-mic-fill small"></i>
         </button>
 
         <input type="text"
                name="content"
                id="chatInput"
-               class="form-control border-0 rounded-pill px-3 py-2 small shadow-none"
-               placeholder="Message..."
+               class="form-control border-0 rounded-pill px-3 py-1 small shadow-none"
+               placeholder="iMessage..."
                autocomplete="off" />
-        <button type="submit" class="btn btn-link text-white p-1 wafer-tap" aria-label="Send message">
-            <i class="bi bi-send-fill fs-5"></i>
+        <button type="submit" class="wf-ios-send-btn wafer-tap" aria-label="Send message">
+            <i class="bi bi-arrow-up fw-bold"></i>
         </button>
     </form>
 </div>
@@ -375,6 +380,43 @@
     </div>
 </div>
 
+<!-- Unsend Message Confirmation Modal -->
+<div class="modal fade" id="unsendConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold">Unsend Message?</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body small text-muted">
+                Are you sure you want to unsend this message? It will be removed for everyone in the conversation.
+            </div>
+            <div class="modal-footer border-0 pt-0 d-flex gap-2">
+                <button type="button" class="btn btn-light rounded-pill px-3 flex-grow-1" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" id="confirmUnsendBtn" class="btn btn-danger rounded-pill px-3 flex-grow-1 fw-bold wafer-tap">
+                    Confirm Unsend
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Media Lightbox Viewer -->
+<div id="chatMediaLightbox" class="wf-media-lightbox d-none" onclick="if(event.target === this) closeMediaLightbox();">
+    <div class="d-flex align-items-center justify-content-between w-100 px-2 pb-3" style="max-width:720px;">
+        <span id="lightboxFileName" class="text-white small fw-semibold text-truncate">Photo</span>
+        <div class="d-flex align-items-center gap-2">
+            <a id="lightboxDownloadBtn" href="#" download class="btn btn-sm btn-light rounded-pill px-3 fw-semibold">
+                <i class="bi bi-download me-1"></i>Save
+            </a>
+            <button type="button" class="btn btn-sm btn-outline-light rounded-circle" style="width:34px;height:34px;" onclick="closeMediaLightbox()">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+    </div>
+    <img id="lightboxImg" src="" alt="Full media preview" />
+</div>
+
 @section Scripts {
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
     <script>
@@ -384,11 +426,50 @@
         }
 
         const chatList = document.getElementById('chatMessagesList');
-        if (chatList) chatList.scrollTop = chatList.scrollHeight;
+        let userScrolledUp = false;
+        function isNearBottom() {
+            if (!chatList) return true;
+            return (chatList.scrollHeight - chatList.scrollTop - chatList.clientHeight) < 80;
+        }
+        function scrollToBottom(force) {
+            if (!chatList) return;
+            if (force) userScrolledUp = false;
+            if (force || !userScrolledUp) {
+                requestAnimationFrame(() => {
+                    chatList.scrollTop = chatList.scrollHeight;
+                });
+            }
+        }
+        if (chatList) {
+            chatList.addEventListener('scroll', () => {
+                userScrolledUp = !isNearBottom();
+            });
+            scrollToBottom(true);
+        }
 
         const currentUserId = '@currentUserId';
         const rideSessionId = @Model.RideSessionId;
+        const isDirectMessage = @(Model.IsDirectMessage ? "true" : "false");
+        const otherUserId = '@Model.OtherUserId';
         const threadId = '@Model.Id';
+
+        window.openMediaLightbox = function (url, name) {
+            const box = document.getElementById('chatMediaLightbox');
+            const img = document.getElementById('lightboxImg');
+            const dl = document.getElementById('lightboxDownloadBtn');
+            const lbl = document.getElementById('lightboxFileName');
+            if (!box || !img) return;
+            img.src = url;
+            if (dl) dl.href = url;
+            if (lbl) lbl.textContent = name || 'Photo';
+            box.classList.remove('d-none');
+        };
+        window.closeMediaLightbox = function () {
+            document.getElementById('chatMediaLightbox')?.classList.add('d-none');
+        };
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') window.closeMediaLightbox();
+        });
         const form = document.getElementById('chatSendForm');
 
         window.startReply = function (msgId, senderName, preview) {
@@ -428,13 +509,29 @@
             }
         };
 
-        window.unsendMessage = async function (msgId) {
+        let pendingUnsendMsgId = null;
+        window.unsendMessage = function (msgId) {
+            pendingUnsendMsgId = msgId;
+            const modalEl = document.getElementById('unsendConfirmModal');
+            if (modalEl && window.bootstrap) {
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            }
+        };
+
+        document.getElementById('confirmUnsendBtn')?.addEventListener('click', async () => {
+            if (!pendingUnsendMsgId) return;
+            const msgId = pendingUnsendMsgId;
+            pendingUnsendMsgId = null;
+            const modalEl = document.getElementById('unsendConfirmModal');
+            if (modalEl && window.bootstrap) {
+                bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+            }
             const fd = new FormData();
             fd.append('id', threadId);
             fd.append('messageId', msgId);
             const res = await fetch('/Messages/Unsend', { method: 'POST', body: fd });
             if (res.ok) markUnsentDom(msgId);
-        };
+        });
 
         function updateReactionsDom(msgId, reactions) {
             const host = document.getElementById('reacts-' + msgId);
@@ -447,7 +544,8 @@
         function markUnsentDom(msgId) {
             const b = document.getElementById('bubble-' + msgId);
             if (!b) return;
-            b.className = 'wafer-chat-bubble mine text-start fst-italic opacity-75';
+            const sideClass = b.classList.contains('mine') ? 'mine' : 'theirs';
+            b.className = `wafer-chat-bubble ${sideClass} text-start fst-italic opacity-75`;
             b.innerHTML = '<div>Message unsent</div>';
             const r = document.getElementById('reacts-' + msgId);
             if (r) r.innerHTML = '';
@@ -456,7 +554,8 @@
         function renderAttachmentHtml(msg, isMine) {
             if (!msg.attachmentUrl) return '';
             if (msg.attachmentType === 'image') {
-                return `<a href="${msg.attachmentUrl}" target="_blank" rel="noopener"><img src="${msg.attachmentUrl}" alt="Image" class="img-fluid rounded-4" style="max-height:220px;object-fit:cover;display:block;" /></a>`;
+                const safeName = (msg.attachmentName || 'Photo').replace(/'/g, "\\'");
+                return `<img src="${msg.attachmentUrl}" alt="Image" class="img-fluid rounded-4 wf-chat-img-thumb" onclick="openMediaLightbox('${msg.attachmentUrl}', '${safeName}')" />`;
             }
             if (msg.attachmentType === 'audio') {
                 return `<audio controls src="${msg.attachmentUrl}" class="w-100" style="min-width:200px;height:36px;"></audio>`;
@@ -475,7 +574,7 @@
                 sys.innerHTML = `<span class="px-3 py-1 rounded-pill small text-muted" style="background:rgba(130,57,25,0.07);font-size:0.7rem;display:inline-block;"></span>`;
                 sys.querySelector('span').textContent = `${msg.content} • ${msg.timeLabel || ''}`;
                 chatList.appendChild(sys);
-                chatList.scrollTop = chatList.scrollHeight;
+                scrollToBottom(isMine);
                 return;
             }
 
@@ -529,7 +628,10 @@
             if (txtEl) txtEl.textContent = msg.content || '';
             row.querySelector('.wf-avatar-initials').textContent = msg.initials || 'WF';
             chatList.appendChild(row);
-            chatList.scrollTop = chatList.scrollHeight;
+            row.querySelectorAll('img').forEach(img => {
+                img.addEventListener('load', () => scrollToBottom(isMine));
+            });
+            scrollToBottom(isMine);
         }
 
         function updateMembersDom(payload) {
@@ -567,7 +669,7 @@
             }
         }
 
-        if (rideSessionId > 0 && window.signalR) {
+        if ((rideSessionId > 0 || (isDirectMessage && otherUserId)) && window.signalR) {
             const conn = new signalR.HubConnectionBuilder().withUrl('/rideHub').withAutomaticReconnect().build();
             conn.on('ReceiveMessage', (msg) => {
                 if (!msg || (!msg.isSystem && msg.senderUserId && msg.senderUserId === currentUserId)) return;
@@ -592,7 +694,10 @@
                 if (b) { b.textContent = payload?.message || 'Chat expired. Users inactive.'; b.classList.remove('d-none'); }
                 document.getElementById('chatInput')?.setAttribute('disabled', 'disabled');
             });
-            conn.start().then(() => conn.invoke('JoinRideGroup', rideSessionId)).catch(() => {});
+            conn.start().then(() => {
+                if (rideSessionId > 0) return conn.invoke('JoinRideGroup', rideSessionId);
+                if (isDirectMessage && otherUserId) return conn.invoke('JoinDmGroup', otherUserId);
+            }).catch(() => {});
         }
 
         if (rideSessionId > 0) {

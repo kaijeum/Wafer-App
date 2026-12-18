@@ -14,10 +14,10 @@ public class WalletTransaction
     [Required, StringLength(30)]
     public string Type { get; set; } = "TopUp"; // TopUp, RideSplit, TransferOut, TransferIn
 
-    [Required, StringLength(120)]
+    [Required, StringLength(300)]
     public string Title { get; set; } = string.Empty;
 
-    [StringLength(60)]
+    [StringLength(160)]
     public string ChannelOrNote { get; set; } = string.Empty;
 
     [StringLength(24)]
