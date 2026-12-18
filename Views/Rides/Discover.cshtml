@@ -47,6 +47,7 @@
         splitFare = p.SplitFare,
         splitFareHigh = p.SplitFareHigh,
         departureLabel = p.DepartureLabel,
+        departureUtc = p.DepartureUtc,
         bookingUrgency = p.BookingUrgency,
         requiresHostApproval = p.RequiresHostApproval,
         partyCode = p.PartyCode,
@@ -73,7 +74,7 @@
     }));
 }
 
-<div class="wafer-animate-in pb-3">
+<div class="wafer-animate-in pb-3" id="discoverRoot">
     <!-- Top Sub-navigation Tabs -->
     <div class="wafer-subtab-bar mb-3">
         <a asp-controller="Rides" asp-action="Discover" class="wafer-subtab active">Discover</a>
@@ -88,8 +89,33 @@
         <p class="wafer-page-subtitle mb-0">A shared ride. A new connection.</p>
     </header>
 
+    <!-- Matchmaking mode switcher: Planned Rides | Instant Match -->
+    <div class="wf-mode-toggle mb-3" role="tablist" aria-label="Matchmaking mode">
+        <button type="button" role="tab" class="wf-mode-tab is-active" data-wf-mode="planned" aria-selected="true">
+            <i class="bi bi-calendar-event"></i><span>Planned Rides</span>
+        </button>
+        <button type="button" role="tab" class="wf-mode-tab" data-wf-mode="instant" aria-selected="false">
+            <i class="bi bi-lightning-charge-fill"></i><span>Instant Match</span>
+        </button>
+    </div>
+
+    <!-- INSTANT MATCH PANEL (visible only in Instant mode) -->
+    <section class="wf-instant-panel wf-instant-only mb-3" id="instantModePanel" aria-live="polite">
+        <div class="wf-instant-hero">
+            <img src="~/images/icons/wayf-wave.png" alt="Wayf" class="wf-instant-wayf" />
+            <div class="min-w-0">
+                <h2 class="wf-instant-title mb-1">Instant Match</h2>
+                <p class="wf-instant-sub mb-0">One tap. I'll find Wayfriends nearby heading your way, right now.</p>
+            </div>
+        </div>
+        <button type="button" id="instantFindBtn" class="wf-instant-cta wafer-tap">
+            <i class="bi bi-broadcast"></i><span data-label>Find my match now</span>
+        </button>
+        <div id="instantStatus" class="wf-instant-status d-none" role="status"></div>
+    </section>
+
     <!-- Calm Reference Search & Host Bar ("Where are you going?" | "+ Host a party") -->
-    <div class="d-flex align-items-center gap-2 mb-3">
+    <div class="d-flex align-items-center gap-2 mb-3 wf-planned-only">
         <form asp-controller="Rides" asp-action="Discover" method="get"
               class="wafer-search-pill d-flex align-items-center gap-2 flex-grow-1 py-2 px-3">
             <i class="bi bi-search text-muted small"></i>
@@ -108,7 +134,7 @@
     </div>
 
     <!-- Matching Preference Filter Pills (Saved to DB) -->
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-3" id="genderPrefPillsBar">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3 wf-planned-only" id="genderPrefPillsBar">
         @Html.AntiForgeryToken()
         @foreach (var prefOpt in new[] { "Anyone", "Same sex as you", "Same age as you" })
         {
@@ -124,32 +150,30 @@
         }
     </div>
 
-    <!-- Hidden Route Coordinates for NearbyParties & Map -->
-    <input type="hidden" id="discPickupLat" value="@pickupLat" />
-    <input type="hidden" id="discPickupLng" value="@pickupLng" />
-    <input type="hidden" id="discDestLat" value="@destLat" />
-    <input type="hidden" id="discDestLng" value="@destLng" />
-
-    <!-- Compact Enter Journey Code Panel (Above Parties List) -->
-    <div class="mb-3 d-flex justify-content-start">
-        <form asp-controller="Rides" asp-action="JoinByCode" method="post"
-              class="wafer-glass rounded-pill d-inline-flex align-items-center gap-1 px-2 py-1"
-              style="max-width: 280px; width: 100%;">
-            <span class="fw-bold text-nowrap ps-1" style="font-size:0.7rem;color:var(--wafer-dark);">
-                <i class="bi bi-key-fill me-1" style="color:var(--wafer-brown);"></i>Code
+    <!-- Compact Apple Glass Route & Fare Bar (Expands Map, Pins & Fare Breakdown on tap) -->
+    <div class="wafer-glass rounded-4 px-3 py-2 mb-3 d-flex align-items-center justify-content-between gap-2 wf-planned-only">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <span class="wafer-avatar-pill flex-shrink-0" style="width:32px;height:32px;font-size:0.8rem;background:var(--wafer-peach);color:var(--wafer-dark);">
+                <i class="bi bi-geo-alt-fill"></i>
             </span>
-            <input type="text" name="partyCode" maxlength="12"
-                   class="form-control form-control-sm wafer-sand-input border-0 rounded-pill px-2 py-0 fw-bold text-uppercase"
-                   style="height: 26px; min-height: 26px; font-size: 0.74rem;"
-                   placeholder="WF123456" required />
-            <button type="submit" class="btn btn-wafer-dark btn-sm rounded-pill px-2 py-0 fw-bold flex-shrink-0 wafer-tap"
-                    style="height: 26px; font-size: 0.7rem; line-height: 1;">
-                Join
-            </button>
-        </form>
+            <div class="min-w-0">
+                <div class="fw-bold small text-truncate" style="font-size:0.78rem;">@(string.IsNullOrWhiteSpace(destination) ? "Set pickup & destination" : destination)</div>
+                <div class="text-muted text-truncate" style="font-size:0.7rem;" id="compactRouteMeta">
+                    Est. <span id="compactFareLabel">@(string.IsNullOrWhiteSpace(pickup) || string.IsNullOrWhiteSpace(destination) ? "₱0" : $"₱{fare4?.SplitFare.ToString("0")}–₱{fare4?.SplitFareHigh.ToString("0")}")</span>/pax &bull; <span id="routeSummaryMini">@(string.IsNullOrWhiteSpace(pickup) || string.IsNullOrWhiteSpace(destination) ? "0.0 km" : $"{fare4?.DistanceKm.ToString("0.0")} km")</span> &bull; <span id="radiusValueText">@radiusKm.ToString("0.0") km</span> radius
+                </div>
+            </div>
+        </div>
+        <button type="button"
+                class="btn btn-sm rounded-pill px-3 fw-semibold flex-shrink-0 wafer-tap"
+                style="background:var(--wafer-peach);color:var(--wafer-dark);font-size:0.73rem;"
+                data-bs-toggle="collapse"
+                data-bs-target="#discoverRouteCollapse"
+                aria-expanded="false">
+            <i class="bi bi-map me-1"></i>Map &amp; Route
+        </button>
     </div>
 
-    <!-- Collapsible Map, Route Editor & Fare Estimate -->
+    <!-- Collapsible Map, Route Editor & Fare Estimate (Hidden by default to keep UI calm) -->
     <div class="collapse mb-3" id="discoverRouteCollapse">
         <!-- Pickup (A) & Destination (B) Autocomplete Card -->
         <section class="wafer-glass rounded-4 p-3 mb-3 position-relative" style="z-index: 30;">
@@ -164,6 +188,8 @@
                             <i class="bi bi-crosshair"></i>
                         </button>
                     </div>
+                    <input type="hidden" id="discPickupLat" value="@pickupLat" />
+                    <input type="hidden" id="discPickupLng" value="@pickupLng" />
                 </div>
 
                 <div class="position-relative" id="discDestHost">
@@ -176,6 +202,8 @@
                             <i class="bi bi-arrow-down-up"></i>
                         </button>
                     </div>
+                    <input type="hidden" id="discDestLat" value="@destLat" />
+                    <input type="hidden" id="discDestLng" value="@destLng" />
                 </div>
             </div>
 
@@ -312,7 +340,7 @@
     </div>
 
     <!-- Nearby Parties Header + Manual Refresh Button -->
-    <div class="d-flex align-items-center justify-content-between mb-2 px-1">
+    <div class="d-flex align-items-center justify-content-between mb-2 px-1 wf-planned-only">
         <div class="d-flex align-items-center gap-2">
             <h2 class="h6 fw-bold mb-0">Nearby parties</h2>
             <button type="button" id="refreshPartiesBtn"
@@ -326,7 +354,7 @@
     </div>
 
     <!-- Party Cards List (Dynamic + Server Seeded) -->
-    <div class="d-flex flex-column gap-2 mb-3" id="partiesListContainer">
+    <div class="d-flex flex-column gap-2 mb-3 wf-planned-only" id="partiesListContainer">
         @foreach (var party in Model)
         {
             var isSelected = selected != null && selected.Id == party.Id;
@@ -351,6 +379,7 @@
                                 }
                             </div>
                             <div class="wafer-distance-label" style="font-size:0.68rem;">@party.DistanceLabel &bull; @party.DepartureLabel</div>
+                            <span class="wf-timer wf-timer-badge" data-wf-timer="badge" data-departure-utc="@party.DepartureUtc" data-state="on-track">Departs in --:--</span>
                         </div>
                     </div>
                     <span class="wafer-status-badge flex-shrink-0 @(party.IsUrgent ? "urgent" : "upcoming")">
@@ -396,6 +425,46 @@
             </button>
         }
     </div>
+
+    <!-- Compact Enter Journey Code Bar -->
+    <div class="mb-2 d-flex justify-content-start wf-planned-only">
+        <form asp-controller="Rides" asp-action="JoinByCode" method="post"
+              class="wafer-glass rounded-pill d-inline-flex align-items-center gap-1 px-2 py-1"
+              style="max-width: 270px; width: 100%;">
+            <span class="fw-bold text-nowrap ps-1" style="font-size:0.7rem;color:var(--wafer-dark);">
+                <i class="bi bi-key-fill me-1" style="color:var(--wafer-brown);"></i>Code
+            </span>
+            <input type="text" name="partyCode" maxlength="12"
+                   class="form-control form-control-sm wafer-sand-input border-0 rounded-pill px-2 py-0 fw-bold text-uppercase"
+                   style="height: 26px; min-height: 26px; font-size: 0.74rem;"
+                   placeholder="WF123456" required />
+            <button type="submit" class="btn btn-wafer-dark btn-sm rounded-pill px-2 py-0 fw-bold flex-shrink-0 wafer-tap"
+                    style="height: 26px; font-size: 0.7rem; line-height: 1;">
+                Join
+            </button>
+        </form>
+    </div>
+
+    <!-- Instant Match result modal (match found / nothing nearby) -->
+    <div class="modal fade" id="instantMatchModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
+            <div class="modal-content rounded-4 border-0 wafer-glass-strong wf-match-modal">
+                <div class="modal-header border-0 pb-0 justify-content-end">
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body pt-0 pb-4 px-3" id="instantModalBody"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- "Join Now" posts to the existing JoinParty action (antiforgery token added by the form tag helper) -->
+    <form asp-controller="Rides" asp-action="JoinParty" method="post" id="instantJoinForm" class="d-none">
+        <input type="hidden" name="id" value="" />
+        <input type="hidden" name="instant" value="true" />
+        <input type="hidden" name="fromLat" value="" />
+        <input type="hidden" name="fromLng" value="" />
+        <input type="hidden" name="paymentMethod" value="Wallet" />
+    </form>
 
     <!-- Compact Apple-Style Join Party Sheet -->
     <div class="modal fade" id="partyPreviewModal" tabindex="-1" aria-hidden="true">
@@ -508,6 +577,8 @@
 
 @section Scripts {
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+    <script src="~/js/wafer-timer.js" asp-append-version="true"></script>
+    <script src="~/js/wafer-instant.js" asp-append-version="true"></script>
     <script>
         (function () {
             let partiesData = @Html.Raw(partiesJson);
@@ -618,6 +689,7 @@
                                         ${!p.inRadius ? '<span class="badge rounded-pill text-bg-light border" style="font-size:0.6rem;">Outside radius</span>' : (!p.isCompatible ? `<span class="badge rounded-pill text-bg-light border" style="font-size:0.6rem;">${escapeHtml(p.incompatibilityReason || 'Incompatible')}</span>` : '')}
                                     </div>
                                     <div class="wafer-distance-label" style="font-size:0.68rem;">${escapeHtml(p.distanceLabel)} &bull; ${escapeHtml(p.departureLabel || '')}</div>
+                                    ${p.departureUtc ? `<span class="wf-timer wf-timer-badge" data-wf-timer="badge" data-departure-utc="${escapeHtml(p.departureUtc)}" data-state="on-track">Departs in --:--</span>` : ''}
                                 </div>
                             </div>
                             <span class="wafer-status-badge flex-shrink-0 ${p.isUrgent ? 'urgent' : 'upcoming'}">
@@ -655,6 +727,7 @@
                         </div>
                     </button>
                 `; }).join('');
+                if (window.WaferTimer) WaferTimer.tickAll();
             }
 
             window.selectPartyById = function (id, btnEl) {
@@ -874,6 +947,17 @@
                 if (mapMgr) mapMgr.invalidateSize();
             });
 
+            // Countdown badges (server clock) + Planned / Instant Match modes
+            if (window.WaferTimer) WaferTimer.init({ serverNowUtc: '@DateTime.UtcNow.ToString("O")' });
+            if (window.WaferInstant) {
+                WaferInstant.init({
+                    mapMgr,
+                    radiusKm: @((radiusKm >= 0.5 ? radiusKm : 2.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)),
+                    savedLat: @pickupLat.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    savedLng: @pickupLng.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                });
+            }
+
             // Attach Location Autocomplete to Pickup & Destination
             WaferAutocomplete.attach({
                 input: pickupInput,
@@ -1017,6 +1101,7 @@
                         const data = await res.json();
                         if (Array.isArray(data.parties)) {
                             partiesData = data.parties;
+                            if (data.serverNowUtc && window.WaferTimer) WaferTimer.syncServerClock(data.serverNowUtc);
                             renderPartyList();
                             if (mapMgr && typeof mapMgr.setParties === 'function') mapMgr.setParties(partiesData);
                             if (showToastOnDone && window.showWaferToast) window.showWaferToast('Parties refreshed');

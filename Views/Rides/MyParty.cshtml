@@ -34,6 +34,69 @@
         <p class="wafer-page-subtitle mb-0">Live route tracker, editable pins &amp; Grab fare split.</p>
     </header>
 
+
+    @if (Model.HasActiveParty)
+    {
+        var me = Model.ConfirmedMembers.FirstOrDefault(m => m.UserId == Model.CurrentUserId);
+        var arrivedCount = Model.ConfirmedMembers.Count(m => m.Arrived);
+        <!-- Scheduled Departure & Proximity banner (server-authoritative countdown + live rider proximity) -->
+        <section class="wf-depart-card mb-3 wafer-animate-in wafer-delay-1"
+                 data-wf-timer-scope
+                 data-ride-id="@Model.Id"
+                 data-viewer-id="@Model.CurrentUserId"
+                 data-hub-lat="@Model.OriginLat.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                 data-hub-lng="@Model.OriginLng.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                 data-server-now="@Model.ServerNowUtc">
+            <div class="d-flex align-items-start justify-content-between gap-3">
+                <div class="min-w-0">
+                    <div class="wf-depart-eyebrow">DEPARTURE</div>
+                    <div class="wf-timer wf-timer-banner" data-wf-timer="banner"
+                         data-departure-utc="@Model.DepartureUtc"
+                         data-eta-sec="@(me != null ? me.EtaSeconds.ToString() : "")"
+                         data-state="on-track" aria-live="off">
+                        <span class="wf-timer-clock" data-wf-timer-text>--:--</span>
+                    </div>
+                    <div class="wf-depart-at">Leaves at <strong data-wf-local-time>--</strong></div>
+                </div>
+                <div class="text-end flex-shrink-0">
+                    <span class="wf-timer wf-timer-state" data-wf-timer="state-only"
+                          data-departure-utc="@Model.DepartureUtc"
+                          data-eta-sec="@(me != null ? me.EtaSeconds.ToString() : "")"
+                          data-state="on-track"><span data-wf-state-label>On Track</span></span>
+                    <div class="wf-depart-hub mt-2" title="@Model.Origin">
+                        <i class="bi bi-geo-alt-fill"></i><span class="text-truncate">@Model.Origin</span>
+                    </div>
+                    <div class="wf-depart-summary" data-wf-arrived-summary>@arrivedCount/@Model.ConfirmedMembers.Count at the hub</div>
+                </div>
+            </div>
+
+            <div class="wf-rider-list" role="list">
+                @foreach (var m in Model.ConfirmedMembers)
+                {
+                    var isMe = m.UserId == Model.CurrentUserId;
+                    <div class="wf-rider-row @(m.Arrived ? "is-arrived" : "")" role="listitem"
+                         data-rider-id="@m.UserId"
+                         data-distance-m="@m.DistanceMeters"
+                         data-eta-sec="@m.EtaSeconds"
+                         data-arrived="@(m.Arrived ? "1" : "0")"
+                         data-live="@(m.HasLiveLocation ? "1" : "0")">
+                        <partial name="_Avatar" model="new Wafer.Services.AvatarModel(m.AvatarUrl, m.FullName, 34, m.UserId)" />
+                        <div class="min-w-0 flex-grow-1">
+                            <div class="wf-rider-name text-truncate">@(isMe ? "You" : m.FirstName)@(m.IsHost ? " (host)" : "")</div>
+                            <div class="wf-rider-dist" data-rider-dist>@(m.Arrived ? "Arrived at hub" : $"{m.DistanceMeters}m away")</div>
+                        </div>
+                        @if (isMe)
+                        {
+                            <button type="button" class="wf-checkin-btn @(m.Arrived ? "d-none" : "")" data-wf-checkin>I'm here</button>
+                        }
+                        <span class="wf-rider-pill" data-rider-pill data-state="on-track">On track</span>
+                    </div>
+                }
+            </div>
+            <div class="wf-depart-note d-none" data-wf-gps-note></div>
+        </section>
+    }
+
     <!-- Editable Route A -> B Glass Card with Location Autocomplete -->
     <div class="wafer-glass rounded-4 p-3 mb-3 wafer-animate-in wafer-delay-1 position-relative" style="z-index: 30;">
         <div class="d-flex flex-column gap-2 mb-2">
@@ -216,8 +279,8 @@
                         <div class="my-2">
                             <img src="~/images/icons/searching-wayfriends.png" alt="Searching for wayfriends" class="wf-wayfriend-search-anim" style="width:88px;height:auto;" />
                         </div>
-                        <div class="wf-infinite-loader mx-auto mb-3">
-                            <div class="wf-infinite-loader-bar"></div>
+                        <div class="progress mx-auto mb-3" style="height:5px;max-width:160px;background:rgba(82,25,8,0.12);">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated" style="width: @(Math.Min(100, Model.OccupiedSeats * 100 / Math.Max(1, Model.SeaterTier)))%; background:var(--wafer-brown);"></div>
                         </div>
                         <a asp-controller="Messages" asp-action="Chat" asp-route-id="ride-@Model.Id"
                            class="btn btn-wafer-dark btn-sm rounded-pill px-4 py-1 fw-bold wafer-tap" style="font-size:0.74rem;">
@@ -419,6 +482,24 @@
 
 @section Scripts {
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+    <script src="~/js/wafer-timer.js" asp-append-version="true"></script>
+    @if (Model.HasActiveParty)
+    {
+        <script>
+            (function () {
+                const scope = document.querySelector('[data-wf-timer-scope]');
+                if (!scope || !window.WaferTimer) return;
+                WaferTimer.init({ serverNowUtc: scope.dataset.serverNow });
+                WaferTimer.connectProximity({
+                    scope,
+                    rideId: Number(scope.dataset.rideId),
+                    viewerId: scope.dataset.viewerId,
+                    hubLat: Number(scope.dataset.hubLat),
+                    hubLng: Number(scope.dataset.hubLng)
+                });
+            })();
+        </script>
+    }
     <script>
         (function () {
             const hasActiveParty = @(Model.HasActiveParty ? "true" : "false");

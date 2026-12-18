@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Wafer.Data;
 using Wafer.Models;
+using Wafer.Services;
 
 namespace Wafer.Hubs;
 
@@ -38,75 +39,6 @@ public class RideHub : Hub
         return Groups.AddToGroupAsync(Context.ConnectionId, DmGroup(UserId, otherUserId.Trim()));
     }
 
-    private string ResolveThreadGroup(string threadId)
-    {
-        if (!string.IsNullOrWhiteSpace(threadId) &&
-            threadId.StartsWith("ride-", StringComparison.OrdinalIgnoreCase) &&
-            int.TryParse(threadId[5..], out var rideId))
-        {
-            return Group(rideId);
-        }
-        if (!string.IsNullOrWhiteSpace(threadId) &&
-            threadId.StartsWith("dm-", StringComparison.OrdinalIgnoreCase))
-        {
-            var otherId = threadId[3..].Trim();
-            return DmGroup(UserId, otherId);
-        }
-        return string.Empty;
-    }
-
-    public async Task StartCall(string threadId, string callType)
-    {
-        var grp = ResolveThreadGroup(threadId);
-        if (string.IsNullOrEmpty(grp)) return;
-        var caller = await _db.Users.FirstOrDefaultAsync(u => u.Id == UserId);
-        await Clients.OthersInGroup(grp).SendAsync("IncomingCall", new
-        {
-            callerId = UserId,
-            callerName = caller?.FullName ?? "Wayfriend",
-            callerAvatar = caller?.AvatarUrl,
-            callType = callType == "video" ? "video" : "audio",
-            threadId
-        });
-    }
-
-    public async Task SendWebRtcSignal(string threadId, string signalType, string payload)
-    {
-        var grp = ResolveThreadGroup(threadId);
-        if (string.IsNullOrEmpty(grp)) return;
-        await Clients.OthersInGroup(grp).SendAsync("ReceiveWebRtcSignal", new
-        {
-            senderId = UserId,
-            signalType,
-            payload
-        });
-    }
-
-    public async Task EndCall(string threadId)
-    {
-        var grp = ResolveThreadGroup(threadId);
-        if (string.IsNullOrEmpty(grp)) return;
-        await Clients.OthersInGroup(grp).SendAsync("CallEnded", new
-        {
-            senderId = UserId,
-            threadId
-        });
-    }
-
-    public async Task SendTyping(string threadId, bool isTyping)
-    {
-        var grp = ResolveThreadGroup(threadId);
-        if (string.IsNullOrEmpty(grp)) return;
-        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == UserId);
-        var firstName = (user?.FullName ?? "Wayfriend").Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Wayfriend";
-        await Clients.OthersInGroup(grp).SendAsync("UserTyping", new
-        {
-            userId = UserId,
-            name = firstName,
-            isTyping
-        });
-    }
-
     public async Task JoinRideGroup(int rideSessionId)
     {
         await EnsureMember(rideSessionId);
@@ -127,6 +59,134 @@ public class RideHub : Hub
             .ToListAsync();
 
         await Clients.Caller.SendAsync("LoadHistory", history);
+    }
+
+    // -------------------------------------------------------------------
+    // Scheduled Departure & Proximity Timer
+    // -------------------------------------------------------------------
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> LastLocationWrite = new();
+
+    private static object RiderPayload(string userId, string name, string initials, string? avatarUrl, bool isHost, RideProximity.Snapshot snap)
+        => new
+        {
+            userId,
+            name,
+            initials,
+            avatarUrl,
+            isHost,
+            lat = snap.Lat,
+            lng = snap.Lng,
+            hasLiveLocation = snap.HasLiveLocation,
+            distanceMeters = snap.DistanceMeters,
+            etaMinutes = snap.EtaMinutes,
+            etaSeconds = snap.EtaSeconds,
+            arrived = snap.Arrived
+        };
+
+    /// <summary>
+    /// Joins the ride's group for live proximity pushes (no chat history replay) and returns the
+    /// current per-rider snapshot plus the server clock so the client can correct for clock drift.
+    /// </summary>
+    public async Task<object> JoinProximityGroup(int rideSessionId)
+    {
+        await EnsureMember(rideSessionId);
+        await Groups.AddToGroupAsync(Context.ConnectionId, Group(rideSessionId));
+        return await BuildProximitySnapshot(rideSessionId);
+    }
+
+    private async Task<object> BuildProximitySnapshot(int rideSessionId)
+    {
+        var session = await _db.RideSessions
+            .AsNoTracking()
+            .Include(r => r.HostUser)
+            .Include(r => r.Participants).ThenInclude(p => p.PassengerUser)
+            .FirstAsync(r => r.Id == rideSessionId);
+
+        var riders = new List<object>
+        {
+            RiderPayload(session.HostUserId, session.HostUser?.FullName ?? "Host", Initials(session.HostUser?.FullName),
+                AvatarHelper.CleanUrl(session.HostUser?.AvatarUrl), true, RideProximity.ForHost(session))
+        };
+        foreach (var p in session.Participants.Where(p => p.Status == "Accepted"))
+        {
+            riders.Add(RiderPayload(p.PassengerUserId, p.PassengerUser?.FullName ?? "Wayfriend", Initials(p.PassengerUser?.FullName),
+                AvatarHelper.CleanUrl(p.PassengerUser?.AvatarUrl), false, RideProximity.ForParticipant(p, session)));
+        }
+
+        return new
+        {
+            rideSessionId,
+            hubLat = session.PickupLatitude,
+            hubLng = session.PickupLongitude,
+            departureUtc = RideProximity.ToUtcIso(session.DepartureTime),
+            serverNowUtc = DateTime.UtcNow.ToString("O"),
+            riders
+        };
+    }
+
+    /// <summary>
+    /// A rider reports their GPS fix. Stores it as the breadcrumb and pushes the recalculated
+    /// distance / ETA to everyone in the ride group. Uses its own event so the existing
+    /// chat / marker / PartyListUpdated flows are untouched.
+    /// </summary>
+    public async Task UpdateLocation(int rideSessionId, double lat, double lng)
+    {
+        if (double.IsNaN(lat) || double.IsNaN(lng) || lat is < -90 or > 90 || lng is < -180 or > 180)
+            throw new HubException("Invalid coordinates.");
+
+        await EnsureMember(rideSessionId);
+        var userId = UserId;
+
+        // Cheap server-side throttle: at most one write per rider every 2 seconds.
+        var throttleKey = $"{rideSessionId}:{userId}";
+        var now = DateTime.UtcNow;
+        if (LastLocationWrite.TryGetValue(throttleKey, out var last) && (now - last).TotalSeconds < 2) return;
+        LastLocationWrite[throttleKey] = now;
+
+        var session = await _db.RideSessions
+            .Include(r => r.HostUser)
+            .Include(r => r.Participants).ThenInclude(p => p.PassengerUser)
+            .FirstOrDefaultAsync(r => r.Id == rideSessionId);
+        if (session == null) return;
+
+        RideProximity.Snapshot snap;
+        string name, initials;
+        string? avatar;
+        bool isHost = session.HostUserId == userId;
+
+        if (isHost)
+        {
+            RideProximity.HostCrumbs[session.Id] = (lat, lng);
+            snap = RideProximity.ForHost(session);
+            name = session.HostUser?.FullName ?? "Host";
+            avatar = session.HostUser?.AvatarUrl;
+        }
+        else
+        {
+            var p = session.Participants.FirstOrDefault(x => x.PassengerUserId == userId && x.Status == "Accepted");
+            if (p == null) return; // pending riders are not tracked
+            p.CurrentCrumbLat = lat;
+            p.CurrentCrumbLng = lng;
+            await _db.SaveChangesAsync();
+            snap = RideProximity.ForParticipant(p, session);
+            name = p.PassengerUser?.FullName ?? "Wayfriend";
+            avatar = p.PassengerUser?.AvatarUrl;
+        }
+        initials = Initials(name);
+
+        await Clients.Group(Group(rideSessionId)).SendAsync("RiderLocationUpdated", new
+        {
+            rideSessionId,
+            serverNowUtc = now.ToString("O"),
+            rider = RiderPayload(userId, name, initials, AvatarHelper.CleanUrl(avatar), isHost, snap)
+        });
+    }
+
+    private static string Initials(string? fullName)
+    {
+        if (string.IsNullOrWhiteSpace(fullName)) return "WF";
+        var i = string.Join("", fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => w[0])).ToUpperInvariant();
+        return string.IsNullOrWhiteSpace(i) ? "WF" : i;
     }
 
     public async Task SendMessage(int rideSessionId, string content)

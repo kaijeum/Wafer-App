@@ -18,13 +18,10 @@
     <div id="wafer-splash" class="wafer-splash-overlay" aria-hidden="true">
         <div class="wafer-splash-grid"></div>
         <div class="wafer-splash-wafer">
-            <img src="~/images/wayfer-mascot.png" alt="Wayfer Mascot" class="wf-splash-mascot-img" />
+            <div class="wafer-biscuit-3d"></div>
         </div>
         <div class="wafer-splash-caramel">
-            <div class="wf-splash-lockup">
-                <img src="~/images/wayfer-mascot.png" alt="Wayfer Mascot" class="wf-splash-mascot-sit" />
-                <span class="wafer-splash-title">WAYFER</span>
-            </div>
+            <span class="wafer-splash-title">WAYFER</span>
         </div>
     </div>
 
@@ -46,6 +43,7 @@ else
                 </h1>
                 <button type="button"
                         class="btn btn-link p-0 text-decoration-none d-inline-flex align-items-center gap-1 wafer-location-trigger"
+                        data-wf-tour="pickup"
                         data-bs-toggle="modal"
                         data-bs-target="#pickupLocationModal">
                     <i class="bi bi-geo-alt-fill" style="color: var(--wafer-accent);"></i>
@@ -66,7 +64,7 @@ else
               class="position-relative mb-3 wafer-animate-in wafer-delay-1" style="z-index: 25;">
             <input type="hidden" name="destLat" id="homeDestLat" />
             <input type="hidden" name="destLng" id="homeDestLng" />
-            <div class="wafer-search-pill d-flex align-items-center">
+            <div class="wafer-search-pill d-flex align-items-center" data-wf-tour="search">
                 <i class="bi bi-search fs-6 text-muted me-2"></i>
                 <input type="text"
                        name="destination"
@@ -85,7 +83,7 @@ else
         </form>
 
         <!-- Welcome Banner Card -->
-        <section class="wafer-welcome-card position-relative overflow-hidden mb-4 wafer-animate-in wafer-delay-2">
+        <section class="wafer-welcome-card position-relative overflow-hidden mb-4 wafer-animate-in wafer-delay-2" data-wf-tour="discover">
             <div class="position-relative" style="z-index: 2; max-width: 78%;">
                 <h2 class="h3 fw-bold mb-1 text-white">Welcome!</h2>
                 <p class="small mb-3" style="color: rgba(255, 255, 255, 0.86);">
@@ -108,6 +106,18 @@ else
             </svg>
         </section>
 
+        <!-- Instant Match CTA: jumps straight into Discover's Instant Match mode and starts the search -->
+        <a asp-controller="Rides" asp-action="Discover" asp-route-mode="instant" asp-route-autostart="1"
+           class="wafer-instant-cta-card wafer-tap text-decoration-none mb-4 wafer-animate-in wafer-delay-3"
+           data-wf-tour="instant">
+            <span class="wafer-instant-cta-icon"><i class="bi bi-lightning-charge-fill"></i></span>
+            <span class="flex-grow-1 min-w-0">
+                <span class="d-block fw-bold">Instant Match</span>
+                <span class="d-block small" style="opacity:.8;">Find Wayfriends heading your way right now.</span>
+            </span>
+            <i class="bi bi-arrow-right-circle-fill fs-4"></i>
+        </a>
+
         <!-- Your Shortcuts -->
         <section class="mb-4 wafer-animate-in wafer-delay-3">
             <div class="d-flex align-items-center justify-content-between mb-3">
@@ -116,7 +126,7 @@ else
                     Open Map &rarr;
                 </a>
             </div>
-            <div class="row g-2">
+            <div class="row g-2" data-wf-tour="shortcuts">
                 <div class="col-6">
                     <button type="button"
                             class="wafer-shortcut-card wafer-tap w-100 text-start"
@@ -168,7 +178,7 @@ else
                     </button>
                 </div>
 
-                <div class="col-6">
+                <div class="col-6" data-wf-tour="safety">
                     <button type="button"
                             class="wafer-shortcut-card wafer-tap w-100 text-start"
                             data-bs-toggle="modal"
@@ -221,8 +231,8 @@ else
                 </div>
                 <button type="button"
                         class="btn wafer-getstarted-btn flex-shrink-0 wafer-tap"
-                        data-bs-toggle="modal"
-                        data-bs-target="#quickTourModal">
+                        data-wf-tour-replay
+                        title="Replay the Wayf tutorial">
                     Get started
                 </button>
             </div>
@@ -382,6 +392,14 @@ else
 }
 
 @section Scripts {
+    @if (isAuthenticated)
+    {
+        <script src="~/js/wafer-tour.js" asp-append-version="true"></script>
+        <script>
+            // Tutorial completion is remembered in localStorage per user ID.
+            WaferTour.init({ userId: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? User.Identity?.Name ?? "guest")) });
+        </script>
+    }
     <script>
         function openShortcutModal(slot, currentVal) {
             document.getElementById('shortcutSlotInput').value = slot;

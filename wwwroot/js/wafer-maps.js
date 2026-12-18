@@ -405,24 +405,24 @@
                     subdomains: 'abcd',
                     maxZoom: 20,
                     detectRetina: true,
+                    crossOrigin: true,
                     attribution: '&copy; OpenStreetMap &copy; CARTO'
-                }),
-                osmStandard: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                    maxZoom: 19,
-                    attribution: '&copy; OpenStreetMap'
                 }),
                 osm: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{x}/{y}', {
                     maxZoom: 19,
+                    crossOrigin: true,
                     attribution: '&copy; Esri'
                 }),
                 satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{x}/{y}', {
                     maxZoom: 19,
+                    crossOrigin: true,
                     attribution: '&copy; Esri'
                 }),
                 night: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
                     subdomains: 'abcd',
                     maxZoom: 20,
                     detectRetina: true,
+                    crossOrigin: true,
                     attribution: '&copy; OpenStreetMap &copy; CARTO'
                 })
             };
@@ -440,9 +440,8 @@
                 keepBuffer: 2
             });
             tileLayers[activeLayerKey].addTo(map);
-            map.whenReady(() => setTimeout(() => map.invalidateSize({ animate: false }), 150));
 
-            const fallbackOrder = ['street', 'osmStandard', 'osm', 'satellite'];
+            const fallbackOrder = ['street', 'osm', 'satellite'];
             let tileErrorCount = 0;
             Object.keys(tileLayers).forEach(key => {
                 tileLayers[key].on('tileerror', () => {
@@ -843,6 +842,56 @@
                 return true;
             }
 
+            // ---- Instant Match radar: static radius ring + pulsing wave (drawn on canvas, so animated in JS) ----
+            let radarBase = null;
+            let radarPulse = null;
+            let radarRaf = 0;
+
+            function hideRadar() {
+                if (radarRaf) cancelAnimationFrame(radarRaf);
+                radarRaf = 0;
+                if (radarBase) { map.removeLayer(radarBase); radarBase = null; }
+                if (radarPulse) { map.removeLayer(radarPulse); radarPulse = null; }
+            }
+
+            function showRadar(lat, lng, km, opts) {
+                opts = opts || {};
+                hideRadar();
+                const radiusM = Math.max(0.5, Number(km) || 2) * 1000;
+                const ll = [Number(lat), Number(lng)];
+                if (!Number.isFinite(ll[0]) || !Number.isFinite(ll[1])) return;
+
+                gpsMarker.setLatLng(ll);
+                gpsAccuracy.setLatLng(ll);
+
+                radarBase = L.circle(ll, {
+                    radius: radiusM, color: '#6B8F71', weight: 2, dashArray: '6 6',
+                    fillColor: '#8FB996', fillOpacity: 0.12, interactive: false
+                }).addTo(map);
+
+                const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                if (opts.pulse && !reduce) {
+                    radarPulse = L.circle(ll, {
+                        radius: radiusM * 0.08, color: '#6B8F71', weight: 2,
+                        fillColor: '#8FB996', fillOpacity: 0.35, interactive: false
+                    }).addTo(map);
+                    const t0 = performance.now();
+                    const period = 2200;
+                    const step = (t) => {
+                        if (!radarPulse) return;
+                        const p = ((t - t0) % period) / period;
+                        radarPulse.setRadius(radiusM * (0.08 + 0.92 * p));
+                        radarPulse.setStyle({ opacity: 0.9 * (1 - p), fillOpacity: 0.35 * (1 - p) });
+                        radarRaf = requestAnimationFrame(step);
+                    };
+                    radarRaf = requestAnimationFrame(step);
+                }
+
+                if (opts.fit !== false) {
+                    map.fitBounds(radarBase.getBounds().pad(0.15), { animate: true });
+                }
+            }
+
             let resizeTimer = null;
             const scheduleInvalidate = () => {
                 if (resizeTimer) clearTimeout(resizeTimer);
@@ -854,15 +903,12 @@
                 resizeObserver.observe(el);
             }
             window.addEventListener('orientationchange', scheduleInvalidate);
-            document.addEventListener('visibilitychange', () => {
-                if (!document.hidden) scheduleInvalidate();
-            });
-            window.addEventListener('orientationchange', scheduleInvalidate);
 
             function destroy() {
                 if (watchId !== null && navigator.geolocation) {
                     navigator.geolocation.clearWatch(watchId);
                 }
+                hideRadar();
                 if (resizeObserver) resizeObserver.disconnect();
                 window.removeEventListener('orientationchange', scheduleInvalidate);
                 if (resizeTimer) clearTimeout(resizeTimer);
@@ -894,6 +940,8 @@
                 invalidateSize() { setTimeout(() => map.invalidateSize(), 180); },
                 renderWayfriends,
                 refreshRouteAndFares,
+                showRadar,
+                hideRadar,
                 destroy
             };
         }

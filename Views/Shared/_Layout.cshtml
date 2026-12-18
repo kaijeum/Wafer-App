@@ -12,8 +12,7 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""
-          onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <script>
         (function () {
@@ -56,19 +55,19 @@
                 <a asp-controller="Rides" asp-action="Activity" class="wafer-rail-item @(currentController == "Rides" && currentAction != "NotificationsPage" ? "active" : "")">
                     <i class="bi bi-activity fs-5"></i><span>Activity</span>
                 </a>
-                <a asp-controller="Wallet" asp-action="Index" class="wafer-rail-item @(currentController == "Wallet" ? "active" : "")">
+                <a asp-controller="Wallet" asp-action="Index" data-wf-tour="nav-wallet" class="wafer-rail-item @(currentController == "Wallet" ? "active" : "")">
                     <i class="bi bi-wallet2 fs-5"></i><span>Wallet</span>
                 </a>
-                <button type="button" class="wafer-fab-plus m-0 border-0" title="Create or Join Party" data-bs-toggle="modal" data-bs-target="#plusActionModal">
+                <button type="button" data-wf-tour="nav-plus" class="wafer-fab-plus m-0 border-0" title="Create or Join Party" data-bs-toggle="modal" data-bs-target="#plusActionModal">
                     <i class="bi bi-plus-lg"></i>
                 </button>
-                <a asp-controller="Messages" asp-action="Index" class="wafer-rail-item @(currentController == "Messages" ? "active" : "")">
+                <a asp-controller="Messages" asp-action="Index" data-wf-tour="nav-messages" class="wafer-rail-item @(currentController == "Messages" ? "active" : "")">
                     <i class="bi bi-chat-dots fs-5"></i><span>Messages</span>
                 </a>
                 <a asp-controller="Rides" asp-action="NotificationsPage" class="wafer-rail-item @(currentController == "Rides" && currentAction == "NotificationsPage" ? "active" : "")">
                     <i class="bi bi-bell fs-5"></i><span>Notifications</span>
                 </a>
-                <a asp-controller="Account" asp-action="Profile" class="wafer-rail-item @(currentController == "Account" ? "active" : "")">
+                <a asp-controller="Account" asp-action="Profile" data-wf-tour="nav-profile" class="wafer-rail-item @(currentController == "Account" ? "active" : "")">
                     <i class="bi bi-person fs-5"></i><span>Profile</span>
                 </a>
             </div>
@@ -98,14 +97,14 @@
                    class="wafer-nav-item @(currentController == "Rides" && currentAction != "NotificationsPage" ? "active" : "")">
                     <i class="bi bi-activity"></i>
                 </a>
-                <a asp-controller="Wallet" asp-action="Index" title="Wallet" aria-label="Wallet"
+                <a asp-controller="Wallet" asp-action="Index" data-wf-tour="nav-wallet" title="Wallet" aria-label="Wallet"
                    class="wafer-nav-item @(currentController == "Wallet" ? "active" : "")">
                     <i class="bi @(currentController == "Wallet" ? "bi-wallet-fill" : "bi-wallet2")"></i>
                 </a>
-                <button type="button" class="wafer-fab-plus border-0" title="Create or Join Party" aria-label="Create or Join Party" data-bs-toggle="modal" data-bs-target="#plusActionModal">
+                <button type="button" data-wf-tour="nav-plus" class="wafer-fab-plus border-0" title="Create or Join Party" aria-label="Create or Join Party" data-bs-toggle="modal" data-bs-target="#plusActionModal">
                     <i class="bi bi-plus-lg"></i>
                 </button>
-                <a asp-controller="Messages" asp-action="Index" title="Messages" aria-label="Messages"
+                <a asp-controller="Messages" asp-action="Index" data-wf-tour="nav-messages" title="Messages" aria-label="Messages"
                    class="wafer-nav-item @(currentController == "Messages" ? "active" : "")">
                     <i class="bi @(currentController == "Messages" ? "bi-chat-dots-fill" : "bi-chat-dots")"></i>
                 </a>
@@ -114,7 +113,7 @@
                     <i class="bi @(currentController == "Rides" && currentAction == "NotificationsPage" ? "bi-bell-fill" : "bi-bell")"></i>
                     <span class="position-absolute top-0 end-0 translate-middle-x badge rounded-pill text-bg-danger d-none" id="notifBadgeCount" style="font-size:0.55rem;padding:0.15rem 0.35rem;margin-top:4px;">0</span>
                 </a>
-                <a asp-controller="Account" asp-action="Profile" title="Profile" aria-label="Profile"
+                <a asp-controller="Account" asp-action="Profile" data-wf-tour="nav-profile" title="Profile" aria-label="Profile"
                    class="wafer-nav-item @(currentController == "Account" ? "active" : "")">
                     <i class="bi @(currentController == "Account" ? "bi-person-fill" : "bi-person")"></i>
                 </a>

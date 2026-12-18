@@ -132,6 +132,7 @@ public class RidesController : Controller
 
         return Json(new
         {
+            serverNowUtc = DateTime.UtcNow.ToString("O"),
             radiusKm = activeRadius,
             defaultRadiusKm = defaultRadius,
             tripDistanceKm = roadKm,
@@ -170,6 +171,7 @@ public class RidesController : Controller
                 splitFareHigh = p.SplitFareHigh,
                 currentSplitFare = p.CurrentSplitFare,
                 departureLabel = p.DepartureLabel,
+                departureUtc = p.DepartureUtc,
                 bookingUrgency = p.BookingUrgency,
                 requiresHostApproval = p.RequiresHostApproval,
                 partyCode = p.PartyCode,
@@ -228,10 +230,28 @@ public class RidesController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> JoinParty(int id, string? seat = null, string? paymentMethod = "Wallet")
+    public async Task<IActionResult> JoinParty(int id, string? seat = null, string? paymentMethod = "Wallet",
+        bool instant = false, double? fromLat = null, double? fromLng = null)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return RedirectToAction("Login", "Account");
+
+        // Instant Match: the rider's live position becomes their pickup so the radius check below uses it.
+        // On a failed instant join, send them back to Instant Match (which re-runs the search).
+        IActionResult FailBack(string message, int? selectedId = null)
+        {
+            TempData["ToastMessage"] = message;
+            return instant
+                ? RedirectToAction(nameof(Discover), new { mode = "instant", retry = 1 })
+                : RedirectToAction(nameof(Discover), new { selectedId });
+        }
+
+        if (instant && fromLat is >= -90 and <= 90 && fromLng is >= -180 and <= 180)
+        {
+            user.PickupLat = fromLat.Value;
+            user.PickupLng = fromLng.Value;
+            await _userManager.UpdateAsync(user);
+        }
 
         var session = await _db.RideSessions
             .Include(r => r.HostUser)
@@ -240,8 +260,7 @@ public class RidesController : Controller
 
         if (session == null || session.Status == "Cancelled" || session.Status == "Completed")
         {
-            TempData["ToastMessage"] = "This ride party is no longer open.";
-            return RedirectToAction(nameof(Discover));
+            return FailBack("This ride party is no longer open.");
         }
 
         if (session.HostUserId == user.Id)
@@ -260,23 +279,22 @@ public class RidesController : Controller
         var activeCount = 1 + session.Participants.Count(p => p.Status != "Rejected");
         if (activeCount >= session.SeaterTier)
         {
-            TempData["ToastMessage"] = "This party is already full.";
-            return RedirectToAction(nameof(Discover), new { selectedId = id });
+            return FailBack(instant
+                ? "Someone just grabbed the last seat. Finding you another match..."
+                : "This party is already full.", id);
         }
 
         var distKm = FareCalculator.CalculateHaversineKm(user.PickupLat, user.PickupLng, session.PickupLatitude, session.PickupLongitude);
         var activeRadius = user.SearchRadiusKm >= 0.5 ? user.SearchRadiusKm : 1.8;
         if (distKm > activeRadius)
         {
-            TempData["ToastMessage"] = $"Your pickup point is outside the {activeRadius:0.0} km radius.";
-            return RedirectToAction(nameof(Discover), new { selectedId = id });
+            return FailBack($"Your pickup point is outside the {activeRadius:0.0} km radius.", id);
         }
 
         var (compatible, incompatReason) = CheckCompatibility(user, session);
         if (!compatible)
         {
-            TempData["ToastMessage"] = $"Cannot join: {incompatReason ?? "Incompatible preference"}.";
-            return RedirectToAction(nameof(Discover), new { selectedId = id });
+            return FailBack($"Cannot join: {incompatReason ?? "Incompatible preference"}.", id);
         }
 
         var splitFare = Math.Ceiling(session.EstimatedTotalFare / Math.Max(1, session.SeaterTier));
@@ -724,10 +742,13 @@ public class RidesController : Controller
             return View(new ActivePartyRoom { HasActiveParty = false });
         }
 
+        var hostProx = RideProximity.ForHost(session);
         var confirmedMembers = new List<PartyMemberItem>
         {
             new PartyMemberItem
             {
+                Lat = hostProx.Lat, Lng = hostProx.Lng, HasLiveLocation = hostProx.HasLiveLocation,
+                DistanceMeters = hostProx.DistanceMeters, EtaMinutes = hostProx.EtaMinutes, EtaSeconds = hostProx.EtaSeconds, Arrived = hostProx.Arrived,
                 UserId = session.HostUserId,
                 FullName = session.HostUser?.FullName ?? "Wayfriend",
                 FirstName = (session.HostUser?.FullName ?? "Wayfriend").Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Host",
@@ -746,8 +767,11 @@ public class RidesController : Controller
         foreach (var p in session.Participants.Where(p => p.Status == "Accepted"))
         {
             var pName = p.PassengerUser?.FullName ?? "Wayfriend";
+            var prox = RideProximity.ForParticipant(p, session);
             confirmedMembers.Add(new PartyMemberItem
             {
+                Lat = prox.Lat, Lng = prox.Lng, HasLiveLocation = prox.HasLiveLocation,
+                DistanceMeters = prox.DistanceMeters, EtaMinutes = prox.EtaMinutes, EtaSeconds = prox.EtaSeconds, Arrived = prox.Arrived,
                 UserId = p.PassengerUserId,
                 FullName = pName,
                 FirstName = pName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Wayfriend",
@@ -785,6 +809,9 @@ public class RidesController : Controller
             DepartureLabel = session.BookingUrgency == "Upcoming"
                 ? session.DepartureTime.ToLocalTime().ToString("MMM d • h:mm tt")
                 : "Leaving now",
+            DepartureUtc = RideProximity.ToUtcIso(session.DepartureTime),
+            ServerNowUtc = DateTime.UtcNow.ToString("O"),
+            CurrentUserId = user.Id,
             RequiresHostApproval = session.RequiresHostApproval,
             CreatedAtUtc = DateTime.SpecifyKind(session.CreatedAt, DateTimeKind.Utc),
             LuggageCount = session.LuggageCount,
@@ -822,6 +849,272 @@ public class RidesController : Controller
         ViewBag.FareEstimate = fare;
         ViewBag.IsHost = room.IsHost;
         return View(room);
+    }
+
+    // ---------------------------------------------------------------------
+    // INSTANT MATCH
+    // ---------------------------------------------------------------------
+    private const double InstantDefaultRadiusKm = 2.0;
+    private const double InstantDestinationMatchKm = 3.0;
+    // Fallback when a user has no saved pickup and GPS is unavailable: PUP Sta. Mesa, Manila.
+    private const double DefaultPickupLat = 14.5995;
+    private const double DefaultPickupLng = 121.0114;
+
+    private static bool ValidCoord(double? lat, double? lng)
+        => lat.HasValue && lng.HasValue && lat.Value is >= -90 and <= 90 && lng.Value is >= -180 and <= 180
+           && !(lat.Value == 0 && lng.Value == 0);
+
+    private async Task<RideSession?> FindActivePartyAsync(string userId)
+        => await _db.RideSessions
+            .Where(r => (r.Status == "Open" || r.Status == "Matched") &&
+                        (r.HostUserId == userId ||
+                         r.Participants.Any(p => p.PassengerUserId == userId && p.Status != "Rejected")))
+            .OrderByDescending(r => r.CreatedAt)
+            .FirstOrDefaultAsync();
+
+    /// <summary>
+    /// One-click proximity matchmaking. Deterministic scoring, no external APIs.
+    /// POST /Rides/InstantMatch (form-encoded: lat, lng, destLat?, destLng?, radiusKm?)
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> InstantMatch(double? lat, double? lng, double? destLat = null, double? destLng = null, double? radiusKm = null)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Unauthorized();
+
+        // Edge case: already in an active party -> send them there instead of matching again.
+        var active = await FindActivePartyAsync(user.Id);
+        if (active != null)
+        {
+            return Json(new
+            {
+                status = "already_in_party",
+                partyId = active.Id,
+                isHost = active.HostUserId == user.Id,
+                url = Url.Action(nameof(MyParty), "Rides", new { id = active.Id }),
+                message = "You're already in an active party."
+            });
+        }
+
+        // Position: request -> saved profile pickup -> PUP Manila default.
+        var usedFallbackPosition = !ValidCoord(lat, lng);
+        var uLat = usedFallbackPosition ? (ValidCoord(user.PickupLat, user.PickupLng) ? user.PickupLat : DefaultPickupLat) : lat!.Value;
+        var uLng = usedFallbackPosition ? (ValidCoord(user.PickupLat, user.PickupLng) ? user.PickupLng : DefaultPickupLng) : lng!.Value;
+
+        // Destination: request -> saved profile destination (if one is actually saved) -> none.
+        double? dLat = null, dLng = null;
+        if (ValidCoord(destLat, destLng)) { dLat = destLat; dLng = destLng; }
+        else if (!string.IsNullOrWhiteSpace(user.Destination) && ValidCoord(user.DestLat, user.DestLng)) { dLat = user.DestLat; dLng = user.DestLng; }
+        var hasDestination = dLat.HasValue && dLng.HasValue;
+
+        var radius = radiusKm.HasValue && radiusKm.Value >= 0.5
+            ? Math.Clamp(radiusKm.Value, 0.5, 25.0)
+            : (user.SearchRadiusKm >= 0.5 ? Math.Clamp(user.SearchRadiusKm, 0.5, 25.0) : InstantDefaultRadiusKm);
+
+        var now = DateTime.UtcNow;
+        var open = await _db.RideSessions
+            .Include(r => r.HostUser)
+            .Include(r => r.Participants)
+            .Where(r => r.Status == "Open" && r.HostUserId != user.Id && r.DepartureTime >= now.AddMinutes(-5))
+            .ToListAsync();
+
+        var candidates = new List<(RideSession Ride, double Score, double PickupKm, double? DropKm, double MinsToDeparture, int SeatsLeft, bool SameDirection)>();
+        foreach (var r in open)
+        {
+            // 1. Seats + preference flags
+            var taken = 1 + r.Participants.Count(p => p.Status != "Rejected");
+            var seatsLeft = r.SeaterTier - taken;
+            if (seatsLeft <= 0) continue;
+            if (!CheckCompatibility(user, r).Compatible) continue;                        // GenderFilter
+            if (r.VerifiedOnly && !string.Equals(user.VerificationStatus, "Verified", StringComparison.OrdinalIgnoreCase)) continue;
+            if (r.StudentsOnly && !string.Equals(user.CommuterType, "Student", StringComparison.OrdinalIgnoreCase)) continue;
+
+            // 3. Pickup hub within the search radius
+            var pickupKm = FareCalculator.CalculateHaversineKm(uLat, uLng, r.PickupLatitude, r.PickupLongitude);
+            if (pickupKm > radius) continue;
+
+            // 2. Urgency: Instant parties and departures inside 30 minutes come first
+            var mins = (r.DepartureTime - now).TotalMinutes;
+            if (mins > 120) continue; // "right now" matching, not next-day planning
+
+            double score = 100;
+            score -= pickupKm / radius * 30.0;
+            if (string.Equals(r.BookingUrgency, "Instant", StringComparison.OrdinalIgnoreCase)) score += 25;
+            if (mins <= 30) score += 20; else if (mins <= 60) score += 8;
+            if (seatsLeft == 1) score += 3; // helps fill a nearly full car
+
+            // 4. Destination proximity boost
+            double? dropKm = null;
+            var sameDirection = true;
+            if (hasDestination)
+            {
+                dropKm = FareCalculator.CalculateHaversineKm(dLat!.Value, dLng!.Value, r.DropoffLatitude, r.DropoffLongitude);
+                sameDirection = dropKm <= InstantDestinationMatchKm;
+                if (sameDirection) score += 30 - (dropKm.Value / InstantDestinationMatchKm) * 10.0;
+                else score -= 25;
+            }
+
+            candidates.Add((r, score, pickupKm, dropKm, mins, seatsLeft, sameDirection));
+        }
+
+        // "Heading the same way": when we know where the rider is going, only same-direction rides count.
+        var ranked = candidates
+            .Where(c => !hasDestination || c.SameDirection)
+            .OrderByDescending(c => Math.Round(c.Score, 2))
+            .ThenBy(c => c.PickupKm)
+            .ThenBy(c => c.Ride.Id)
+            .Take(3)
+            .ToList();
+
+        var matches = ranked.Select(c =>
+        {
+            var r = c.Ride;
+            var meters = (int)Math.Round(c.PickupKm * 1000.0);
+            var hostName = r.HostUser?.FullName ?? "Wayfriend";
+            return new
+            {
+                partyId = r.Id,
+                hostName,
+                hostInitials = GetInitials(hostName),
+                hostAvatarUrl = AvatarHelper.CleanUrl(r.HostUser?.AvatarUrl),
+                origin = r.OriginHub,
+                destination = r.DestinationHub,
+                distanceMeters = meters,
+                distanceLabel = meters < 1000 ? $"{meters} m away" : $"{c.PickupKm:0.0} km away",
+                minutesToDeparture = (int)Math.Max(0, Math.Round(c.MinsToDeparture)),
+                departureUtc = RideProximity.ToUtcIso(r.DepartureTime),
+                splitFare = Math.Ceiling(r.EstimatedTotalFare / Math.Max(1, r.SeaterTier)),
+                seatsLeft = c.SeatsLeft,
+                seaterTier = r.SeaterTier,
+                isInstant = string.Equals(r.BookingUrgency, "Instant", StringComparison.OrdinalIgnoreCase),
+                sameDirection = c.SameDirection,
+                dropoffKm = c.DropKm.HasValue ? Math.Round(c.DropKm.Value, 1) : (double?)null,
+                score = Math.Round(c.Score, 1)
+            };
+        }).ToList();
+
+        return Json(new
+        {
+            status = matches.Count > 0 ? "matched" : "no_match",
+            matches,
+            hasDestination,
+            usedFallbackPosition,
+            lat = uLat,
+            lng = uLng,
+            destLat = dLat,
+            destLng = dLng,
+            destinationLabel = hasDestination ? user.Destination : null,
+            radiusKm = radius,
+            serverNowUtc = now.ToString("O")
+        });
+    }
+
+    /// <summary>
+    /// "Start an Instant Party Here": creates an open Instant ride at the rider's position departing in 10 minutes.
+    /// POST /Rides/StartInstantParty (form-encoded: lat, lng, originLabel?, destLat?, destLng?, destLabel?)
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> StartInstantParty(double? lat, double? lng, string? originLabel = null,
+        double? destLat = null, double? destLng = null, string? destLabel = null)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Unauthorized();
+
+        var active = await FindActivePartyAsync(user.Id);
+        if (active != null)
+        {
+            return Json(new
+            {
+                status = "already_in_party",
+                partyId = active.Id,
+                url = Url.Action(nameof(MyParty), "Rides", new { id = active.Id }),
+                message = "You're already in an active party."
+            });
+        }
+
+        var oLat = ValidCoord(lat, lng) ? lat!.Value : (ValidCoord(user.PickupLat, user.PickupLng) ? user.PickupLat : DefaultPickupLat);
+        var oLng = ValidCoord(lat, lng) ? lng!.Value : (ValidCoord(user.PickupLat, user.PickupLng) ? user.PickupLng : DefaultPickupLng);
+
+        double dLat, dLng;
+        string dLabel;
+        if (ValidCoord(destLat, destLng))
+        {
+            dLat = destLat!.Value; dLng = destLng!.Value;
+            dLabel = !string.IsNullOrWhiteSpace(destLabel) ? destLabel.Trim() : user.Destination;
+        }
+        else if (!string.IsNullOrWhiteSpace(user.Destination) && ValidCoord(user.DestLat, user.DestLng))
+        {
+            dLat = user.DestLat; dLng = user.DestLng; dLabel = user.Destination;
+        }
+        else
+        {
+            // No destination anywhere: open party that others can still join; the host can edit it in My Party.
+            dLat = oLat; dLng = oLng; dLabel = "Destination to be set";
+        }
+
+        var oLabel = !string.IsNullOrWhiteSpace(originLabel)
+            ? originLabel.Trim()
+            : (FareCalculator.CalculateHaversineKm(oLat, oLng, user.PickupLat, user.PickupLng) < 0.3 && !string.IsNullOrWhiteSpace(user.Location)
+                ? user.Location
+                : $"Pinned location ({oLat:F4}, {oLng:F4})");
+
+        const int tier = 4;
+        var straightKm = FareCalculator.CalculateHaversineKm(oLat, oLng, dLat, dLng);
+        var roadKm = FareCalculator.EstimateRoadDistanceKm(straightKm);
+        var fare = FareCalculator.CalculateGrabFare(roadKm, null, tier);
+
+        user.PickupLat = oLat;
+        user.PickupLng = oLng;
+        user.Location = DbStringHelper.Truncate(oLabel, 160);
+        await _userManager.UpdateAsync(user);
+
+        var session = new RideSession
+        {
+            HostUserId = user.Id,
+            OriginHub = DbStringHelper.Truncate(oLabel, 150),
+            DestinationHub = DbStringHelper.Truncate(dLabel, 150),
+            PickupLatitude = oLat,
+            PickupLongitude = oLng,
+            DropoffLatitude = dLat,
+            DropoffLongitude = dLng,
+            DepartureTime = DateTime.UtcNow.AddMinutes(10),
+            BookingUrgency = "Instant",
+            RequiresHostApproval = false,
+            MaxSeats = tier,
+            SeaterTier = tier,
+            EstimatedTotalFare = fare.EstimatedTotal,
+            RideProvider = "GrabCar",
+            Status = "Open",
+            PartyCode = DbStringHelper.Truncate($"WF{Random.Shared.Next(100000, 999999)}", 12),
+            BoardingPin = Random.Shared.Next(1000, 9999).ToString(),
+            GenderFilter = DbStringHelper.Truncate(string.IsNullOrWhiteSpace(user.GenderPreference) ? "Anyone" : user.GenderPreference, 30),
+            HostSeat = "L2",
+            LuggageCount = 0,
+            Notes = "Instant party. Meet at the pinned spot."
+        };
+        _db.RideSessions.Add(session);
+        await _db.SaveChangesAsync();
+
+        _db.ChatMessages.Add(new ChatMessage
+        {
+            RideSessionId = session.Id,
+            SenderUserId = user.Id,
+            IsSystem = true,
+            Content = $"{user.FullName} started an Instant party (leaving in 10 minutes)."
+        });
+        await _db.SaveChangesAsync();
+
+        await _hub.Clients.Group("discover-lobby").SendAsync("PartyListUpdated");
+
+        TempData["ToastMessage"] = "Instant party is live! Leaving in 10 minutes.";
+        return Json(new
+        {
+            status = "created",
+            partyId = session.Id,
+            url = Url.Action(nameof(MyParty), "Rides", new { id = session.Id })
+        });
     }
 
     [HttpPost]
@@ -1030,6 +1323,7 @@ public class RidesController : Controller
             var isJoined = isHost || r.Participants.Any(p => p.PassengerUserId == user.Id && p.Status != "Rejected");
             var minsToDep = (int)Math.Max(1, Math.Round((r.DepartureTime - DateTime.UtcNow).TotalMinutes));
             var isUpcoming = string.Equals(r.BookingUrgency, "Upcoming", StringComparison.OrdinalIgnoreCase);
+            var isInstant = string.Equals(r.BookingUrgency, "Instant", StringComparison.OrdinalIgnoreCase);
             var inRadius = distKm <= radiusKm || isHost;
             var (isCompatible, incompatReason) = isHost ? (true, null) : CheckCompatibility(user, r);
 
@@ -1060,7 +1354,7 @@ public class RidesController : Controller
                     : (meters < 1000 ? $"{meters}M AWAY FROM YOU!" : $"{distKm:0.0}KM AWAY FROM YOU!"),
                 DistanceMeters = meters,
                 MatchScore = matchScore,
-                BadgeText = isHost ? "HOSTING" : (isUpcoming ? "UPCOMING" : "URGENT"),
+                BadgeText = isHost ? "HOSTING" : (isUpcoming ? "UPCOMING" : (isInstant ? "INSTANT" : "URGENT")),
                 IsUrgent = !isUpcoming || isHost,
                 SeatsAvailable = seatsLeft,
                 EstimatedFare = r.EstimatedTotalFare,
@@ -1071,7 +1365,8 @@ public class RidesController : Controller
                 DepartureLabel = isUpcoming
                     ? r.DepartureTime.ToLocalTime().ToString("MMM d • h:mm tt")
                     : (minsToDep <= 2 ? "Leaving now" : $"In {minsToDep} mins"),
-                BookingUrgency = isUpcoming ? "Upcoming" : "Urgent",
+                DepartureUtc = RideProximity.ToUtcIso(r.DepartureTime),
+                BookingUrgency = isUpcoming ? "Upcoming" : (isInstant ? "Instant" : "Urgent"),
                 RequiresHostApproval = r.RequiresHostApproval,
                 InRadius = inRadius,
                 IsCompatible = isCompatible,

@@ -49,6 +49,15 @@ public class PartyMemberItem
     public bool IsHost { get; set; }
     public string AvatarBg { get; set; } = "#521908";
     public string? AvatarUrl { get; set; }
+
+    // Proximity to the meeting hub (MyParty only)
+    public double? Lat { get; set; }
+    public double? Lng { get; set; }
+    public bool HasLiveLocation { get; set; }
+    public int DistanceMeters { get; set; }
+    public int EtaMinutes { get; set; }
+    public int EtaSeconds { get; set; }
+    public bool Arrived { get; set; }
 }
 
 public class RidePartyItem
@@ -80,6 +89,8 @@ public class RidePartyItem
     public decimal SplitFareHigh { get; set; }
     public decimal CurrentSplitFare { get; set; }
     public string DepartureLabel { get; set; } = "";
+    /// <summary>Server-authoritative departure instant (UTC ISO-8601) for client countdowns.</summary>
+    public string DepartureUtc { get; set; } = "";
     public string BookingUrgency { get; set; } = "Urgent";
     public bool RequiresHostApproval { get; set; }
     public bool InRadius { get; set; } = true;
@@ -119,6 +130,9 @@ public class ActivePartyRoom
     public string Status { get; set; } = "Open";
     public string BookingUrgency { get; set; } = "Urgent";
     public string DepartureLabel { get; set; } = "Leaving now";
+    public string DepartureUtc { get; set; } = "";
+    public string ServerNowUtc { get; set; } = "";
+    public string CurrentUserId { get; set; } = "";
     public bool RequiresHostApproval { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public int LuggageCount { get; set; }
@@ -188,15 +202,6 @@ public class ChatBubbleItem
     public bool IsMine { get; set; }
     public string TimeLabel { get; set; } = "";
     public DateTime SentAtUtc { get; set; } = DateTime.UtcNow;
-    public List<SeenUserInfo> SeenBy { get; set; } = new();
-}
-
-public class SeenUserInfo
-{
-    public string UserId { get; set; } = "";
-    public string FullName { get; set; } = "";
-    public string Initials { get; set; } = "";
-    public string? AvatarUrl { get; set; }
 }
 
 public class WayfriendPublicProfile
