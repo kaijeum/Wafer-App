@@ -5,7 +5,7 @@
 
     const PUP_DEFAULT = { lat: 14.5995, lng: 121.0114 }; // PUP Sta. Mesa, Manila
     const GPS_TIMEOUT_MS = 6000;
-    const IMG = { cheer: '/images/icons/wayf-cheer.png', search: '/images/icons/wayf-search.png', wave: '/images/icons/wayf-wave.png' };
+    const IMG = { cheer: '/images/wayf-cheer.png', search: '/images/wayf-search.png', wave: '/images/wayf-wave.png' };
 
     const $ = id => document.getElementById(id);
     const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
